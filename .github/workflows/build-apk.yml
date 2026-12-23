@@ -138,3 +138,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: build/*.apk
+          generate_release_notes: true
+
+      - name: Publish Latest Debug APK to GitHub Releases
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-debug
+          name: "山道追走 Latest Debug APK"
+          prerelease: true
+          files: build/*.apk

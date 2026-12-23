@@ -48,7 +48,7 @@ godot --headless --fixed-fps 60 --path . res://tests/mvp_test_runner.tscn
 ```
 
 ## GitHub Actions Android APK Pipeline
-`.github/workflows/build-apk.yml` automatically builds an `arm64-v8a` **Debug APK** on every push/PR to `main` using pinned **Godot 4.8-stable** and cached export templates on `ubuntu-latest`.
+`.github/workflows/build-apk.yml` automatically builds an `arm64-v8a` **Debug APK** on every push/PR to `main` using pinned **Godot 4.8-stable** and cached export templates on `ubuntu-latest`, and publishes the APK directly to **GitHub Releases** (`latest-debug` rolling pre-release on `main` pushes/manual dispatch, and versioned releases on `v*` tags).
 
 ### Optional Signed Release APK
 To enable signed Release APKs on version tags (`v*`) or manual `workflow_dispatch`, configure these GitHub Repository Secrets:
