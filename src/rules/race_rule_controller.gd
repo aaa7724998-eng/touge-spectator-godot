@@ -59,7 +59,7 @@ func _setup_round_positions() -> void:
 
 	vehicle_a.race_frozen = true
 	vehicle_b.race_frozen = true
-	_countdown_timer = 1.6
+	_countdown_timer = 3.0
 	_overtake_hold_timer = 0.0
 	_round_elapsed = 0.0
 	state = State.COUNTDOWN

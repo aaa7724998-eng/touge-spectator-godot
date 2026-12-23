@@ -110,3 +110,72 @@ SECTOR_HAIRPINS_UPPER,連續五連髮夾（上段）,Upper Hairpins
 SECTOR_HAIRPINS_LOWER,水溝蓋五連髮夾（下段）,Gutter Hairpins
 SECTOR_BLIND_CREST,盲彎險坡,Blind Crest Drop
 SECTOR_FINISH_SPRINT,終點衝刺直線,Finish Sprint
+MOVE_FINAL_GAMBLE,極限賭命進彎！,FINAL-STRETCH GAMBLE!
+CAM_AUTO_SHORT,自動,AUTO
+CAM_CHASE_SHORT,追尾,CHASE
+CAM_HELI_SHORT,空拍,HELI
+CAM_APEX_SHORT,彎道,APEX
+CAM_WHEEL_SHORT,車輪,WHEEL
+HUD_SPEED_CTRL_FMT,速度 %.1fx,SPEED %.1fx
+HUD_BACK_HUB,主選單,HUB
+HUD_GAP_SHORT,車距,GAP
+HUD_SLIP_SHORT,滑移,SLIP
+HUD_TIRE_SHORT,胎溫,TIRE
+HUD_BRAKE_SHORT,煞溫,BRK
+HUD_LIGHTS_ON_SHORT,開燈,ON
+HUD_LIGHTS_OFF_SHORT,關燈,OFF
+HUD_SWAP_SHORT,換焦點,FOCUS
+HUB_TITLE,山道追走,TOUGE CHASE
+HUB_SUBTITLE,夜戰自主觀戰直播,NIGHT AUTONOMOUS SPECTATOR
+HUB_TURF_BANNER,目前霸主：%s · %s,CURRENT KING: %s · %s
+HUB_FEED_HEADER,即時挑戰動態,LIVE RIVALRY FEED
+HUB_REFRESH_FEED,刷新戰帖,REFRESH
+HUB_CUSTOM_HEADER,自訂對決設定,CUSTOM MATCHUP
+HUB_TAB_FEED,挑戰動態,CHALLENGES
+HUB_TAB_CUSTOM,自訂對決,CUSTOM
+HUB_ACCEPT_CHALLENGE,接受觀戰,WATCH MATCH
+HUB_START_CUSTOM,進入賽前介紹,PRE-RACE
+HUB_TENSION_LABEL,宿敵張力,TENSION
+HUB_STREAK_FMT,%d 連勝,%dW STREAK
+VS_CHALLENGER,挑戰者,CHALLENGER
+VS_DEFENDER,迎擊者,DEFENDER
+VS_SKIP,跳過過場,SKIP
+VS_NEXT_TAPE,車輛與跑法比較,TALE OF THE TAPE
+VS_AUTO_NEXT_FMT,%d 秒後進入車輛比較,TALE OF THE TAPE IN %ds
+QUOTE_FUJIWARA_ATK,豆腐送完還有時間，這條下坡就讓我開路吧。,Delivery's done—let me lead this downhill.
+QUOTE_FUJIWARA_DEF,只是不想輸給任何人而已，要來就來吧。,I just don't want to lose. Bring it on.
+QUOTE_NAKAZATO_ATK,靠甩尾怎麼可能贏得過我的抓地力！出來一戰！,Drift can never beat pure grip! Face me!
+QUOTE_NAKAZATO_DEF,想過我這關？先問問我的 R32 吧！,Wanna pass? Ask my R32 first!
+QUOTE_SHINGO_ATK,膽小鬼不敢跟我的膠帶死鬥嗎？別逃啊！,Too scared for a deathmatch? Don't run!
+QUOTE_SHINGO_DEF,這條山道的內線，寸步不讓！,Not giving up a single inch on the inside!
+QUOTE_KOGASHIWA_ATK,水溝蓋不是你的專利，讓我見識真正的秋名！,You don't own the gutter—show me the real Akina!
+QUOTE_KOGASHIWA_DEF,中置引擎的切彎速度，你跟得上嗎？,Can you match a mid-engine's apex speed?
+TAPE_TITLE,戰力分析與跑法對比,TALE OF THE TAPE
+TAPE_STAT_POWER,馬力扭力,POWER
+TAPE_STAT_AGILITY,輕量操控,AGILITY
+TAPE_STAT_GRIP,過彎抓地,GRIP
+TAPE_STAT_BRAKE,煞車耐力,BRAKE
+TAPE_STAT_FOCUS,車手專注,FOCUS
+TAPE_STYLE_LABEL,核心跑法,STYLE
+TAPE_SIGNATURE_LABEL,招牌絕技,SIGNATURE
+TAPE_TACTIC_DH,下坡關鍵：重心轉移與煞車溫控，連續髮夾考驗入彎速度判斷。,Downhill Key: Weight transfer & brake fade control through the hairpins.
+TAPE_TACTIC_UH,上坡關鍵：渦輪與出彎循跡，出彎越早全油門越佔優勢。,Uphill Key: Boost response & corner-exit traction dominate the climb.
+TAPE_BACK,返回動態,BACK
+TAPE_AUTO_START_FMT,開始觀戰 (%d),START (%d)
+SIG_FUJIWARA,慣性甩尾 · 水溝蓋跑法 · 關燈偷襲,Inertia Drift · Gutter Hook · Blind Attack
+SIG_NAKAZATO,極限抓地 · 晚煞車切入 · 四驅彈射,Pure Grip · Late Braking · AWD Surge
+SIG_SHINGO,前驅硬煞 · 內線卡位 · 路線封鎖,Hard Trail-Brake · Inside Dive · Blocking
+SIG_KOGASHIWA,中置轉向 · 貼溝切彎 · 混合甩尾,Mid-Engine Rotate · Gutter Line · Hybrid
+POST_TITLE,賽後戰報與精彩回顧,RACE RESULTS & HIGHLIGHTS
+POST_PEAK_SPEED,最高時速,TOP SPEED
+POST_PEAK_SLIP,最大滑移角,MAX SLIP
+POST_OVERTAKES,超車次數,OVERTAKES
+POST_ELAPSED,總賽程時間,TIME
+POST_FINAL_GAP,終點車距,FINAL GAP
+POST_HIGHLIGHTS_HEADER,本場焦點時刻,MATCH HIGHLIGHTS
+POST_NO_HIGHLIGHTS,雙方穩健完賽，攻防節奏極度緊湊。,Clean disciplined battle from start to finish.
+POST_STREAK_UPDATE,勝方連勝：%d 場,Win Streak: %d
+POST_TENSION_UPDATE,宿敵張力：%d%%,Rivalry Tension: %d%%
+POST_NEXT_CHALLENGE,下場戰帖,NEXT MATCH
+POST_BACK_HUB,返回主頁,RETURN HUB
+POST_GAMBLE_NOTE,終盤曾觸發極限賭命進彎,Final-stretch gamble triggered

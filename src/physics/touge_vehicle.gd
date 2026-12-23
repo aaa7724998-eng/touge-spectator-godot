@@ -9,6 +9,13 @@ var handbrake_input: bool = false
 var headlights_on: bool = true
 var race_frozen: bool = false
 
+# Active simcade stability & drift envelope parameters (written by AIDriverBrain)
+var target_slip_angle_deg: float = 0.0     # signed: + = tail right / nose left (left drift)
+var max_slip_envelope_deg: float = 34.0
+var is_grip_mode: bool = false
+var is_gamble_active: bool = false
+var drift_phase_name: StringName = &"NONE"
+
 # Assigned configuration
 var slot_index: int = 0
 var driver_profile: DriverProfile
@@ -19,10 +26,10 @@ var wear_multiplier: float = 1.0
 # Physics tuning constants
 const WHEEL_BASE_HALF: float = 1.25
 const TRACK_WIDTH_HALF: float = 0.80
-const SUSPENSION_REST_LEN: float = 0.44
-const SUSPENSION_MAX_TRAVEL: float = 0.24
+const SUSPENSION_REST_LEN: float = 0.48
+const SUSPENSION_MAX_TRAVEL: float = 0.30
 const WHEEL_RADIUS: float = 0.31
-const MAX_STEER_DEG: float = 34.0
+const MAX_STEER_DEG: float = 32.0
 const GRAVITY: float = 9.81
 
 # Sub-solvers
@@ -43,7 +50,9 @@ var _prev_compression: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0
 # Live telemetry state
 var speed_mps: float = 0.0
 var speed_kmh: float = 0.0
+var forward_speed_mps: float = 0.0
 var slip_angle_deg: float = 0.0
+var heading_error_deg: float = 0.0
 var is_drifting: bool = false
 var is_gutter_hooked: bool = false
 var track_progress_m: float = 0.0
@@ -58,6 +67,7 @@ var _last_brake_warn_time: float = -20.0
 var _last_tire_warn_time: float = -20.0
 var _sim_time: float = 0.0
 var _current_trails: Array[Node3D] = []
+var _gutter_blend: float = 0.0
 
 
 func setup(slot: int, driver: DriverProfile, spec: VehicleSpec, query: TrackQueryService, wear_mult: float = 1.0) -> void:
@@ -69,25 +79,30 @@ func setup(slot: int, driver: DriverProfile, spec: VehicleSpec, query: TrackQuer
 
 	mass = spec.mass_kg
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = spec.center_of_mass_offset
+	center_of_mass = Vector3(0.0, -0.32, 0.0)
 	linear_damp = 0.08
-	angular_damp = 0.65
+	angular_damp = 1.15
 	can_sleep = false
 	continuous_cd = true
 
 	var pm := PhysicsMaterial.new()
-	pm.friction = 0.12
-	pm.bounce = 0.1
+	pm.friction = 0.05
+	pm.bounce = 0.02
 	physics_material_override = pm
 
 	_build_collider_and_rays()
 	_build_visuals()
 	drivetrain.reset(spec)
 	tires.reset()
+	target_slip_angle_deg = 0.0
+	max_slip_envelope_deg = spec.optimal_drift_slip_deg + 8.0
+	is_grip_mode = (driver != null and driver.preferred_style == DriverProfile.DrivingStyle.GRIP)
+	is_gamble_active = false
+	drift_phase_name = &"NONE"
+	_gutter_blend = 0.0
 
 
 func _build_collider_and_rays() -> void:
-	# Clean up previous if re-setup
 	for child in get_children():
 		child.queue_free()
 	_wheel_rays.clear()
@@ -97,22 +112,22 @@ func _build_collider_and_rays() -> void:
 	var col := CollisionShape3D.new()
 	col.name = "ChassisCollider"
 	var box := BoxShape3D.new()
-	box.size = Vector3(1.66, 0.72, 4.05)
+	box.size = Vector3(1.64, 0.72, 4.02)
 	col.shape = box
 	col.position = Vector3(0.0, 0.42, 0.0)
 	add_child(col)
 
 	var ray_positions := [
-		Vector3(-TRACK_WIDTH_HALF, 0.12, -WHEEL_BASE_HALF),  # FL
-		Vector3(TRACK_WIDTH_HALF, 0.12, -WHEEL_BASE_HALF),   # FR
-		Vector3(-TRACK_WIDTH_HALF, 0.12, WHEEL_BASE_HALF),   # RL
-		Vector3(TRACK_WIDTH_HALF, 0.12, WHEEL_BASE_HALF),    # RR
+		Vector3(-TRACK_WIDTH_HALF, 0.14, -WHEEL_BASE_HALF),  # FL
+		Vector3(TRACK_WIDTH_HALF, 0.14, -WHEEL_BASE_HALF),   # FR
+		Vector3(-TRACK_WIDTH_HALF, 0.14, WHEEL_BASE_HALF),   # RL
+		Vector3(TRACK_WIDTH_HALF, 0.14, WHEEL_BASE_HALF),    # RR
 	]
 	for i in range(4):
 		var ray := RayCast3D.new()
 		ray.name = "WheelRay_%d" % i
 		ray.position = ray_positions[i]
-		ray.target_position = Vector3(0.0, -(SUSPENSION_REST_LEN + WHEEL_RADIUS), 0.0)
+		ray.target_position = Vector3(0.0, -(SUSPENSION_REST_LEN + WHEEL_RADIUS + 0.08), 0.0)
 		ray.collision_mask = 1
 		ray.enabled = true
 		ray.exclude_parent = true
@@ -185,6 +200,21 @@ func place_on_track(dist_m: float, lat_offset_m: float) -> void:
 	lateral_offset_m = lat_offset_m
 	drivetrain.reset(vehicle_spec)
 	tires.reset()
+	slip_angle_deg = 0.0
+	heading_error_deg = 0.0
+	forward_speed_mps = 0.0
+	speed_mps = 0.0
+	speed_kmh = 0.0
+	is_drifting = false
+	is_gutter_hooked = false
+	is_gamble_active = false
+	target_slip_angle_deg = 0.0
+	drift_phase_name = &"NONE"
+	_gutter_blend = 0.0
+	throttle_input = 0.0
+	brake_input = 0.0
+	steer_input = 0.0
+	handbrake_input = false
 	_visual_roll = 0.0
 	_visual_pitch = 0.0
 	reset_physics_interpolation()
@@ -206,6 +236,18 @@ func _physics_process(delta: float) -> void:
 	current_sector = sample["sector"]
 	var surface_mult := current_sector.surface_friction_mult if current_sector != null else 1.0
 	var road_half_w := float(sample["width"]) * 0.5
+	var road_up: Vector3 = sample["up"]
+	var road_right: Vector3 = sample["right"]
+	var road_tan: Vector3 = sample["tangent"]
+
+	var forward_dir := -global_transform.basis.z
+	var right_dir := global_transform.basis.x
+	var up_dir := global_transform.basis.y
+
+	var fwd_h := Vector3(forward_dir.x, 0.0, forward_dir.z)
+	var tan_h := Vector3(road_tan.x, 0.0, road_tan.z)
+	if fwd_h.length_squared() > 0.0001 and tan_h.length_squared() > 0.0001:
+		heading_error_deg = rad_to_deg(acos(clampf(fwd_h.normalized().dot(tan_h.normalized()), -1.0, 1.0)))
 
 	if race_frozen:
 		linear_velocity = Vector3.ZERO
@@ -213,40 +255,44 @@ func _physics_process(delta: float) -> void:
 		_update_visuals(delta, 0.0, 0.0)
 		return
 
-	var forward_dir := -global_transform.basis.z
-	var right_dir := global_transform.basis.x
-	var up_dir := global_transform.basis.y
-
 	var forward_speed := linear_velocity.dot(forward_dir)
 	var lateral_speed := linear_velocity.dot(right_dir)
+	forward_speed_mps = forward_speed
 	speed_mps = linear_velocity.length()
 	speed_kmh = speed_mps * 3.6
 
 	var steer_angle_rad := -steer_input * deg_to_rad(MAX_STEER_DEG)
 
-	# Gutter Hook check: inside wheels near gutter strip during a turn
+	# Smooth Gutter Hook proximity ramp (no abrupt force steps)
 	is_gutter_hooked = false
-	var gutter_bonus_total := 0.0
+	var target_gutter := 0.0
 	var g_side := int(sample["gutter_side"])
 	if current_sector != null and g_side != TrackSector.GutterSide.NONE and absf(current_curvature) > 0.015:
-		var near_left := (lateral_offset_m < -road_half_w + 1.65) and (g_side == TrackSector.GutterSide.LEFT or g_side == TrackSector.GutterSide.BOTH)
-		var near_right := (lateral_offset_m > road_half_w - 1.65) and (g_side == TrackSector.GutterSide.RIGHT or g_side == TrackSector.GutterSide.BOTH)
-		if (near_left and current_curvature < 0.0) or (near_right and current_curvature > 0.0):
-			is_gutter_hooked = true
-			gutter_bonus_total = current_sector.gutter_hook_grip_bonus
+		var prox_left := clampf((-lateral_offset_m - (road_half_w - 2.05)) / 0.85, 0.0, 1.0)
+		var prox_right := clampf((lateral_offset_m - (road_half_w - 2.05)) / 0.85, 0.0, 1.0)
+		var left_ok := (g_side == TrackSector.GutterSide.LEFT or g_side == TrackSector.GutterSide.BOTH) and current_curvature < 0.0
+		var right_ok := (g_side == TrackSector.GutterSide.RIGHT or g_side == TrackSector.GutterSide.BOTH) and current_curvature > 0.0
+		if left_ok and prox_left > 0.0:
+			target_gutter = prox_left
+		elif right_ok and prox_right > 0.0:
+			target_gutter = prox_right
+	_gutter_blend = lerpf(_gutter_blend, target_gutter, clampf(delta * 6.0, 0.0, 1.0))
+	is_gutter_hooked = _gutter_blend > 0.28
+	var gutter_bonus_total := (current_sector.gutter_hook_grip_bonus * _gutter_blend) if current_sector != null else 0.0
 
 	# Drivetrain step
 	var dt_out := drivetrain.step(vehicle_spec, forward_speed, throttle_input, delta)
 	var total_drive_force: float = float(dt_out["total_drive_force_n"])
 	var front_torque_ratio: float = float(dt_out["front_ratio"])
 
-	var spring_k := vehicle_spec.mass_kg * GRAVITY * 4.4
-	var damper_c := vehicle_spec.mass_kg * 5.2
+	# Tuned compliant suspension so all 4 wheels stay planted across trimesh seams
+	var spring_k := vehicle_spec.mass_kg * GRAVITY * 1.85
+	var damper_c := sqrt(spring_k * vehicle_spec.mass_kg) * 0.42
 	var brake_fade_mult := tires.get_brake_fade_multiplier()
+	var com_world := global_position + global_transform.basis * center_of_mass
 
 	var grounded_count := 0
 	var avg_slip_norm := 0.0
-	var compressions := [0.0, 0.0, 0.0, 0.0]
 
 	for i in range(4):
 		var ray := _wheel_rays[i]
@@ -260,97 +306,147 @@ func _physics_process(delta: float) -> void:
 		var hit_normal := ray.get_collision_normal()
 		var dist := ray.global_position.distance_to(hit_pos)
 		var compression := clampf((SUSPENSION_REST_LEN + WHEEL_RADIUS) - dist, 0.0, SUSPENSION_MAX_TRAVEL)
-		compressions[i] = compression
 		var comp_vel := (compression - _prev_compression[i]) / maxf(delta, 0.001)
 		_prev_compression[i] = compression
 
 		var normal_force := maxf(0.0, compression * spring_k + comp_vel * damper_c)
-		var force_offset := hit_pos - global_position
-		apply_force(hit_normal * normal_force, force_offset)
+		# Apply vertical suspension force along road plane position
+		var susp_offset := hit_pos - global_position
+		apply_force(hit_normal * normal_force, susp_offset)
 
 		var is_front := (i < 2)
 		var wheel_fwd := forward_dir.rotated(up_dir, steer_angle_rad) if is_front else forward_dir
 		var wheel_right := right_dir.rotated(up_dir, steer_angle_rad) if is_front else right_dir
 
-		var patch_vel := linear_velocity + angular_velocity.cross(force_offset)
+		# Evaluate planar patch velocity on CoM horizontal plane to avoid physical body roll wheel-lift
+		var wheel_local_pos := Vector3(-TRACK_WIDTH_HALF if (i % 2 == 0) else TRACK_WIDTH_HALF, 0.0, -WHEEL_BASE_HALF if is_front else WHEEL_BASE_HALF)
+		var planar_offset := global_transform.basis * wheel_local_pos
+		var patch_vel := linear_velocity + angular_velocity.cross(planar_offset)
 		var v_long := patch_vel.dot(wheel_fwd)
 		var v_lat := patch_vel.dot(wheel_right)
 
 		var axle_drive := total_drive_force * (front_torque_ratio if is_front else (1.0 - front_torque_ratio)) * 0.5
 		var axle_brake_share := (vehicle_spec.brake_bias_front if is_front else (1.0 - vehicle_spec.brake_bias_front)) * 0.5
 		var brake_force := 0.0
-		if brake_input > 0.01 and absf(v_long) > 0.4:
+		if brake_input > 0.01 and absf(v_long) > 0.35:
 			brake_force = -signf(v_long) * vehicle_spec.max_brake_force_n * brake_input * axle_brake_share * brake_fade_mult
-		elif handbrake_input and (not is_front) and absf(v_long) > 0.4:
-			brake_force = -signf(v_long) * vehicle_spec.max_brake_force_n * 0.48
+		elif handbrake_input and (not is_front) and absf(v_long) > 0.5:
+			brake_force = -signf(v_long) * vehicle_spec.max_brake_force_n * 0.34
 
 		var throttle_on_axle := throttle_input * (front_torque_ratio if is_front else (1.0 - front_torque_ratio))
-		var wheel_gutter_bonus := gutter_bonus_total if is_gutter_hooked else 0.0
+		var effective_load := maxf(normal_force, vehicle_spec.mass_kg * GRAVITY * 0.25)
 		var lat_force := tires.compute_lateral_force(
-			maxf(normal_force, vehicle_spec.mass_kg * GRAVITY * 0.22),
+			effective_load,
 			v_lat,
 			v_long,
 			is_front,
 			vehicle_spec,
 			surface_mult,
 			handbrake_input,
-			wheel_gutter_bonus,
+			gutter_bonus_total,
 			throttle_on_axle
 		)
 
+		# Apply horizontal forces in the CoM vertical plane so yaw moments are accurate
+		# while anime body roll/pitch stays purely on _visual_chassis (zero inside-wheel lift!)
 		var combined := wheel_fwd * (axle_drive + brake_force) + wheel_right * lat_force
-		apply_force(combined, force_offset)
+		var yaw_lever := com_world + planar_offset - global_position
+		apply_force(combined, yaw_lever)
 
 		avg_slip_norm += clampf(absf(v_lat) / maxf(absf(v_long) + 4.0, 4.0), 0.0, 1.5)
 
-		# Position visual wheel pivot inside suspension travel
 		if i < _wheel_pivots.size():
-			_wheel_pivots[i].position.y = -(dist - WHEEL_RADIUS) + 0.12
+			_wheel_pivots[i].position.y = clampf(-(dist - WHEEL_RADIUS) + 0.12, -0.22, 0.26)
 
-	# Aerodynamic drag & mild downforce for planted high-speed sweepers
+	# Aerodynamic drag & mild downforce
 	var drag_force := -linear_velocity * speed_mps * 0.42
 	apply_central_force(drag_force)
 	if grounded_count > 0:
-		apply_central_force(-up_dir * (speed_mps * speed_mps * 0.65))
+		apply_central_force(-road_up * (speed_mps * speed_mps * 0.72))
 		avg_slip_norm /= float(grounded_count)
 
-	# Gutter Hook centripetal rail boost (iconic Initial D cornering speed!)
-	if is_gutter_hooked and speed_mps > 8.0:
-		var inward_dir: Vector3 = (sample["right"] as Vector3) * signf(current_curvature)
-		apply_central_force(inward_dir * (vehicle_spec.mass_kg * 5.2))
+	# Smooth Gutter Hook centripetal assist
+	if _gutter_blend > 0.05 and speed_mps > 8.0:
+		var inward_dir: Vector3 = road_right * signf(current_curvature)
+		apply_central_force(inward_dir * (vehicle_spec.mass_kg * 3.8 * _gutter_blend))
 
-	# Anti-roll / upright stabilization + Drift Assist Envelope (keeps slip angles thrilling, never spins out)
+	# Upright pitch/roll alignment with road surface normal + Simcade Drift/Grip Stabilizer
 	if grounded_count > 0:
-		var tilt_axis := up_dir.cross(Vector3.UP)
-		apply_torque(tilt_axis * (vehicle_spec.mass_kg * 4.5))
-
-		slip_angle_deg = rad_to_deg(atan2(lateral_speed, maxf(absf(forward_speed), 3.0)))
-		is_drifting = (absf(slip_angle_deg) > 10.5 and speed_kmh > 32.0)
-
-		# Gentle yaw damping when exceeding optimal drift slip envelope
-		var excess_slip := absf(slip_angle_deg) - vehicle_spec.optimal_drift_slip_deg
-		if excess_slip > 0.0:
-			var restore_torque := signf(slip_angle_deg) * minf(excess_slip * 0.12, 3.2) * vehicle_spec.drift_assist_damping
-			apply_torque(-up_dir * (restore_torque * vehicle_spec.mass_kg * 0.45))
-
-		# Anti-spin angular clamp
+		var tilt_axis := up_dir.cross(road_up)
+		apply_torque(tilt_axis * (vehicle_spec.mass_kg * 12.0))
+		# Damp roll/pitch angular velocity cleanly
 		var yaw_rate := angular_velocity.dot(up_dir)
-		if absf(yaw_rate) > 2.35:
-			angular_velocity -= up_dir * (yaw_rate - signf(yaw_rate) * 2.35) * 0.4
+		var roll_pitch_vel := angular_velocity - up_dir * yaw_rate
+		apply_torque(-roll_pitch_vel * (vehicle_spec.mass_kg * 3.2))
+
+		slip_angle_deg = rad_to_deg(atan2(lateral_speed, maxf(absf(forward_speed), 4.0)))
+		is_drifting = (absf(slip_angle_deg) > 11.0 and speed_kmh > 30.0)
+
+		# Approximate yaw moment of inertia (solid box ~ m*(w^2 + l^2)/12)
+		var yaw_inertia := vehicle_spec.mass_kg * 1.55
+
+		# 1. Speed-scaled yaw-rate damping to kill wobbling and runaway spin momentum
+		var yaw_damp_gain := lerpf(3.2, 4.8, clampf(speed_mps / 35.0, 0.0, 1.0))
+		if is_grip_mode:
+			yaw_damp_gain *= 1.30
+		elif absf(target_slip_angle_deg) > 10.0 and absf(current_curvature) > 0.012:
+			yaw_damp_gain *= 0.68
+		# Suppress yaw damping only slightly if gamble intentionally destabilizes
+		if is_gamble_active:
+			yaw_damp_gain *= 0.65
+		apply_torque(-up_dir * (yaw_rate * yaw_inertia * yaw_damp_gain))
+
+		# 2. Active Drift Envelope & Target Slip Stabilizer (verified sign convention!):
+		#    slip_angle_deg > 0  => tail out RIGHT, nose LEFT  => restore nose RIGHT via -up_dir torque
+		#    slip_angle_deg < 0  => tail out LEFT,  nose RIGHT => restore nose LEFT  via +up_dir torque
+		if speed_mps > 6.0 and not is_gamble_active:
+			var slip_err_deg := 0.0
+			if not is_grip_mode and absf(target_slip_angle_deg) > 2.0 and absf(current_curvature) > 0.012:
+				# Controlled Drift Sustain: hold car squarely inside golden slip-angle window (15°-35°)
+				var sustain_err := slip_angle_deg - target_slip_angle_deg
+				var k_sustain := 0.88 * vehicle_spec.drift_assist_damping
+				apply_torque(-up_dir * (clampf(sustain_err, -30.0, 30.0) * k_sustain * yaw_inertia))
+				# Extra runaway guard when drifting past outer envelope
+				if absf(slip_angle_deg) > max_slip_envelope_deg:
+					slip_err_deg = slip_angle_deg - signf(slip_angle_deg) * max_slip_envelope_deg
+					apply_torque(-up_dir * (slip_err_deg * 1.35 * yaw_inertia))
+			else:
+				# Straight-line & Grip Mode: strictly keep slip inside tight clean envelope
+				var env := 6.5 if is_grip_mode else 10.0
+				if absf(slip_angle_deg) > env:
+					slip_err_deg = slip_angle_deg - signf(slip_angle_deg) * env
+					var k_restore := 0.90 if is_grip_mode else 0.78
+					apply_torque(-up_dir * (clampf(slip_err_deg, -35.0, 35.0) * k_restore * yaw_inertia))
+
+			# Smooth lateral velocity alignment if somehow approaching excessive slide
+			if absf(slip_angle_deg) > 42.0:
+				var excess_yaw := yaw_rate * signf(slip_angle_deg)
+				if excess_yaw > 0.0:
+					angular_velocity -= up_dir * (yaw_rate * 0.55)
+
+		# Hard anti-spin ceiling for baseline stability
+		var max_yaw := 1.85 if is_gamble_active else 1.55
+		if absf(yaw_rate) > max_yaw:
+			angular_velocity -= up_dir * (yaw_rate - signf(yaw_rate) * max_yaw) * 0.55
 
 	# Update tire & brake thermal model + emit HUD warnings
 	tires.step_thermals(vehicle_spec, avg_slip_norm, brake_input, speed_mps, wear_multiplier, delta)
-	if tires.brake_temp > 0.72 and _sim_time - _last_brake_warn_time > 7.5:
+	if tires.brake_temp > 0.74 and _sim_time - _last_brake_warn_time > 8.5:
 		_last_brake_warn_time = _sim_time
 		EventBus.thermal_warning.emit(slot_index, "WARN_BRAKE_FADE")
-	if tires.tire_temp > 0.76 and _sim_time - _last_tire_warn_time > 8.5:
+	if tires.tire_temp > 0.78 and _sim_time - _last_tire_warn_time > 9.5:
 		_last_tire_warn_time = _sim_time
 		EventBus.thermal_warning.emit(slot_index, "WARN_TIRE_OVERHEAT")
 
-	# Guardrail safety clamp if vehicle somehow hits steep side wall hard
-	if absf(lateral_offset_m) > road_half_w + 0.6:
-		var push_in: Vector3 = -sample["right"] * signf(lateral_offset_m)
-		apply_central_force(push_in * vehicle_spec.mass_kg * 12.0)
+	# Soft guardrail cushion if car drifts near road edge (glancing deflection, never stuck)
+	var wall_zone := road_half_w - 0.95
+	if absf(lateral_offset_m) > wall_zone:
+		var push_in: Vector3 = -road_right * signf(lateral_offset_m)
+		var pen := clampf((absf(lateral_offset_m) - wall_zone) / 0.85, 0.0, 2.0)
+		apply_central_force(push_in * (vehicle_spec.mass_kg * (9.0 + pen * 14.0)))
+		var outward_v := linear_velocity.dot(road_right) * signf(lateral_offset_m)
+		if outward_v > 0.0:
+			linear_velocity -= road_right * signf(lateral_offset_m) * outward_v * 0.65
 
 	_update_visuals(delta, forward_speed, lateral_speed)
 
@@ -360,14 +456,13 @@ func _update_visuals(delta: float, forward_speed: float, lateral_speed: float) -
 		return
 
 	# Exaggerated anime weight transfer (body roll in corners, dive on brake, squat on throttle)
-	var target_roll := clampf(-lateral_speed * 0.016, -0.14, 0.14) * vehicle_spec.visual_roll_multiplier
+	var target_roll := clampf(-lateral_speed * 0.017, -0.15, 0.15) * vehicle_spec.visual_roll_multiplier
 	var target_pitch := (throttle_input * 0.045 - brake_input * 0.078) * vehicle_spec.visual_pitch_multiplier
 	_visual_roll = lerpf(_visual_roll, target_roll, clampf(delta * 10.0, 0.0, 1.0))
 	_visual_pitch = lerpf(_visual_pitch, target_pitch, clampf(delta * 11.0, 0.0, 1.0))
 	_visual_chassis.rotation.z = _visual_roll
 	_visual_chassis.rotation.x = _visual_pitch
 
-	# Wheel steering & spin animation
 	var steer_vis := -steer_input * deg_to_rad(MAX_STEER_DEG)
 	_wheel_spin_rad += (forward_speed / WHEEL_RADIUS) * delta
 	for i in range(_wheel_pivots.size()):
@@ -375,20 +470,16 @@ func _update_visuals(delta: float, forward_speed: float, lateral_speed: float) -
 			_wheel_pivots[i].rotation.y = steer_vis
 		_wheel_spinners[i].rotation.x = -_wheel_spin_rad
 
-	# Glowing brake discs driven by rotor thermal load
 	if _brake_mat != null:
 		_brake_mat.set_shader_parameter("heat", tires.brake_temp)
 
-	# Brighten taillights under braking
 	if _tail_mat != null:
 		var brightness := 4.4 if (brake_input > 0.12 or handbrake_input) else 2.2
 		_tail_mat.albedo_color = Color(brightness, 0.14, 0.14)
 
-	# Headlight toggle (Blind Attack!)
 	if _headlight_rig != null:
 		_headlight_rig.visible = headlights_on
 
-	# Rear tire smoke particles during drifts or hard launches
 	var emit_smoke := (is_drifting or (handbrake_input and speed_kmh > 22.0) or is_gutter_hooked)
 	for p in _smoke_particles:
 		if is_instance_valid(p):
@@ -404,10 +495,12 @@ func get_telemetry() -> Dictionary:
 		"gear": drivetrain.current_gear,
 		"turbo_boost": drivetrain.turbo_boost,
 		"slip_angle_deg": slip_angle_deg,
+		"heading_error_deg": heading_error_deg,
 		"tire_temp": tires.tire_temp,
 		"brake_temp": tires.brake_temp,
 		"is_drifting": is_drifting,
 		"is_gutter_hooked": is_gutter_hooked,
+		"is_gamble_active": is_gamble_active,
 		"headlights_on": headlights_on,
 		"track_progress_m": track_progress_m,
 		"lateral_offset_m": lateral_offset_m,

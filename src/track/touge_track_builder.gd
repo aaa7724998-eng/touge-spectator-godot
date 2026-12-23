@@ -188,8 +188,8 @@ func _build_road_and_walls() -> void:
 		var chunk_body := StaticBody3D.new()
 		chunk_body.name = "RoadChunk_%d" % chunk_num
 		var pm := PhysicsMaterial.new()
-		pm.friction = 0.08
-		pm.bounce = 0.15
+		pm.friction = 0.04
+		pm.bounce = 0.02
 		chunk_body.physics_material_override = pm
 		road_root.add_child(chunk_body)
 

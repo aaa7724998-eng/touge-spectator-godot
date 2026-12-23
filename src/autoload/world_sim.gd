@@ -165,6 +165,52 @@ func spawn_dynamic_challenge() -> Dictionary:
 	return challenge
 
 
+func generate_challenge_feed(count: int = 3) -> Array[Dictionary]:
+	var feed: Array[Dictionary] = []
+	if drivers.size() < 2 or rules.is_empty() or track_data == null:
+		return feed
+
+	var candidates: Array[Dictionary] = []
+	var reasons: Array[String] = ["RIVALRY_REASON_TURF", "RIVALRY_REASON_REVENGE", "RIVALRY_REASON_STREAK"]
+	for i in range(drivers.size()):
+		for j in range(i + 1, drivers.size()):
+			var da := drivers[i]
+			var db := drivers[j]
+			var tension := get_rivalry(da.driver_id, db.driver_id)
+			var streak_sum := int(win_streaks.get(da.driver_id, 0)) + int(win_streaks.get(db.driver_id, 0))
+			var turf_owner: StringName = home_turf_owner.get(track_data.track_id, &"")
+			var is_turf := (turf_owner == da.driver_id or turf_owner == db.driver_id)
+			var score := tension * 0.65 + float(streak_sum) * 0.10 + (0.15 if is_turf else 0.0) + _rng.randf_range(0.0, 0.55)
+			var first := da if _rng.randf() < 0.5 else db
+			var second := db if first == da else da
+			var reason_key: String = reasons[_rng.randi_range(0, reasons.size() - 1)]
+			if is_turf and _rng.randf() < 0.45:
+				reason_key = "RIVALRY_REASON_TURF"
+			elif streak_sum >= 2 and _rng.randf() < 0.5:
+				reason_key = "RIVALRY_REASON_STREAK"
+			var rule := rules[_rng.randi_range(0, rules.size() - 1)]
+			candidates.append({
+				"score": score,
+				"driver_a": first,
+				"driver_b": second,
+				"vehicle_a": get_vehicle_by_id(first.default_vehicle_id),
+				"vehicle_b": get_vehicle_by_id(second.default_vehicle_id),
+				"rule": rule,
+				"track": track_data,
+				"reason_key": reason_key,
+				"tension": tension,
+			})
+
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["score"]) > float(b["score"])
+	)
+	for k in range(mini(count, candidates.size())):
+		var item: Dictionary = candidates[k]
+		item.erase("score")
+		feed.append(item)
+	return feed
+
+
 func record_race_result(winner_id: StringName, loser_id: StringName) -> void:
 	win_streaks[winner_id] = int(win_streaks.get(winner_id, 0)) + 1
 	win_streaks[loser_id] = 0

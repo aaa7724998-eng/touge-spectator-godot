@@ -95,6 +95,23 @@ jobs:
         run: |
           ~/.cache/godot-ci/godot --headless --path . --import
 
+      - name: Run MVP & Portrait Game Flow Verification
+        run: |
+          ~/.cache/godot-ci/godot --headless --path . --fixed-fps 120 res://tests/mvp_test_runner.tscn
+
+      - name: Run Headless Race Quality Gate (Physics & AI)
+        run: |
+          mkdir -p build
+          ~/.cache/godot-ci/godot --headless --path . --fixed-fps 120 --script res://tools/qa_race_verifier.gd -- --json-out=build/qa_race_report.json --seeds=2
+
+      - name: Upload QA Race Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-race-report-${{ github.sha }}
+          path: build/qa_race_report.json
+          retention-days: 14
+
       - name: Export Debug APK (arm64-v8a)
         env:
           GODOT_ANDROID_KEYSTORE_DEBUG_PATH: "${{ runner.temp }}/keys/debug.keystore"

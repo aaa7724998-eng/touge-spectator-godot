@@ -8,8 +8,10 @@ var vehicle_b: TougeVehicle = null
 var brain_a: AIDriverBrain = null
 var brain_b: AIDriverBrain = null
 var rule_controller: RaceRuleController = null
+var stats_tracker: RaceStatsTracker = null
 var broadcast_director: BroadcastDirector = null
 var hud: SpectatorHUD = null
+var game_flow: GameFlowController = null
 var active_camera: Camera3D = null
 var moon_light: DirectionalLight3D = null
 var world_env: WorldEnvironment = null
@@ -20,10 +22,12 @@ var _current_rule: RaceRule
 
 
 func _ready() -> void:
+	if OS.has_feature("mobile"):
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_PORTRAIT)
 	_setup_environment()
 	_setup_track()
 	_setup_entities()
-	_start_default_match()
+	_stage_default_showcase()
 
 
 func _setup_environment() -> void:
@@ -68,7 +72,8 @@ func _setup_entities() -> void:
 	active_camera = Camera3D.new()
 	active_camera.name = "ActiveCamera"
 	active_camera.far = 650.0
-	active_camera.fov = 64.0
+	active_camera.keep_aspect = Camera3D.KEEP_WIDTH
+	active_camera.fov = 52.0
 	active_camera.current = true
 	add_child(active_camera)
 
@@ -92,23 +97,85 @@ func _setup_entities() -> void:
 	rule_controller.name = "RaceRuleController"
 	add_child(rule_controller)
 
+	stats_tracker = RaceStatsTracker.new()
+	stats_tracker.name = "RaceStatsTracker"
+	add_child(stats_tracker)
+
 	broadcast_director = BroadcastDirector.new()
 	broadcast_director.name = "BroadcastDirector"
 	add_child(broadcast_director)
 
 	hud = SpectatorHUD.new()
 	hud.name = "SpectatorHUD"
+	hud.back_to_hub_pressed.connect(_on_back_to_hub)
+	hud.challenge_watch_requested.connect(func(ch):
+		open_matchup_flow(ch["driver_a"], ch["driver_b"], ch["rule"], str(ch.get("reason_key", "RIVALRY_REASON_REVENGE")))
+	)
 	hud.rematch_pressed.connect(_on_rematch)
 	hud.custom_race_requested.connect(start_race)
 	add_child(hud)
 
+	game_flow = GameFlowController.new()
+	game_flow.name = "GameFlowController"
+	game_flow.matchup_staged.connect(stage_matchup_preview)
+	game_flow.start_live_race_requested.connect(start_race)
+	game_flow.rematch_requested.connect(_on_rematch)
+	game_flow.back_to_hub_requested.connect(_on_back_to_hub)
+	add_child(game_flow)
 
-func _start_default_match() -> void:
+	EventBus.race_finished.connect(_on_race_finished)
+
+
+func _stage_default_showcase() -> void:
 	if WorldSim.drivers.size() >= 2 and not WorldSim.rules.is_empty():
-		start_race(WorldSim.drivers[0], WorldSim.drivers[1], WorldSim.rules[0])
+		stage_matchup_preview(WorldSim.drivers[0], WorldSim.drivers[1], WorldSim.rules[0])
+	hud.set_hud_active(false)
+	game_flow.open_hub()
 
 
-func start_race(driver_a: DriverProfile, driver_b: DriverProfile, rule: RaceRule) -> void:
+func stage_matchup_preview(driver_a: DriverProfile, driver_b: DriverProfile, rule: RaceRule) -> void:
+	SimClock.reset_immediate()
+	_current_driver_a = driver_a
+	_current_driver_b = driver_b
+	_current_rule = rule
+
+	var spec_a := WorldSim.get_vehicle_by_id(driver_a.default_vehicle_id)
+	var spec_b := WorldSim.get_vehicle_by_id(driver_b.default_vehicle_id)
+	track_query.set_direction(rule.direction)
+
+	vehicle_a.setup(0, driver_a, spec_a, track_query, rule.tire_and_brake_wear_mult)
+	vehicle_b.setup(1, driver_b, spec_b, track_query, rule.tire_and_brake_wear_mult)
+	vehicle_a.place_on_track(28.0, -1.95)
+	vehicle_b.place_on_track(28.0, 1.95)
+	vehicle_a.race_frozen = true
+	vehicle_b.race_frozen = true
+
+	var all_smoke: Array[GPUParticles3D] = []
+	all_smoke.append_array(vehicle_a.get_smoke_particles())
+	all_smoke.append_array(vehicle_b.get_smoke_particles())
+	ThermalGovernor.register_stage_targets(moon_light, world_env, all_smoke)
+
+	broadcast_director.setup(active_camera, vehicle_a, vehicle_b, track_builder, track_query)
+	broadcast_director.set_showcase_mode(true)
+
+
+func open_matchup_flow(
+	driver_a: DriverProfile,
+	driver_b: DriverProfile,
+	rule: RaceRule,
+	reason_key: String = "RIVALRY_REASON_REVENGE"
+) -> void:
+	hud.set_hud_active(false)
+	game_flow.open_vs_cutin(driver_a, driver_b, rule, reason_key)
+
+
+func start_race(
+	driver_a: DriverProfile,
+	driver_b: DriverProfile,
+	rule: RaceRule,
+	seed_value: int = -1,
+	allow_final_gamble: bool = true
+) -> void:
 	SimClock.reset_immediate()
 	_current_driver_a = driver_a
 	_current_driver_b = driver_b
@@ -120,8 +187,10 @@ func start_race(driver_a: DriverProfile, driver_b: DriverProfile, rule: RaceRule
 	vehicle_a.setup(0, driver_a, spec_a, track_query, rule.tire_and_brake_wear_mult)
 	vehicle_b.setup(1, driver_b, spec_b, track_query, rule.tire_and_brake_wear_mult)
 
-	brain_a.setup(vehicle_a, vehicle_b, driver_a, track_query)
-	brain_b.setup(vehicle_b, vehicle_a, driver_b, track_query)
+	var seed_a := (seed_value * 31 + 1) if seed_value >= 0 else -1
+	var seed_b := (seed_value * 31 + 2) if seed_value >= 0 else -1
+	brain_a.setup(vehicle_a, vehicle_b, driver_a, track_query, seed_a, allow_final_gamble)
+	brain_b.setup(vehicle_b, vehicle_a, driver_b, track_query, seed_b, allow_final_gamble)
 
 	var all_smoke: Array[GPUParticles3D] = []
 	all_smoke.append_array(vehicle_a.get_smoke_particles())
@@ -129,11 +198,35 @@ func start_race(driver_a: DriverProfile, driver_b: DriverProfile, rule: RaceRule
 	ThermalGovernor.register_stage_targets(moon_light, world_env, all_smoke)
 
 	broadcast_director.setup(active_camera, vehicle_a, vehicle_b, track_builder, track_query)
+	broadcast_director.set_grid_intro_mode(true)
 	rule_controller.start_match(rule, track_query, vehicle_a, vehicle_b)
+	stats_tracker.reset_and_bind(rule_controller, vehicle_a, vehicle_b)
 	hud.bind_race(rule_controller, broadcast_director, vehicle_a, vehicle_b, brain_a, brain_b)
+	hud.set_hud_active(true)
+	game_flow.enter_grid_intro()
 	EventBus.race_started.emit(rule, WorldSim.track_data, driver_a, driver_b)
+
+
+func _process(_delta: float) -> void:
+	if game_flow != null and rule_controller != null:
+		if game_flow.state == GameFlowController.FlowState.GRID_INTRO and rule_controller.state == RaceRuleController.State.RACING:
+			broadcast_director.set_grid_intro_mode(false)
+			game_flow.enter_live_spectate()
+
+
+func _on_race_finished(_winner_slot: int, _winner_name_key: String, _reason_key: String) -> void:
+	if game_flow != null and (game_flow.state == GameFlowController.FlowState.LIVE_SPECTATE or game_flow.state == GameFlowController.FlowState.GRID_INTRO):
+		hud.set_hud_active(false)
+		game_flow.show_post_race(_current_driver_a, _current_driver_b, stats_tracker.get_summary())
 
 
 func _on_rematch() -> void:
 	if _current_driver_a != null and _current_driver_b != null and _current_rule != null:
 		start_race(_current_driver_a, _current_driver_b, _current_rule)
+
+
+func _on_back_to_hub() -> void:
+	hud.set_hud_active(false)
+	if _current_driver_a != null and _current_driver_b != null and _current_rule != null:
+		stage_matchup_preview(_current_driver_a, _current_driver_b, _current_rule)
+	game_flow.open_hub()

@@ -1,38 +1,43 @@
 class_name SimcadeTireModel
 extends RefCounted
 
+## Simcade tire model tuned for Initial D Arcade / Forza / CarX style feel:
+## - Broad, forgiving peak-slip plateau for controllable photogenic drifts
+## - Smooth progressive balance under FR/MR/FF/AWD throttle
+## - Meaningful tire & brake thermal fade without abrupt spin-outs
+
 # Thermal state (0.0 cold, 0.5 optimal, 1.0 overheated/faded)
-var tire_temp: float = 0.32
+var tire_temp: float = 0.34
 var brake_temp: float = 0.18
 
 
 func reset() -> void:
-	tire_temp = 0.32
+	tire_temp = 0.34
 	brake_temp = 0.18
 
 
 func get_tire_grip_multiplier() -> float:
-	# Optimal window around 0.45..0.68; gently fades when overheated
-	if tire_temp < 0.72:
-		return 0.96 + 0.08 * clampf(tire_temp / 0.55, 0.0, 1.0)
-	return clampf(1.04 - (tire_temp - 0.72) * 0.62, 0.78, 1.04)
+	# Optimal window around 0.45..0.72; gently fades when overheated
+	if tire_temp < 0.74:
+		return 0.98 + 0.06 * clampf(tire_temp / 0.55, 0.0, 1.0)
+	return clampf(1.04 - (tire_temp - 0.74) * 0.48, 0.84, 1.04)
 
 
 func get_brake_fade_multiplier() -> float:
 	# Brake fade kicks in noticeably above 0.68 thermal load (dramatic on Downhill!)
-	if brake_temp < 0.65:
+	if brake_temp < 0.68:
 		return 1.0
-	return clampf(1.0 - (brake_temp - 0.65) * 0.95, 0.56, 1.0)
+	return clampf(1.0 - (brake_temp - 0.68) * 0.68, 0.68, 1.0)
 
 
 func step_thermals(spec: VehicleSpec, avg_slip_ratio: float, brake_input: float, speed_mps: float, wear_mult: float, dt: float) -> void:
-	var cooling := (0.012 + speed_mps * 0.0009) * dt
-	var rolling_heat := clampf(speed_mps / 45.0, 0.0, 1.0) * 0.042 * wear_mult * dt
-	var tire_heat_in := avg_slip_ratio * (spec.tire_thermal_gain_rate * 2.2) * wear_mult * dt + rolling_heat
-	tire_temp = clampf(tire_temp + tire_heat_in - cooling * 0.72, 0.24, 1.0)
+	var cooling := (0.015 + speed_mps * 0.0010) * dt
+	var rolling_heat := clampf(speed_mps / 45.0, 0.0, 1.0) * 0.036 * wear_mult * dt
+	var tire_heat_in := avg_slip_ratio * (spec.tire_thermal_gain_rate * 1.9) * wear_mult * dt + rolling_heat
+	tire_temp = clampf(tire_temp + tire_heat_in - cooling * 0.80, 0.24, 1.0)
 
-	var brake_heat_in := brake_input * (speed_mps / 30.0) * (1.35 - spec.brake_fade_resistance * 0.70) * 0.36 * wear_mult * dt
-	brake_temp = clampf(brake_temp + brake_heat_in - cooling * 0.95, 0.14, 1.0)
+	var brake_heat_in := brake_input * (speed_mps / 32.0) * (1.28 - spec.brake_fade_resistance * 0.68) * 0.30 * wear_mult * dt
+	brake_temp = clampf(brake_temp + brake_heat_in - cooling * 1.05, 0.14, 1.0)
 
 
 func compute_lateral_force(
@@ -50,25 +55,25 @@ func compute_lateral_force(
 	var tire_mult := get_tire_grip_multiplier()
 	var effective_mu := base_grip * tire_mult * surface_mult + gutter_bonus
 
-	# Handbrake dramatically breaks rear traction for crisp drift initiation
+	# Smooth handbrake rear breakaway (initiates drift without causing snap-spin)
 	if handbrake_active and not is_front:
-		effective_mu *= 0.42
+		effective_mu *= 0.58
 
-	# Drivetrain signature balance under throttle:
-	# - FR/MR: throttle on rear trims rear lateral grip -> juicy power oversteer
-	# - FF: heavy throttle on front trims front grip -> unmistakable torque understeer
-	# - AWD: balanced traction surge out of apexes
+	# Progressive drivetrain signature balance under throttle:
+	# - FR/MR: mild rear slip trim for controllable power oversteer
+	# - FF: mild front slip trim for authentic torque understeer
+	# - AWD: planted traction out of apexes
 	if is_front and spec.drivetrain == VehicleSpec.Drivetrain.FF:
-		effective_mu *= lerpf(1.0, 0.82, clampf(throttle_on_axle, 0.0, 1.0))
+		effective_mu *= lerpf(1.0, 0.90, clampf(throttle_on_axle, 0.0, 1.0))
 	elif (not is_front) and (spec.drivetrain == VehicleSpec.Drivetrain.FR or spec.drivetrain == VehicleSpec.Drivetrain.MR):
-		effective_mu *= lerpf(1.0, 0.76, clampf(throttle_on_axle, 0.0, 1.0))
+		effective_mu *= lerpf(1.0, 0.85, clampf(throttle_on_axle, 0.0, 1.0))
 
-	var ref_speed := maxf(absf(longitudinal_speed_mps), 4.5)
+	var ref_speed := maxf(absf(longitudinal_speed_mps), 5.0)
 	var slip_angle_rad := atan2(lateral_speed_mps, ref_speed)
-	var peak_slip_rad := deg_to_rad(11.0 if is_front else maxf(10.0, spec.optimal_drift_slip_deg * 0.55))
+	var peak_slip_rad := deg_to_rad(10.5 if is_front else maxf(10.0, spec.optimal_drift_slip_deg * 0.52))
 
-	# Simplified Pacejka-lite curve with generous high-slip plateau for readable drifts
+	# Broad, progressive Pacejka-lite curve with generous high-slip plateau
 	var x := slip_angle_rad / maxf(peak_slip_rad, 0.08)
-	var norm_force := sin(1.38 * atan(1.25 * x))
+	var norm_force := sin(1.28 * atan(1.35 * x))
 	var max_force := normal_load_n * effective_mu
 	return -norm_force * max_force
