@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="DriverProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/schemas/driver_profile.gd" id="1_schema"]
+
+[resource]
+script = ExtResource("1_schema")
+driver_id = &"nakazato"
+name_key = "DRIVER_NAKAZATO"
+nickname_key = "DRIVER_NAKAZATO_NICK"
+team_key = "TEAM_NIGHT_KIDS"
+home_pass_id = &"akina"
+default_vehicle_id = &"r32_awd"
+accent_color = Color(0.92, 0.22, 0.24, 1)
+aggression = 0.88
+focus = 0.76
+composure_under_pressure = 0.54
+overtaking_appetite = 0.82
+risk_tolerance = 0.76
+base_mistake_probability = 0.048
+preferred_style = 1
+drift_bias = 0.16
+gutter_hook_affinity = 0.2
+blind_attack_affinity = 0.25
+late_brake_affinity = 0.86
+defensive_block_affinity = 0.72

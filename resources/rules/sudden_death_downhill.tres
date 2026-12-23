@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="RaceRule" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/schemas/race_rule.gd" id="1_rule"]
+
+[resource]
+script = ExtResource("1_rule")
+rule_id = &"sudden_death_downhill"
+name_key = "RULE_SUDDEN_DEATH"
+description_key = "RULE_SUDDEN_DEATH_DESC"
+format_type = 0
+direction = 0
+stagger_gap_m = 13.0
+pull_away_win_gap_m = 55.0
+overtake_hold_seconds = 1.1
+allow_overtime = false
+max_overtime_rounds = 0
+tire_and_brake_wear_mult = 1.0
+enable_dramatic_slowmo = true
+slowmo_min_cooldown_sec = 8.0

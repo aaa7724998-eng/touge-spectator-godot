@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="RaceRule" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/schemas/race_rule.gd" id="1_rule"]
+
+[resource]
+script = ExtResource("1_rule")
+rule_id = &"alternating_lead_chase"
+name_key = "RULE_ALTERNATING"
+description_key = "RULE_ALTERNATING_DESC"
+format_type = 1
+direction = 0
+stagger_gap_m = 12.0
+pull_away_win_gap_m = 55.0
+overtake_hold_seconds = 1.0
+allow_overtime = true
+max_overtime_rounds = 4
+tire_and_brake_wear_mult = 1.0
+enable_dramatic_slowmo = true
+slowmo_min_cooldown_sec = 8.0

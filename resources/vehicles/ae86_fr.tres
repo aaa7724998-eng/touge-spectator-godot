@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="VehicleSpec" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://resources/schemas/vehicle_spec.gd" id="1_schema"]
+
+[sub_resource type="Curve" id="Curve_ae86"]
+_data = [Vector2(0, 0.6), 0.0, 0.8, 0, 0, Vector2(0.45, 0.88), 0.4, 0.4, 0, 0, Vector2(0.78, 1), 0.0, -0.3, 0, 0, Vector2(1, 0.86), -0.6, 0.0, 0, 0]
+point_count = 4
+
+[resource]
+script = ExtResource("1_schema")
+vehicle_id = &"ae86_fr"
+display_name_key = "CAR_AE86"
+chassis_code = "AE86"
+body_color = Color(0.95, 0.96, 0.97, 1)
+accent_livery_color = Color(0.08, 0.09, 0.12, 1)
+silhouette_type = &"ae86"
+drivetrain = 0
+mass_kg = 940.0
+center_of_mass_offset = Vector3(0, -0.34, 0.04)
+front_torque_ratio = 0.0
+lsd_lock_factor = 0.72
+peak_torque_nm = 250.0
+idle_rpm = 1000.0
+redline_rpm = 8500.0
+shift_up_rpm = 8150.0
+shift_down_rpm = 4600.0
+torque_curve = SubResource("Curve_ae86")
+gear_ratios = PackedFloat32Array(3.58, 2.02, 1.38, 1.0, 0.86)
+final_drive_ratio = 4.55
+has_turbo = false
+turbo_max_boost_mult = 1.0
+turbo_spool_rate = 0.0
+front_grip_coeff = 1.18
+rear_grip_coeff = 0.96
+optimal_drift_slip_deg = 27.0
+drift_assist_damping = 0.76
+tire_thermal_gain_rate = 0.12
+max_brake_force_n = 12200.0
+brake_bias_front = 0.62
+brake_fade_resistance = 0.88
+visual_roll_multiplier = 1.55
+visual_pitch_multiplier = 1.4

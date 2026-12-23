@@ -1,0 +1,60 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="山道追走"
+config/description="Initial D-inspired Touge Autonomous Racing Simulation & Spectator App (zh_TW)"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.8", "Mobile")
+config/icon="res://assets/icons/app_icon.png"
+
+[autoload]
+
+EventBus="*res://src/autoload/event_bus.gd"
+SimClock="*res://src/autoload/sim_clock.gd"
+LocaleManager="*res://src/autoload/locale_manager.gd"
+ThermalGovernor="*res://src/autoload/thermal_governor.gd"
+WorldSim="*res://src/autoload/world_sim.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/mode=0
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=6
+
+[gui]
+
+theme/custom="res://resources/ui/touge_theme.tres"
+
+[internationalization]
+
+locale/fallback="zh_TW"
+locale/translations=PackedStringArray("res://localization/touge_strings.zh_TW.translation", "res://localization/touge_strings.en.translation")
+
+[physics]
+
+common/physics_ticks_per_second=120
+common/physics_interpolation=true
+3d/physics_engine="Jolt Physics"
+
+[rendering]
+
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+textures/vram_compression/import_etc2_astc=true
+scaling_3d/scale=0.85
+anti_aliasing/quality/msaa_3d=0
+lights_and_shadows/directional_shadow/size=1024
+lights_and_shadows/directional_shadow/size.mobile=1024
+environment/defaults/default_clear_color=Color(0.03, 0.04, 0.09, 1)

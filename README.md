@@ -1,0 +1,62 @@
+# 山道追走 (Touge Spectator) — Godot 4.8 Android App
+
+*Initial D*-inspired **Touge Autonomous Racing Simulation & Spectator App** built with **Godot 4.8-stable** (pure strictly-typed GDScript 2.0, **Mobile Vulkan Renderer**, **Jolt Physics 3D**), targeting **Android ARM64 (`arm64-v8a`)** with **POCO X8 Pro Max** performance and thermal budgets in mind.
+
+## Core Pillars & Features
+- **Spectator-First Live Broadcast Loop**: Launches directly into an AI-vs-AI night mountain pass battle with excitement-scored auto camera cuts (`自動導播`, `追尾視角`, `空拍視角`, `路邊彎道`, `輪胎特寫`) and dramatic slow-motion bursts (`SimClock`).
+- **Custom 4-Wheel Raycast Simcade Physics (`TougeVehicle`)**:
+  - Built on `RigidBody3D` + Jolt 3D at **120 Hz** with physics interpolation.
+  - Distinct drivetrain behavior: **FR (`AE86`)**, **4WD (`BNR32`)**, **FF (`EK9`)**, **MR (`SW20`)**.
+  - Tunable **Drift Assist Envelope**, tire thermal degradation, brake fade (with emissive glowing rotors), exaggerated anime body roll/pitch/squat, rear tire smoke GPU particles, and **Godot 4.8 native `Trail3D`** taillight ribbons.
+- **Autonomous Driver AI & Persona Engine (`AIDriverBrain`)**:
+  - Utility AI + `RacingLinePlanner` + `ManeuverEvaluator` driven by `DriverProfile` resources.
+  - Situational maneuvers: **水溝蓋跑法 (Gutter Hook)**, **關燈偷襲 (Blind Attack)**, **晚煞車切內線 (Late-Braking Dive)**, and **路線封鎖 (Defensive Blocking)**.
+- **Bidirectional Mountain Pass (`Akina Pass`)**:
+  - Procedural `Path3D` → chunked `ArrayMesh` road, smooth guardrails, vertex-colored gutter zones, and batched `MultiMeshInstance3D` scenery.
+  - Full **下坡賽 (Downhill)** and **上坡賽 (Uphill)** physics & spline reversal.
+- **Multi-Format Race Rules (`RaceRuleController`)**:
+  - **一次性追走** (Cat & Mouse Sudden Death)
+  - **輪流領跑追走** (Alternating Lead-Chase with automatic **延長回合** Overtime)
+  - **並排起跑比賽** (Side-by-Side Standing Start)
+- **Emergent Rivalry World Loop (`WorldSim`)**: Rivalry Matrix, Home Turf ownership, win streaks, and live `山道戰帖` challenge prompts.
+- **100% Traditional Chinese (`zh_TW`) Localization**:
+  - `TranslationServer` powered by `localization/touge_strings.csv`.
+  - Bundled subsetted **Noto Sans TC** (`Regular` & `Bold`, ~2.88 MB each, 5,908 glyphs, zero missing characters on Android).
+- **Thermal & Mobile Performance Governance (`ThermalGovernor`)**:
+  - Dynamic 3-tier visual scaler (`0.85` → `0.75` → `0.65` 3D scale, particle/shadow scaling) keeping continuous spectator sessions cool on Dimensity 9500s / Immortalis-G925.
+  - Optional 60 / 90 / 120 FPS selector in `對戰設定`.
+
+## Project Structure
+- `localization/touge_strings.csv` — Master `zh_TW` & `en` localization table
+- `assets/fonts/` — Subsetted Noto Sans TC fonts
+- `resources/schemas/` — `DriverProfile`, `VehicleSpec`, `TrackSector`, `TougeTrackData`, `RaceRule`
+- `resources/{drivers,vehicles,tracks,rules}/` — `.tres` data assets
+- `shaders/` — Cel-shaded night car, brake disc glow, additive headlight cone, touge asphalt
+- `src/autoload/` — `EventBus`, `SimClock`, `LocaleManager`, `ThermalGovernor`, `WorldSim`
+- `src/track/` — `TougeTrackBuilder`, `TrackQueryService`
+- `src/physics/` — `TougeVehicle`, `DrivetrainSolver`, `SimcadeTireModel`, `ProceduralCarMesh`
+- `src/ai/` — `AIDriverBrain`, `RacingLinePlanner`, `ManeuverEvaluator`
+- `src/rules/` — `RaceRuleController`
+- `src/camera/` — `BroadcastDirector`
+- `src/ui/` — `SpectatorHUD`, `RaceSetupMenu`, `RivalryAlertModal`
+- `tests/run_mvp_tests.gd` — Headless automated verification suite
+
+## Local Verification (Godot 4.8-stable)
+```bash
+godot --headless --path . --import
+godot --headless --fixed-fps 60 --path . res://tests/mvp_test_runner.tscn
+```
+
+## GitHub Actions Android APK Pipeline
+`.github/workflows/build-apk.yml` automatically builds an `arm64-v8a` **Debug APK** on every push/PR to `main` using pinned **Godot 4.8-stable** and cached export templates on `ubuntu-latest`.
+
+### Optional Signed Release APK
+To enable signed Release APKs on version tags (`v*`) or manual `workflow_dispatch`, configure these GitHub Repository Secrets:
+1. `ANDROID_RELEASE_KEYSTORE_BASE64` — `base64 -w0 release.keystore`
+2. `ANDROID_KEY_ALIAS` — Keystore key alias
+3. `ANDROID_KEYSTORE_PASSWORD` — Keystore / key password
+
+## Roadmap Next Steps
+- **Phase 2**: Swap procedural car bodies for stylized `.glb` meshes via `VisualChassis`, expand drift/grip camera polish & slipstream VFX.
+- **Phase 3**: Additional mountain passes (narrow technical pass, high-speed blind crest ridge).
+- **Phase 4**: Dynamic RPM-pitched engine/turbo BOV audio, tire screech modulation, and intensity-layered night synth/eurobeat music.

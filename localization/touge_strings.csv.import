@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://bf6nw46fr0oa1"
+
+[deps]
+
+files=["res://localization/touge_strings.zh_TW.translation", "res://localization/touge_strings.en.translation"]
+
+source_file="res://localization/touge_strings.csv"
+dest_files=["res://localization/touge_strings.zh_TW.translation", "res://localization/touge_strings.en.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

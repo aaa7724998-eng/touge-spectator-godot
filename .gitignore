@@ -1,0 +1,18 @@
+# Godot 4 cache & local builds
+.godot/
+build/
+android/build/
+
+# Signing keys & binaries
+*.keystore
+*.jks
+*.apk
+*.aab
+export_credentials.cfg
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+*~

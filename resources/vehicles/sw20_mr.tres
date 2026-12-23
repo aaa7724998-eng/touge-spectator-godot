@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="VehicleSpec" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://resources/schemas/vehicle_spec.gd" id="1_schema"]
+
+[sub_resource type="Curve" id="Curve_sw20"]
+_data = [Vector2(0, 0.52), 0.0, 0.7, 0, 0, Vector2(0.42, 0.86), 0.6, 0.6, 0, 0, Vector2(0.75, 1), 0.0, -0.25, 0, 0, Vector2(1, 0.87), -0.5, 0.0, 0, 0]
+point_count = 4
+
+[resource]
+script = ExtResource("1_schema")
+vehicle_id = &"sw20_mr"
+display_name_key = "CAR_SW20"
+chassis_code = "SW20"
+body_color = Color(0.16, 0.42, 0.88, 1)
+accent_livery_color = Color(0.9, 0.94, 1, 1)
+silhouette_type = &"sw20"
+drivetrain = 3
+mass_kg = 1220.0
+center_of_mass_offset = Vector3(0, -0.35, 0.18)
+front_torque_ratio = 0.0
+lsd_lock_factor = 0.66
+peak_torque_nm = 335.0
+idle_rpm = 950.0
+redline_rpm = 8200.0
+shift_up_rpm = 7850.0
+shift_down_rpm = 4500.0
+torque_curve = SubResource("Curve_sw20")
+gear_ratios = PackedFloat32Array(3.23, 1.91, 1.25, 0.91, 0.73)
+final_drive_ratio = 4.28
+has_turbo = true
+turbo_max_boost_mult = 1.25
+turbo_spool_rate = 2.6
+front_grip_coeff = 1.22
+rear_grip_coeff = 1.08
+optimal_drift_slip_deg = 22.0
+drift_assist_damping = 0.74
+tire_thermal_gain_rate = 0.14
+max_brake_force_n = 14200.0
+brake_bias_front = 0.6
+brake_fade_resistance = 0.8
+visual_roll_multiplier = 1.38
+visual_pitch_multiplier = 1.32
