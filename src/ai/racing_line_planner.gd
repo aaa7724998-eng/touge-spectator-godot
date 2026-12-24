@@ -1,31 +1,41 @@
 class_name RacingLinePlanner
 extends RefCounted
 
-## Multi-sample braking-envelope speed planner and C1-smooth O-I-O racing line generator.
-## Guarantees cars brake BEFORE turn-in on both downhill and uphill passes.
+## Turns "where am I and what do I want" into a lateral target and a speed.
+## Lines come from TrackQueryService (baked out-in-out lines); speed comes from the grip this car
+## really has in each corner ahead and from how hard this car can really brake.
 
 const GRAVITY: float = 9.81
-const MAX_STRAIGHT_SPEED_MPS: float = 43.0  # ~155 km/h max touge straight speed
-const MIN_CORNER_SPEED_MPS: float = 12.5    # ~45 km/h tight hairpin floor
+const MAX_SPEED_MPS: float = 56.0          # beyond what any car reaches here: power decides, not a cap
+const MIN_CORNER_SPEED_MPS: float = 7.0
+const BRAKE_LOOKAHEAD_M: float = 132.0
+const BRAKE_USE: float = 0.74              # share of the possible deceleration drivers plan with
 
+const GUTTER_RAIL_SHARE: float = 0.55      # share of the drain's pull drivers dare to count on
 
-# Share of the grip budget each style can use, from fast sweepers to tight hairpins:
-# sliding costs speed in sweepers but rotates the car early and exits hard out of hairpins.
-const SWEEPER_CURVATURE: float = 0.011
-const HAIRPIN_CURVATURE: float = 0.0185
+## Sliding rotates the car early and lets the driver stand on the throttle through a hairpin.
+## In anything faster it only scrubs speed, so drift drivers grip there like everyone else.
+const DRIFT_HAIRPIN_BONUS: float = 1.09
+const HYBRID_HAIRPIN_BONUS: float = 1.03
 
 
 static func get_style_grip_share(style: DriverProfile.DrivingStyle, abs_curvature: float) -> float:
-	var tightness := clampf(inverse_lerp(SWEEPER_CURVATURE, HAIRPIN_CURVATURE, abs_curvature), 0.0, 1.0)
+	var tight := TrackQueryService.hairpin_factor(abs_curvature)
 	match style:
 		DriverProfile.DrivingStyle.DRIFT:
-			return lerpf(1.02, 1.145, tightness)
-		DriverProfile.DrivingStyle.GRIP:
-			return lerpf(0.96, 0.95, tightness)
+			return lerpf(1.0, DRIFT_HAIRPIN_BONUS, tight)
+		DriverProfile.DrivingStyle.HYBRID:
+			return lerpf(1.0, HYBRID_HAIRPIN_BONUS, tight)
 		_:
-			return lerpf(0.91, 0.91, tightness)
+			return 1.0
 
 
+static func get_base_line(style: DriverProfile.DrivingStyle) -> TrackQueryService.Line:
+	return TrackQueryService.Line.GRIP if style == DriverProfile.DrivingStyle.GRIP else TrackQueryService.Line.DRIFT
+
+
+## gutter_weight: 0 = normal line, 1 = inside wheels in the drain.
+## lat_shift_m: how far traffic currently pushes the car off its line.
 static func compute_target_state(
 	query: TrackQueryService,
 	progress_m: float,
@@ -35,130 +45,78 @@ static func compute_target_state(
 	active_maneuver: StringName,
 	opponent_lat_offset_m: float,
 	opponent_gap_m: float,
-	brake_fade_mult: float = 1.0,
-	is_gamble: bool = false,
+	tires: SimcadeTireModel,
+	gutter_weight: float = 0.0,
+	lat_shift_m: float = 0.0,
 	pace_mult: float = 1.0
 ) -> Dictionary:
-	# Dynamic lookahead grows smoothly with speed for composed high-speed tracking
-	var lookahead_m := clampf(10.5 + speed_mps * 0.56, 11.5, 32.0)
-	var ahead_sample := query.sample_at(progress_m + lookahead_m)
+	var line := get_base_line(driver.preferred_style)
 	var cur_sample := query.sample_at(progress_m)
-	var near_sample := query.sample_at(progress_m + 14.0)
-	var mid_sample := query.sample_at(progress_m + 34.0)
-	var far_sample := query.sample_at(progress_m + 58.0)
+	var sector: TrackSector = cur_sample["sector"]
+	var surface_mu := sector.surface_friction_mult if sector != null else 1.0
+	var gutter_bonus := sector.gutter_hook_grip_bonus if sector != null else 0.0
+	var tire_mu := (spec.front_grip_coeff + spec.rear_grip_coeff) * 0.5 * surface_mu
+	var risk_mult := lerpf(0.86, 0.92, driver.risk_tolerance)
+	var corner_mu := tire_mu * tires.get_tire_grip_multiplier() * risk_mult
 
-	var road_half_w := float(cur_sample["width"]) * 0.5
-	var usable_half_w := maxf(1.6, road_half_w - 1.55)
+	var brake_accel := minf(spec.max_brake_force_n * tires.get_brake_fade_multiplier() / spec.mass_kg, tire_mu * GRAVITY)
+	var brake_use := BRAKE_USE
+	if active_maneuver == &"late_brake":
+		brake_use += 0.08
+	elif active_maneuver == &"final_gamble":
+		brake_use += 0.12
 
-	var surface_mu := 1.0
-	var cur_sector: TrackSector = cur_sample["sector"]
-	if cur_sector != null:
-		surface_mu = cur_sector.surface_friction_mult
+	# Braking envelope: the slowest corner ahead that we could still not brake for decides.
+	var target_speed := MAX_SPEED_MPS
+	var off_line := clampf(absf(lat_shift_m) / 2.0, 0.0, 1.0)
+	var reaction_m := 1.5 + speed_mps * 0.10
+	var d := 0.0
+	while d <= BRAKE_LOOKAHEAD_M:
+		var at := progress_m + d
+		var road_curv := query.curvature_at(at)
+		var curv := absf(query.line_curvature_at(at, line))
+		if gutter_weight > 0.01 and d < 60.0:
+			curv = lerpf(curv, absf(query.line_curvature_at(at, TrackQueryService.Line.GUTTER)), gutter_weight)
+		if off_line > 0.05 and d < 40.0:
+			# Off the racing line the car follows the road's own bend at that offset.
+			var lat := query.line_lat_at(at, line) + lat_shift_m
+			curv = lerpf(curv, maxf(curv, absf(road_curv) / maxf(1.0 - road_curv * lat, 0.45)), off_line)
+		if curv > 0.002:
+			var abs_road := absf(road_curv)
+			var tight := TrackQueryService.hairpin_factor(abs_road)
+			var mu := corner_mu * SimcadeTireModel.get_corner_multiplier(spec, abs_road) * get_style_grip_share(driver.preferred_style, abs_road)
+			mu += (gutter_bonus + GUTTER_RAIL_SHARE * TougeVehicle.GUTTER_RAIL_ACCEL / GRAVITY) * gutter_weight * tight
+			var v_corner := sqrt(mu * GRAVITY / curv) * pace_mult
+			if active_maneuver == &"late_brake" or active_maneuver == &"final_gamble":
+				v_corner *= 1.02
+			var slope_accel := query.sample_slope_at(progress_m + d * 0.5) * GRAVITY
+			var decel := maxf(3.0, brake_accel * brake_use + slope_accel)
+			target_speed = minf(target_speed, sqrt(v_corner * v_corner + 2.0 * decel * maxf(0.0, d - reaction_m)))
+		d += 3.0
 
-	var avg_tire_mu := (spec.front_grip_coeff + spec.rear_grip_coeff) * 0.5 * surface_mu
-	# Conservative physical cornering budget so cars never overdrive hairpins into walls
-	var risk_mult := lerpf(0.90, 0.99, driver.risk_tolerance)
-	var base_mu := avg_tire_mu * risk_mult
+	target_speed = clampf(target_speed, MIN_CORNER_SPEED_MPS, MAX_SPEED_MPS)
 
-	# Multi-sample braking-envelope lookahead (d = 4 .. 140m every 4m)
-	var target_speed_mps := MAX_STRAIGHT_SPEED_MPS
-	var v_corner_safe_mps := MAX_STRAIGHT_SPEED_MPS
-	var cur_slope := float(cur_sample["slope"])
-	var peak_abs_curv := 0.0
-	var peak_signed_curv := 0.0
-	var dist_to_peak := 140.0
+	# Short preview at hairpin speed, long on the straights
+	var lookahead_m := clampf(3.0 + speed_mps * 0.46, 6.5, 25.0)
+	var aim_dist := progress_m + lookahead_m
+	var target_lat := query.line_lat_at(aim_dist, line)
+	if gutter_weight > 0.01:
+		target_lat = lerpf(target_lat, query.line_lat_at(aim_dist, TrackQueryService.Line.GUTTER), gutter_weight)
 
-	var d := 4.0
-	while d <= 140.0:
-		var s := query.sample_at(progress_m + d)
-		var sc := float(s["curvature"])
-		var ac := absf(sc)
-		if ac > peak_abs_curv and d <= 95.0:
-			peak_abs_curv = ac
-			peak_signed_curv = sc
-			dist_to_peak = d
+	var usable_half_w := maxf(1.6, float(cur_sample["width"]) * 0.5 - TrackQueryService.LINE_MARGIN_M)
+	var road_ahead := query.curvature_at(aim_dist)
+	if absf(road_ahead) < 0.016:
+		# Defensive blocking: cover the attacker's side before the corner
+		if active_maneuver == &"defensive_block" and opponent_gap_m > -18.0 and opponent_gap_m < 0.0:
+			target_lat = lerpf(target_lat, clampf(opponent_lat_offset_m, -usable_half_w * 0.8, usable_half_w * 0.8), 0.45)
+		# Blind attack: pull out of the slipstream in the dark
+		elif active_maneuver == &"blind_attack" and opponent_gap_m > 0.0 and opponent_gap_m < 20.0:
+			var pass_side := -1.0 if opponent_lat_offset_m >= 0.0 else 1.0
+			target_lat = clampf(opponent_lat_offset_m + pass_side * 2.45, -usable_half_w, usable_half_w)
 
-		if ac > 0.0055:
-			var radius := clampf(1.0 / ac, 16.0, 260.0)
-			var sample_sec: TrackSector = s["sector"]
-			var style_share := get_style_grip_share(driver.preferred_style, ac)
-			var sample_mu := base_mu * style_share
-			if sample_sec != null:
-				sample_mu = avg_tire_mu * (sample_sec.surface_friction_mult / maxf(surface_mu, 0.5)) * style_share * risk_mult
-			if active_maneuver == &"gutter_hook" and d < 50.0:
-				sample_mu *= 1.07
-			var v_corner := sqrt(sample_mu * GRAVITY * radius) * pace_mult
-			if active_maneuver == &"late_brake" and d < 42.0:
-				v_corner *= 1.03
-			if is_gamble and d < 45.0:
-				v_corner *= 1.07
-
-			var avg_slope := (cur_slope + float(s["slope"])) * 0.5
-			# Grade- and brake-fade-aware deceleration budget (downhill reduces braking!)
-			var a_brake := clampf(6.8 * brake_fade_mult + avg_slope * GRAVITY * 0.85, 4.2, 10.2)
-			var braking_dist := maxf(0.0, d - 12.0)
-			var v_allowed := sqrt(v_corner * v_corner + 2.0 * a_brake * braking_dist)
-			target_speed_mps = minf(target_speed_mps, v_allowed)
-			if d <= 52.0:
-				v_corner_safe_mps = minf(v_corner_safe_mps, v_allowed)
-		d += 4.0
-
-	# Also keep immediate corner speed well-bounded by sector curvature
-	var cur_ac := maxf(absf(float(cur_sample["curvature"])), absf(float(near_sample["curvature"])))
-	if cur_ac > 0.008:
-		var imm_r := clampf(1.0 / cur_ac, 16.0, 220.0)
-		var imm_v := sqrt(base_mu * get_style_grip_share(driver.preferred_style, cur_ac) * GRAVITY * imm_r) * pace_mult
-		target_speed_mps = minf(target_speed_mps, imm_v)
-		v_corner_safe_mps = minf(v_corner_safe_mps, imm_v)
-
-	# Soft sector recommended speed cap so pacing remains smooth and predictable
-	if cur_sector != null and cur_sector.curvature_type != TrackSector.CurvatureType.STRAIGHT:
-		var rec_mps := (cur_sector.recommended_entry_speed_kmh / 3.6) * lerpf(0.95, 1.08, driver.focus) * pace_mult
-		target_speed_mps = minf(target_speed_mps, maxf(rec_mps, MIN_CORNER_SPEED_MPS + 2.0))
-
-	target_speed_mps = clampf(target_speed_mps, MIN_CORNER_SPEED_MPS, MAX_STRAIGHT_SPEED_MPS)
-	v_corner_safe_mps = clampf(v_corner_safe_mps, MIN_CORNER_SPEED_MPS, MAX_STRAIGHT_SPEED_MPS)
-
-	# C1-smooth Outside-Inside-Outside (O-I-O) lateral racing line (zero step jumps!)
-	var c_near := float(near_sample["curvature"])
-	var c_mid := float(mid_sample["curvature"])
-	var c_far := float(far_sample["curvature"])
-	var c_cur := float(cur_sample["curvature"])
-
-	# Smooth blend weights in [-1, 1] for signed curvature intensity
-	var w_apex := clampf((c_cur * 0.35 + c_near * 0.65) / 0.024, -1.0, 1.0)
-	var w_setup := clampf((c_mid * 0.65 + c_far * 0.35) / 0.024, -1.0, 1.0)
-
-	# Swing gently outside when approaching a bend whose direction isn't already dominating locally
-	var apex_target := w_apex * usable_half_w * 0.72
-	var setup_strength := clampf(1.0 - absf(w_apex) * 0.85, 0.0, 1.0)
-	var outside_setup := -w_setup * usable_half_w * 0.56 * setup_strength
-	var target_lat := clampf(apex_target + outside_setup, -usable_half_w, usable_half_w)
-
-	if active_maneuver == &"gutter_hook" and absf(w_apex) > 0.35:
-		var g_lat := signf(w_apex) * (road_half_w - 1.15)
-		target_lat = lerpf(target_lat, g_lat, 0.65)
-	elif active_maneuver == &"late_brake" and absf(w_apex) > 0.25:
-		target_lat = clampf(target_lat + signf(w_apex) * 0.45, -usable_half_w, usable_half_w)
-
-	# Defensive blocking if slightly ahead on straights/gentle bends
-	if active_maneuver == &"defensive_block" and opponent_gap_m > -18.0 and opponent_gap_m < 2.0 and absf(c_near) < 0.016:
-		target_lat = lerpf(target_lat, clampf(opponent_lat_offset_m, -usable_half_w * 0.8, usable_half_w * 0.8), 0.45)
-
-	# Blind attack slipstream pull-out on straights/gentle bends
-	if active_maneuver == &"blind_attack" and opponent_gap_m > 0.0 and opponent_gap_m < 20.0 and absf(c_near) < 0.018:
-		var pass_side := -1.0 if opponent_lat_offset_m >= 0.0 else 1.0
-		target_lat = clampf(opponent_lat_offset_m + pass_side * 2.45, -usable_half_w, usable_half_w)
-
-	var target_world: Vector3 = ahead_sample["pos"] + ahead_sample["right"] * target_lat
 	return {
-		"target_world": target_world,
-		"target_speed_mps": target_speed_mps,
-		"v_corner_safe_mps": v_corner_safe_mps,
+		"target_speed_mps": target_speed,
 		"target_lat": target_lat,
-		"abs_curvature_ahead": peak_abs_curv,
-		"signed_curvature_ahead": peak_signed_curv,
-		"dist_to_peak": dist_to_peak,
-		"lookahead_sample": ahead_sample,
-		"curvature_feedforward": (c_cur * 0.45 + c_near * 0.55),
+		"lookahead_m": lookahead_m,
+		"line_curvature": query.line_curvature_at(progress_m + 2.0, line),
 	}

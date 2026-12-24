@@ -7,6 +7,9 @@ var centerline_path: Path3D = null
 var query_service: TrackQueryService = null
 var trackside_cameras: Array[Dictionary] = []
 
+var _slope_edges: PackedVector3Array = PackedVector3Array()
+
+const SLOPE_REACH_M: float = 28.0
 const WALL_HEIGHT_M: float = 1.15
 const WALL_THICKNESS_M: float = 0.45
 const ROAD_SHADER := preload("res://shaders/road_asphalt_touge.gdshader")
@@ -28,77 +31,112 @@ func build_track(data: TougeTrackData) -> TrackQueryService:
 	add_child(query_service)
 	query_service.bake_from_curve(centerline_path.curve, track_data)
 
+	_compute_slope_edges()
 	_build_road_and_walls()
 	_build_scenery_multimeshes()
+	_build_valley_lights()
 	_build_trackside_camera_markers()
 	return query_service
 
 
+## Akina, top to bottom: [sector_index, length_m, radius_m (+ right, - left, 0 straight), grade].
+## Real switchbacks (R 12-15 m, 35-50 km/h) next to genuinely fast bends, and a road that
+## dives, flattens and climbs instead of falling at one constant rate.
+## Sector start/end distances in akina_pass.tres must match these lengths (checked by the tests).
+const AKINA_SEGMENTS: Array = [
+	# Opening straight: flat grid, then the road tips over the edge
+	[0, 110.0, 0.0, -0.02],
+	[0, 130.0, 0.0, -0.11],
+	# Fast sweepers with a dip and a climb in the middle
+	[1, 120.0, 135.0, -0.09],
+	[1, 50.0, 0.0, -0.10],
+	[1, 130.0, -115.0, 0.05],
+	[1, 60.0, 0.0, -0.03],
+	# Cliffside S-bends, tightening
+	[2, 60.0, 62.0, -0.12],
+	[2, 24.0, 0.0, -0.12],
+	[2, 62.0, -50.0, -0.10],
+	[2, 24.0, 0.0, -0.09],
+	[2, 52.0, 42.0, -0.07],
+	[2, 78.0, 0.0, -0.10],
+	# Five consecutive hairpins joined by steep legs
+	[3, 37.0, -13.5, -0.05],
+	[3, 78.0, 0.0, -0.13],
+	[3, 38.0, 14.0, -0.05],
+	[3, 72.0, 0.0, -0.12],
+	[4, 36.0, -13.0, -0.05],
+	[4, 84.0, 0.0, -0.13],
+	[4, 35.0, 12.5, -0.04],
+	[4, 74.0, 0.0, -0.12],
+	[4, 37.0, -13.5, -0.05],
+	[4, 60.0, 0.0, -0.08],
+	# Blind crest: climb, then the road drops away into a medium right
+	[5, 80.0, 0.0, 0.07],
+	[5, 70.0, 0.0, -0.13],
+	[5, 74.0, 48.0, -0.11],
+	[5, 40.0, 0.0, -0.06],
+	# Finish sprint through a flat-out kink
+	[6, 110.0, 0.0, -0.05],
+	[6, 80.0, -210.0, -0.02],
+	[6, 150.0, 0.0, -0.01],
+]
+const CURVE_STEP_M: float = 4.0
+const CORNER_EASE_M: float = 12.0   # length over which steering is wound on
+const GRADE_EASE_M: float = 36.0    # crests and dips are rounded over this length
+const VALLEY_FLOOR_Y: float = 0.0
+
+
+static func get_akina_sector_lengths() -> PackedFloat32Array:
+	var lengths := PackedFloat32Array()
+	for seg: Array in AKINA_SEGMENTS:
+		if int(seg[0]) >= lengths.size():
+			lengths.append(0.0)
+		lengths[int(seg[0])] += float(seg[1])
+	return lengths
+
+
 func _generate_akina_curve() -> Curve3D:
-	# Smooth parametric heading-integrated touge pass (~2,350 m long, ~160 m elevation drop)
-	# Guaranteed zero self-intersection by advancing steadily along overall +X/-Z mountain switchbacks.
 	var curve := Curve3D.new()
-	curve.bake_interval = 4.0
+	curve.bake_interval = 1.0
+
+	# 1 m profile of curvature and grade, box-filtered so both change progressively.
+	var curvature := PackedFloat32Array()
+	var grade := PackedFloat32Array()
+	for seg: Array in AKINA_SEGMENTS:
+		for _i in range(int(seg[1])):
+			curvature.append(0.0 if is_zero_approx(float(seg[2])) else 1.0 / float(seg[2]))
+			grade.append(float(seg[3]))
+	curvature = _box_filter(curvature, int(CORNER_EASE_M))
+	grade = _box_filter(_box_filter(grade, int(GRADE_EASE_M)), int(GRADE_EASE_M * 0.5))
 
 	var pts: Array[Vector3] = []
-	var pos := Vector3(0.0, 175.0, 0.0)
-	var heading_deg := 0.0  # 0 = -Z
-	var ds := 20.0
-
-	# Segment definitions: [steps, d_heading_deg_per_step, slope_per_m]
-	var segments: Array = [
-		# Opening fast straight (260 m)
-		[13, 0.0, -0.052],
-		# High-speed sweeping right then left (340 m)
-		[8, 5.2, -0.065],
-		[4, 0.0, -0.068],
-		[8, -6.0, -0.068],
-		# Cliffside S-bends (320 m)
-		[7, 9.5, -0.075],
-		[7, -9.8, -0.076],
-		[4, 0.0, -0.075],
-		# Consecutive Hairpin 1 (Right hairpin, R ~ 32 m — thrilling drift corner)
-		[7, 20.0, -0.082],
-		[4, 0.0, -0.078],
-		# Consecutive Hairpin 2 (Left hairpin)
-		[7, -20.5, -0.084],
-		[4, 0.0, -0.080],
-		# Consecutive Hairpin 3 (Right hairpin)
-		[7, 20.5, -0.086],
-		[4, 0.0, -0.082],
-		# Consecutive Hairpin 4 (Left hairpin)
-		[7, -20.0, -0.084],
-		[4, 0.0, -0.080],
-		# Consecutive Hairpin 5 (Right hairpin)
-		[7, 19.5, -0.080],
-		[4, 0.0, -0.076],
-		# Blind crest drop sweeping left back toward valley
-		[6, -12.0, -0.072],
-		[5, -8.5, -0.060],
-		# Finish sprint straight (300 m)
-		[15, 0.0, -0.042],
-	]
-
-	pts.append(pos)
-	for seg in segments:
-		var steps: int = int(seg[0])
-		var dh: float = float(seg[1])
-		var slope: float = float(seg[2])
-		for _i in range(steps):
-			heading_deg += dh
-			var rad := deg_to_rad(heading_deg)
-			var dir := Vector3(sin(rad), 0.0, -cos(rad))
-			pos += dir * ds + Vector3(0.0, slope * ds, 0.0)
+	var tangents: Array[Vector3] = []
+	var pos := Vector3(0.0, 178.0, 0.0)
+	var heading := 0.0  # 0 = -Z, + = right
+	for i in range(curvature.size()):
+		var dir := Vector3(sin(heading), grade[i], -cos(heading))
+		if i % int(CURVE_STEP_M) == 0 or i == curvature.size() - 1:
 			pts.append(pos)
+			tangents.append(dir)
+		pos += dir
+		heading += curvature[i]
 
 	for i in range(pts.size()):
-		var p := pts[i]
-		var p_prev := pts[maxi(0, i - 1)]
-		var p_next := pts[mini(pts.size() - 1, i + 1)]
-		var tangent := (p_next - p_prev) * 0.18
-		curve.add_point(p, -tangent, tangent)
-
+		var handle := tangents[i] * (CURVE_STEP_M / 3.0)
+		curve.add_point(pts[i], -handle, handle)
 	return curve
+
+
+static func _box_filter(values: PackedFloat32Array, width: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(values.size())
+	var half := width / 2
+	for i in range(values.size()):
+		var sum := 0.0
+		for k in range(-half, half + 1):
+			sum += values[clampi(i + k, 0, values.size() - 1)]
+		out[i] = sum / float(half * 2 + 1)
+	return out
 
 
 func _build_road_and_walls() -> void:
@@ -176,14 +214,9 @@ func _build_road_and_walls() -> void:
 			var wr1t := p1r + up1 * WALL_HEIGHT_M
 			_add_quad(st_wall, wr1b, wr1t, wr0t, wr0b, -s0["right"])
 
-			# Cliffside rock skirt dropping below road for clean anime silhouette (CW facing +Y)
-			var sl0: Vector3 = p0l - (s0["right"] as Vector3) * 28.0 - Vector3.UP * 22.0
-			var sl1: Vector3 = p1l - (s1["right"] as Vector3) * 28.0 - Vector3.UP * 22.0
-			_add_quad(st_skirt, sl0, sl1, p1l, p0l, Vector3.UP)
-
-			var sr0: Vector3 = p0r + (s0["right"] as Vector3) * 28.0 + Vector3.UP * 14.0
-			var sr1: Vector3 = p1r + (s1["right"] as Vector3) * 28.0 + Vector3.UP * 14.0
-			_add_quad(st_skirt, p0r, p1r, sr1, sr0, Vector3.UP)
+			# Hillside on both edges; between two switchback legs it meets halfway (CW facing +Y)
+			_add_quad(st_skirt, _slope_edge(i, -1.0), _slope_edge(i + 1, -1.0), p1l, p0l, Vector3.UP)
+			_add_quad(st_skirt, p0r, p1r, _slope_edge(i + 1, 1.0), _slope_edge(i, 1.0), Vector3.UP)
 
 		var chunk_body := StaticBody3D.new()
 		chunk_body.name = "RoadChunk_%d" % chunk_num
@@ -228,6 +261,61 @@ func _build_road_and_walls() -> void:
 
 		start_idx = end_idx
 		chunk_num += 1
+
+
+## Outer edge of the hillside next to sample i (side: -1 left, +1 right).
+func _slope_edge(i: int, side: float) -> Vector3:
+	return _slope_edges[i * 2 + (0 if side < 0.0 else 1)]
+
+
+func _compute_slope_edges() -> void:
+	var n := query_service.get_sample_count()
+	var road_pts := query_service.get_positions()
+	var road_widths := query_service.get_widths()
+	_slope_edges.resize(n * 2)
+	for i in range(n):
+		var s := query_service.get_downhill_sample(i)
+		var half_w := float(s["width"]) * 0.5
+		var curv := float(s["curvature"])
+		for side: float in [-1.0, 1.0]:
+			var edge: Vector3 = s["pos"] + (s["right"] as Vector3) * half_w * side
+			var out_dir: Vector3 = (s["right"] as Vector3) * side
+			var reach := SLOPE_REACH_M
+			var rise := -22.0 if side < 0.0 else 14.0
+			# Never reach past the centre of a hairpin on its inside.
+			if curv * side > 0.0:
+				reach = minf(reach, maxf(0.5, 1.0 / absf(curv) - half_w) * 0.96)
+			# Another leg of the road nearby: slope towards it and meet halfway.
+			var best := INF
+			for j in range(0, n, 3):
+				if absi(j - i) < 14:
+					continue
+				var to_other := road_pts[j] - edge
+				var flat := Vector2(to_other.x, to_other.z)
+				if absf(flat.x) > SLOPE_REACH_M * 2.5 or absf(flat.y) > SLOPE_REACH_M * 2.5:
+					continue
+				var along := flat.dot(Vector2(out_dir.x, out_dir.z))
+				var gap := flat.length() - road_widths[j] * 0.5
+				if along > 0.0 and along > flat.length() * 0.8 and gap < SLOPE_REACH_M * 2.0 and gap < best:
+					best = gap
+					reach = minf(reach, gap * 0.5)
+					rise = to_other.y * clampf(reach / maxf(gap, 0.5), 0.0, 1.0)
+			if best == INF and reach < SLOPE_REACH_M:
+				rise *= reach / SLOPE_REACH_M
+			_slope_edges[i * 2 + (0 if side < 0.0 else 1)] = edge + out_dir * reach + Vector3.UP * rise
+
+
+## True if a prop at this spot would stand on some other part of the road.
+func _is_on_road(pos: Vector3, margin: float) -> bool:
+	var road_pts := query_service.get_positions()
+	var road_widths := query_service.get_widths()
+	for j in range(0, road_pts.size(), 2):
+		var reach := road_widths[j] * 0.5 + margin
+		var dx := road_pts[j].x - pos.x
+		var dz := road_pts[j].z - pos.z
+		if dx * dx + dz * dz < reach * reach:
+			return true
+	return false
 
 
 func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3) -> void:
@@ -315,7 +403,7 @@ func _build_scenery_multimeshes() -> void:
 		lamp_pole_transforms.append(Transform3D(basis, base_p + Vector3.UP * 3.2))
 		lamp_bulb_transforms.append(Transform3D(Basis.IDENTITY, base_p - s["right"] * (1.2 * side_sign) + Vector3.UP * 6.35))
 
-	for i in range(0, n, 7):
+	for i in range(0, n, 4):
 		var s := query_service.get_downhill_sample(i)
 		var curv := float(s["curvature"])
 		if absf(curv) > 0.018:
@@ -331,9 +419,11 @@ func _build_scenery_multimeshes() -> void:
 		var hw := float(s["width"]) * 0.5
 		for side in [-1.0, 1.0]:
 			if rng.randf() < 0.72:
-				var offset := hw + rng.randf_range(3.5, 16.0)
-				var y_shift := rng.randf_range(-1.5, 3.0) if side > 0.0 else rng.randf_range(-5.5, -0.5)
-				var tp: Vector3 = s["pos"] + s["right"] * (offset * side) + Vector3.UP * (3.6 + y_shift)
+				var edge: Vector3 = s["pos"] + s["right"] * (hw * side)
+				var foot := edge.lerp(_slope_edge(i, side), rng.randf_range(0.14, 0.95))
+				if _is_on_road(foot, 2.6):
+					continue
+				var tp := foot + Vector3.UP * 3.2
 				var sc := rng.randf_range(0.75, 1.45)
 				tree_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3(sc, sc * 1.15, sc)), tp))
 
@@ -370,6 +460,32 @@ func _build_scenery_multimeshes() -> void:
 	tree_mat.albedo_color = Color(0.05, 0.12, 0.11)
 	tree_mat.roughness = 0.9
 	_spawn_multimesh(props_root, "MountainPines", tree_mesh, tree_mat, tree_transforms)
+
+
+## Town lights far below: they give the eye a horizon, so climbs and drops read as height.
+func _build_valley_lights() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8086
+	var bounds := AABB(query_service.get_downhill_sample(0)["pos"], Vector3.ZERO)
+	for i in range(0, query_service.get_sample_count(), 10):
+		bounds = bounds.expand(query_service.get_downhill_sample(i)["pos"])
+	var centre := bounds.get_center()
+	var lights: Array[Transform3D] = []
+	for _i in range(900):
+		var dir := rng.randf() * TAU
+		var dist := bounds.size.length() * 0.5 + rng.randf_range(150.0, 900.0)
+		# Clustered along a few streets rather than evenly sprinkled
+		dir = lerpf(dir, roundf(dir * 7.0) / 7.0, 0.7)
+		var p := Vector3(centre.x + cos(dir) * dist, VALLEY_FLOOR_Y - 30.0 + rng.randf_range(0.0, 8.0), centre.z + sin(dir) * dist)
+		var size := rng.randf_range(0.8, 2.0)
+		lights.append(Transform3D(Basis.IDENTITY.scaled(Vector3(size, size, size)), p))
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(1.6, 1.6, 1.6)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.5, 1.05, 0.55)
+	mat.disable_fog = true
+	_spawn_multimesh(self, "ValleyLights", mesh, mat, lights)
 
 
 func _spawn_multimesh(parent: Node3D, node_name: String, mesh: Mesh, mat: Material, transforms: Array[Transform3D]) -> void:

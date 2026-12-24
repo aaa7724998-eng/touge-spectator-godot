@@ -30,6 +30,11 @@ func get_brake_fade_multiplier() -> float:
 	return clampf(1.0 - (brake_temp - 0.68) * 0.68, 0.68, 1.0)
 
 
+## How well this car suits the corner it is in (hairpin specialist vs high-speed stability).
+static func get_corner_multiplier(spec: VehicleSpec, abs_curvature: float) -> float:
+	return lerpf(spec.sweeper_grip_mult, spec.hairpin_grip_mult, TrackQueryService.hairpin_factor(abs_curvature))
+
+
 func step_thermals(spec: VehicleSpec, avg_slip_ratio: float, brake_input: float, speed_mps: float, wear_mult: float, dt: float) -> void:
 	var cooling := (0.015 + speed_mps * 0.0010) * dt
 	var rolling_heat := clampf(speed_mps / 45.0, 0.0, 1.0) * 0.036 * wear_mult * dt
@@ -49,11 +54,12 @@ func compute_lateral_force(
 	surface_mult: float,
 	handbrake_active: bool,
 	gutter_bonus: float,
-	throttle_on_axle: float
+	throttle_on_axle: float,
+	corner_mult: float = 1.0
 ) -> float:
 	var base_grip := (spec.front_grip_coeff if is_front else spec.rear_grip_coeff)
 	var tire_mult := get_tire_grip_multiplier()
-	var effective_mu := base_grip * tire_mult * surface_mult + gutter_bonus
+	var effective_mu := base_grip * corner_mult * tire_mult * surface_mult + gutter_bonus
 
 	# Smooth handbrake rear breakaway (initiates drift without causing snap-spin)
 	if handbrake_active and not is_front:

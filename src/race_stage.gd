@@ -71,7 +71,7 @@ func _setup_track() -> void:
 func _setup_entities() -> void:
 	active_camera = Camera3D.new()
 	active_camera.name = "ActiveCamera"
-	active_camera.far = 650.0
+	active_camera.far = 1500.0
 	active_camera.keep_aspect = Camera3D.KEEP_WIDTH
 	active_camera.fov = 52.0
 	active_camera.current = true

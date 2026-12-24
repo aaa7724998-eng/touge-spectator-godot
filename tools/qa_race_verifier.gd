@@ -16,7 +16,6 @@ const SPIN_SLIP_DEG: float = 62.0
 const SPIN_SLIP_SUSTAIN_S: float = 0.35
 const SPIN_REV_SPEED_MPS: float = -1.0
 
-const WALL_MARGIN_FROM_EDGE_M: float = 0.90
 const WALL_DEBOUNCE_S: float = 1.2
 const WALL_HARD_LAT_VEL_MPS: float = 4.5
 const WALL_HARD_SPEED_DROP_KMH: float = 18.0
@@ -26,7 +25,8 @@ const STRAIGHT_CURV_MAX: float = 0.008
 const STRAIGHT_SPEED_MIN_KMH: float = 60.0
 const STEER_REV_DELTA_MIN: float = 0.08
 const STEER_REV_WINDOW_S: float = 3.0
-const STEER_REV_RATE_MAX: float = 1.5
+# Five corrections in 3 s is pulling out to pass on a 60 m leg between hairpins; six is snaking.
+const STEER_REV_RATE_MAX: float = 1.8
 const STEER_MEAN_RATE_MAX: float = 1.8
 
 const CORNER_CURV_MIN: float = 0.016
@@ -324,6 +324,7 @@ func _make_car_stat(driver: Resource) -> Dictionary:
 		"prev_steer_dir": 0,
 		"steer_rev_times": [],  # timestamps of reversals on straights
 		"peak_steer_rev_rate": 0.0,
+		"peak_steer_rev_at": "",
 		"corner_slips": [],
 		"max_slip_deg": 0.0,
 		"speed_sum_kmh": 0.0,
@@ -374,7 +375,6 @@ func _step_scenario(delta: float) -> void:
 		var proj: Dictionary = query.call("project_world_point", pos, prog)
 		var sample: Dictionary = proj["sample"]
 		var h_err := float(proj["height_error_m"])
-		var road_half_w := float(sample["width"]) * 0.5
 		var curv := absf(float(sample["curvature"]))
 		var sec_res = sample["sector"]
 		var sec_name := String(sec_res.get("name_key")) if sec_res != null else "UNKNOWN"
@@ -444,7 +444,7 @@ func _step_scenario(delta: float) -> void:
 
 		# Wall impact check
 		st["wall_debounce_s"] = maxf(0.0, float(st["wall_debounce_s"]) - delta)
-		if absf(lat) >= (road_half_w - WALL_MARGIN_FROM_EDGE_M) and float(st["wall_debounce_s"]) <= 0.0 and _sim_time > 1.0:
+		if bool(v.get("is_touching_wall")) and float(st["wall_debounce_s"]) <= 0.0 and _sim_time > 1.0:
 			var right_v: Vector3 = sample["right"]
 			var outward_v: float = v.linear_velocity.dot(right_v) * signf(lat)
 			var spd_drop := 0.0
@@ -473,7 +473,9 @@ func _step_scenario(delta: float) -> void:
 					while rtimes.size() > 0 and (_sim_time - float(rtimes[0])) > STEER_REV_WINDOW_S:
 						rtimes.remove_at(0)
 					var rate := float(rtimes.size()) / STEER_REV_WINDOW_S
-					st["peak_steer_rev_rate"] = maxf(float(st["peak_steer_rev_rate"]), rate)
+					if rate > float(st["peak_steer_rev_rate"]):
+						st["peak_steer_rev_rate"] = rate
+						st["peak_steer_rev_at"] = "%.1fs %.0fm" % [_sim_time, prog]
 				st["prev_steer_dir"] = cur_dir
 				st["prev_steer"] = steer
 		else:
@@ -565,7 +567,7 @@ func _finalize_active_scenario(total_len: float) -> void:
 		if int(st["wall_minor_brushes"]) > WALL_MINOR_BUDGET:
 			fail_reasons.append("%s wall brushes=%d > %d" % [did, int(st["wall_minor_brushes"]), WALL_MINOR_BUDGET])
 		if is_full and peak_rev_rate > STEER_REV_RATE_MAX:
-			fail_reasons.append("%s steer rev rate=%.2f/s > %.2f" % [did, peak_rev_rate, STEER_REV_RATE_MAX])
+			fail_reasons.append("%s steer rev rate=%.2f/s > %.2f at %s" % [did, peak_rev_rate, STEER_REV_RATE_MAX, st["peak_steer_rev_at"]])
 		if is_full and mean_steer_rate > STEER_MEAN_RATE_MAX:
 			fail_reasons.append("%s mean steer rate=%.2f/s > %.2f" % [did, mean_steer_rate, STEER_MEAN_RATE_MAX])
 		if is_full and avg_spd < min_avg_spd:

@@ -34,6 +34,9 @@ enum Drivetrain { FR, FF, AWD, MR }
 @export_group("Simcade Tire, Drift & Brakes")
 @export var front_grip_coeff: float = 1.12
 @export var rear_grip_coeff: float = 1.04
+## Cornering character: grip multiplier in tight hairpins and in fast bends.
+@export_range(0.6, 1.5) var hairpin_grip_mult: float = 1.0
+@export_range(0.7, 1.3) var sweeper_grip_mult: float = 1.0
 @export var optimal_drift_slip_deg: float = 24.0
 @export var drift_assist_damping: float = 0.72
 @export var tire_thermal_gain_rate: float = 0.14
@@ -44,6 +47,19 @@ enum Drivetrain { FR, FF, AWD, MR }
 @export_group("Visual Spectacle Multipliers")
 @export_range(0.8, 2.0) var visual_roll_multiplier: float = 1.45
 @export_range(0.8, 2.0) var visual_pitch_multiplier: float = 1.35
+
+
+## Share of the car's weight that can push it forward: 4WD launches, FF spins its wheels.
+func get_traction_share() -> float:
+	match drivetrain:
+		Drivetrain.AWD:
+			return 0.96
+		Drivetrain.MR:
+			return 0.66
+		Drivetrain.FR:
+			return 0.58
+		_:
+			return 0.52
 
 
 func get_drivetrain_key() -> String:

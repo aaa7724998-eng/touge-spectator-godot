@@ -11,6 +11,10 @@ var _use_counts: Dictionary = {}
 # Each repeat of the same move makes it less attractive, so races show a varied repertoire.
 const REPEAT_PENALTY: float = 0.09
 
+# The drain only grips in low-speed hairpins (R < 22 m); drifting only pays in tight corners.
+const GUTTER_MIN_CURVATURE: float = 0.045
+const DRIFT_MIN_CURVATURE: float = 0.026
+
 
 func reset() -> void:
 	active_maneuver = &""
@@ -84,7 +88,7 @@ func evaluate(
 				newly_triggered = true
 
 		# 1. Gutter Hook (水溝蓋跑法！)
-		if active_maneuver == &"" and sector != null and sector.gutter_side != TrackSector.GutterSide.NONE and abs_curv > 0.0185 and dist_to_peak < 48.0:
+		if active_maneuver == &"" and sector != null and sector.gutter_side != TrackSector.GutterSide.NONE and abs_curv > GUTTER_MIN_CURVATURE and dist_to_peak > 12.0 and dist_to_peak < 50.0:
 			var side_ok := (
 				sector.gutter_side == TrackSector.GutterSide.BOTH
 				or (sector.gutter_side == TrackSector.GutterSide.LEFT and signed_curv < 0.0)
@@ -92,15 +96,15 @@ func evaluate(
 			)
 			if side_ok:
 				var s_gh := driver.gutter_hook_affinity * 1.15 + rng.randf_range(0.0, 0.22)
-				scores.append({"id": &"gutter_hook", "key": "MOVE_GUTTER_HOOK", "score": s_gh, "dur": 2.4})
+				scores.append({"id": &"gutter_hook", "key": "MOVE_GUTTER_HOOK", "score": s_gh, "dur": 4.4})
 
 		# 2. Blind Attack (關燈偷襲！) — chasing closely
-		if attack_allowed and active_maneuver == &"" and opponent_gap_m > 3.5 and opponent_gap_m < 22.0 and (sector == null or sector.has_blind_crest or abs_curv < 0.022):
+		if attack_allowed and active_maneuver == &"" and opponent_gap_m > 3.5 and opponent_gap_m < 22.0 and (sector == null or sector.has_blind_crest or abs_curv < 0.030):
 			var s_ba := driver.blind_attack_affinity * 1.05 + driver.overtaking_appetite * 0.30 + rng.randf_range(0.0, 0.20)
 			scores.append({"id": &"blind_attack", "key": "MOVE_BLIND_ATTACK", "score": s_ba, "dur": 3.0})
 
 		# 3. Late-Braking Dive (晚煞車切內線！)
-		if attack_allowed and active_maneuver == &"" and opponent_gap_m > 1.5 and opponent_gap_m < 20.0 and abs_curv > 0.018 and dist_to_peak > 14.0 and dist_to_peak < 56.0:
+		if attack_allowed and active_maneuver == &"" and opponent_gap_m > 1.5 and opponent_gap_m < 20.0 and abs_curv > 0.018 and dist_to_peak > 18.0 and dist_to_peak < 56.0:
 			var s_lb := driver.late_brake_affinity * 1.02 + driver.aggression * 0.30 + rng.randf_range(0.0, 0.20)
 			scores.append({"id": &"late_brake", "key": "MOVE_LATE_BRAKE", "score": s_lb, "dur": 2.1})
 
@@ -129,8 +133,7 @@ func evaluate(
 	var is_drift_driver := (driver.preferred_style == DriverProfile.DrivingStyle.DRIFT)
 	var is_hybrid := (driver.preferred_style == DriverProfile.DrivingStyle.HYBRID)
 	var want_drift := (
-		(is_drift_driver and abs_curv > 0.016)
-		or (is_hybrid and abs_curv > 0.0185)
+		((is_drift_driver or is_hybrid) and abs_curv > DRIFT_MIN_CURVATURE)
 		or (active_maneuver == &"final_gamble")
 	)
 	var headlights_on := (active_maneuver != &"blind_attack")

@@ -72,14 +72,25 @@ jobs:
           mv /tmp/templates_extract/templates/* ~/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}/
           rm -rf /tmp/godot.zip /tmp/templates.tpz /tmp/templates_extract
 
-      - name: Configure Godot Editor Settings & Ephemeral Debug Keystore
+      - name: Configure Godot Editor Settings & Fixed Debug Keystore
+        env:
+          # Same key on every build, so a new APK installs over the old one and keeps the save.
+          # Must be a keystore with alias "androiddebugkey" and password "android" (see README).
+          DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
         run: |
           mkdir -p ~/.config/godot "$RUNNER_TEMP/keys"
-          keytool -genkeypair -v \
-            -keystore "$RUNNER_TEMP/keys/debug.keystore" \
-            -storepass android -alias androiddebugkey -keypass android \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=TW"
+          KEYSTORE="$RUNNER_TEMP/keys/debug.keystore"
+          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_B64" | base64 --decode --ignore-garbage > "$KEYSTORE"
+            keytool -list -keystore "$KEYSTORE" -storepass android -alias androiddebugkey
+          else
+            echo "::warning::ANDROID_DEBUG_KEYSTORE_BASE64 is not set: using a throwaway key. This APK cannot update an installed one."
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=TW"
+          fi
           cat <<EOF > ~/.config/godot/editor_settings-4.8.tres
           [gd_resource type="EditorSettings" format=3]
 

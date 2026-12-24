@@ -14,10 +14,10 @@ const TURF_BONUS: float = 0.004
 const EASE_GAP_START_M: float = 16.0
 const EASE_GAP_FULL_M: float = 42.0
 const LEADER_EASE_MAX: float = 0.075
-const CHASER_PUSH_MAX: float = 0.035
+const CHASER_PUSH_MAX: float = 0.045
 ## Extra commitment of a chaser who has studied the leader and is now attacking.
-const ATTACK_BONUS: float = 0.006
-const SHOWDOWN_PROGRESS: float = 0.62
+const ATTACK_BONUS: float = 0.036
+const SHOWDOWN_PROGRESS: float = 0.66
 
 var match_form: float = 0.0
 var sector_form: float = 0.0
@@ -86,3 +86,12 @@ func get_stalk_speed_cap(opponent_gap_m: float, opponent_speed_mps: float) -> fl
 	if committed or opponent_gap_m <= 0.0 or opponent_gap_m > 30.0:
 		return INF
 	return maxf(4.0, opponent_speed_mps + (opponent_gap_m - 8.5) * 0.45)
+
+
+## Before the showdown a leader with the faster car lifts on the straights instead of settling it
+## on horsepower alone: the gap may open to a few car lengths, then the leader waits.
+func get_wait_speed_cap(opponent_gap_m: float, opponent_speed_mps: float, progress_ratio: float) -> float:
+	var lead := -opponent_gap_m
+	if lead < EASE_GAP_START_M or lead > 200.0 or progress_ratio >= SHOWDOWN_PROGRESS:
+		return INF
+	return maxf(9.0, opponent_speed_mps + lerpf(5.0, -2.0, smoothstep(EASE_GAP_START_M, EASE_GAP_FULL_M * 0.8, lead)))

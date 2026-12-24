@@ -1,0 +1,175 @@
+extends Node
+
+## Handling checks: does the driving make sense to someone who knows cars?
+## Drifts belong in hairpins and stay off the barriers, hitting a barrier hurts, the gutter hook
+## only pays off in hairpins, the cars differ, and the road really climbs and dives.
+##   godot --headless --path . --fixed-fps 120 res://tests/handling_test.tscn
+
+const HAIRPIN_START_M: float = 860.0
+const HAIRPIN_END_M: float = 985.0
+const SWEEPER_M: float = 470.0
+
+var _failures: Array[String] = []
+var _stage: RaceStage = null
+var _query: TrackQueryService = null
+var _car: TougeVehicle = null
+var _brain: AIDriverBrain = null
+
+
+func _ready() -> void:
+	WorldSim.auto_challenges_enabled = false
+	SimClock.set_process(false)
+	_stage = (load("res://scenes/main.tscn") as PackedScene).instantiate() as RaceStage
+	add_child(_stage)
+	_run.call_deferred()
+
+
+func _run() -> void:
+	await get_tree().physics_frame
+	_query = _stage.track_query
+	_check_road()
+	_check_lines()
+
+	var rule := WorldSim.rules[3].duplicate() as RaceRule
+	rule.direction = RaceRule.Direction.DOWNHILL
+	rule.enable_dramatic_slowmo = false
+	var times := {}
+	var straights := {}
+	for driver in WorldSim.drivers:
+		_setup(driver, rule)
+		var id := String(driver.driver_id)
+		var plain := await _drive(HAIRPIN_START_M, HAIRPIN_END_M, 19.0, &"")
+		times[id] = plain["time"]
+		_assert(int(plain["hits"]) == 0, "%s takes the hairpin without hitting a barrier" % id)
+		_assert(float(plain["min_kmh"]) > 25.0 and float(plain["min_kmh"]) < 60.0, "%s: hairpin is a low-speed corner (%.0f km/h)" % [id, plain["min_kmh"]])
+		if driver.preferred_style == DriverProfile.DrivingStyle.GRIP:
+			_assert(float(plain["max_slip"]) < 12.0, "%s grips through the hairpin (%.0f deg)" % [id, plain["max_slip"]])
+		elif driver.preferred_style == DriverProfile.DrivingStyle.DRIFT:
+			_assert(float(plain["max_slip"]) > 22.0 and float(plain["max_slip"]) < 42.0, "%s drifts the hairpin (%.0f deg)" % [id, plain["max_slip"]])
+		var hooked := await _drive(HAIRPIN_START_M, HAIRPIN_END_M, 19.0, &"gutter_hook")
+		_assert(float(hooked["time"]) < float(plain["time"]) * 0.985, "%s: gutter hook is faster in a hairpin (%.2f vs %.2f s)" % [id, hooked["time"], plain["time"]])
+		var fast := await _drive(260.0, 560.0, 26.0, &"")
+		_assert(float(fast["max_slip"]) < 13.0, "%s does not drift fast bends (%.0f deg)" % [id, fast["max_slip"]])
+		var launch := await _drive(40.0, 200.0, 0.0, &"")
+		straights[id] = launch["time"]
+
+	print("INFO: hairpin %s | launch %s" % [times, straights])
+	_assert(float(times["fujiwara"]) < float(times["nakazato"]) - 0.25, "The light AE86 beats the heavy GT-R through a hairpin")
+	_assert(float(straights["nakazato"]) < float(straights["fujiwara"]) - 0.4, "The GT-R out-accelerates the AE86")
+
+	await _check_fast_gutter()
+	await _check_barriers()
+
+	print("HANDLING TEST: %s" % ("PASS" if _failures.is_empty() else "FAIL (%d)" % _failures.size()))
+	for f in _failures:
+		print("  - " + f)
+	get_tree().quit(0 if _failures.is_empty() else 1)
+
+
+func _setup(driver: DriverProfile, rule: RaceRule) -> void:
+	_stage.start_race(driver, driver, rule, 7, false)
+	_stage.rule_controller.begin_race_immediately()
+	_stage.rule_controller.abort_match()
+	_car = _stage.vehicle_a
+	_brain = _stage.brain_a
+	_brain.opponent = null
+	_brain.form.match_form = 0.0
+	_stage.brain_b.vehicle = null
+	_stage.vehicle_b.place_on_track(1950.0, 0.0)
+	_stage.vehicle_b.race_frozen = true
+
+
+func _drive(from_m: float, to_m: float, speed: float, move: StringName) -> Dictionary:
+	_car.place_on_track(from_m, _query.line_lat_at(from_m, RacingLinePlanner.get_base_line(_brain.driver_profile.preferred_style)))
+	_car.race_frozen = false
+	_car.linear_velocity = -_car.global_transform.basis.z * speed
+	_brain.evaluator.active_maneuver = move
+	_brain.evaluator.maneuver_timer = 99.0 if move != &"" else 0.0
+	_brain.evaluator.cooldown_timer = 999.0
+	var out := {"time": 0.0, "max_slip": 0.0, "min_kmh": 999.0, "hits": 0}
+	while _car.track_progress_m < to_m and float(out["time"]) < 30.0:
+		await get_tree().physics_frame
+		out["time"] = float(out["time"]) + get_physics_process_delta_time()
+		out["max_slip"] = maxf(out["max_slip"], absf(_car.slip_angle_deg))
+		if float(out["time"]) > 0.5:
+			out["min_kmh"] = minf(out["min_kmh"], _car.speed_kmh)
+	out["hits"] = _car.wall_hits
+	return out
+
+
+## Coasting along a fast bend: with the inside wheels in the drain the car must lose more speed.
+func _check_fast_gutter() -> void:
+	var half := float(_query.sample_at(SWEEPER_M)["width"]) * 0.5
+	var inside := signf(_query.curvature_at(SWEEPER_M))
+	var on_road := await _coast(SWEEPER_M, 0.0, 0.0, 30)
+	var in_drain := await _coast(SWEEPER_M, inside * (half - 1.15), 0.0, 30)
+	_assert(in_drain < on_road - 0.4, "Gutter costs speed in a fast bend (%.1f vs %.1f m/s left)" % [in_drain, on_road])
+
+
+func _check_barriers() -> void:
+	var at := 150.0
+	var half := float(_query.sample_at(at)["width"]) * 0.5
+	var free := await _coast(at, 0.0, 0.0, 40)
+	var brush := await _coast(at, half - 0.95, 1.0, 40)
+	_assert(brush > free * 0.93, "Brushing a barrier is forgiven (%.1f vs %.1f m/s)" % [brush, free])
+	_assert(_car.wall_hits == 0, "A brush does not count as a hit")
+	var crash := await _coast(at, half - 0.95, 4.5, 40)
+	_assert(crash < free * 0.75, "Hitting a barrier hurts (%.1f vs %.1f m/s)" % [crash, free])
+	_assert(_car.wall_hits > 0 and _car.wall_recovery_s > 0.0, "The driver has to gather the car up after a hit")
+
+
+func _coast(at_m: float, lat_m: float, outward_mps: float, ticks: int) -> float:
+	_brain.vehicle = null
+	_car.place_on_track(at_m, lat_m)
+	_car.race_frozen = false
+	var s := _query.sample_at(at_m)
+	_car.linear_velocity = (s["tangent"] as Vector3) * 25.0 + (s["right"] as Vector3) * signf(lat_m) * outward_mps
+	for _i in range(ticks):
+		await get_tree().physics_frame
+	return _car.linear_velocity.length()
+
+
+func _check_road() -> void:
+	var lengths := TougeTrackBuilder.get_akina_sector_lengths()
+	var edge := 0.0
+	for i in range(lengths.size()):
+		var sector: TrackSector = WorldSim.track_data.sectors[i]
+		_assert(is_equal_approx(sector.start_distance_m, edge), "Sector %d data starts where the road does" % i)
+		edge += lengths[i]
+	_assert(absf(edge - WorldSim.track_data.total_length_m) < 0.5, "Track data length matches the road")
+
+	var hairpins := 0
+	var in_hairpin := false
+	var steepest := 0.0
+	var climb := 0.0
+	for i in range(_query.get_sample_count()):
+		var s := _query.get_downhill_sample(i)
+		var tight := absf(float(s["curvature"])) > 1.0 / 18.0
+		if tight and not in_hairpin:
+			hairpins += 1
+		in_hairpin = tight
+		steepest = minf(steepest, float(s["slope"]))
+		climb = maxf(climb, float(s["slope"]))
+	_assert(hairpins == 5, "Five real hairpins under 18 m radius (got %d)" % hairpins)
+	_assert(steepest < -0.11 and climb > 0.04, "The descent has steep drops and climbs (%.0f%% .. %+.0f%%)" % [steepest * 100.0, climb * 100.0])
+
+
+## Out-in-out: at each apex the line is on the inside, and before it on the outside.
+func _check_lines() -> void:
+	for line: TrackQueryService.Line in [TrackQueryService.Line.GRIP, TrackQueryService.Line.DRIFT]:
+		var bad := 0
+		for i in range(20, _query.get_sample_count() - 20):
+			var s := _query.get_downhill_sample(i)
+			var c := float(s["curvature"])
+			if absf(c) < 1.0 / 16.0 or absf(c) < absf(float(_query.get_downhill_sample(i - 1)["curvature"])) or absf(c) < absf(float(_query.get_downhill_sample(i + 1)["curvature"])):
+				continue
+			var at := float(s["distance_m"])
+			if _query.line_lat_at(at, line) * signf(c) < 1.0 or _query.line_lat_at(at - 34.0, line) * signf(c) > 0.0:
+				bad += 1
+		_assert(bad == 0, "Line %d runs out-in-out through every hairpin (%d bad)" % [line, bad])
+
+
+func _assert(ok: bool, label: String) -> void:
+	print("%s: %s" % ["PASS" if ok else "FAIL", label])
+	if not ok:
+		_failures.append(label)

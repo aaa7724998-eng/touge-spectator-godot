@@ -15,6 +15,8 @@ var max_slip_envelope_deg: float = 34.0
 var is_grip_mode: bool = false
 var is_gamble_active: bool = false
 var drift_phase_name: StringName = &"NONE"
+var slipstream: float = 0.0                # 0..1, tucked in behind the car ahead
+var desired_yaw_rate: float = 0.0          # + = turning right, rad/s the driver is asking for
 
 # Assigned configuration
 var slot_index: int = 0
@@ -31,6 +33,22 @@ const SUSPENSION_MAX_TRAVEL: float = 0.30
 const WHEEL_RADIUS: float = 0.31
 const MAX_STEER_DEG: float = 32.0
 const GRAVITY: float = 9.81
+const SLIPSTREAM_ACCEL: float = 1.6
+const BODY_HALF_WIDTH: float = 0.82
+const BODY_HALF_LENGTH: float = 2.01
+
+# Barriers: a rub costs a little, a real hit costs the corner.
+const WALL_RUB_SPEED_MPS: float = 1.4       # outward speed up to which it is only a scrape
+const WALL_RUB_DECEL: float = 1.6
+const WALL_LOSS_PER_MPS: float = 0.13       # share of speed lost per m/s of impact above a rub
+const WALL_LOSS_MAX: float = 0.60
+
+# Gutter hook: the inside wheels drop into the drain. In a hairpin it holds the car like a rail;
+# in a fast bend the wheels bounce over the grates and the car loses grip and speed.
+const GUTTER_FAST_GRIP_LOSS: float = 0.24
+const GUTTER_FAST_DRAG: float = 2.6
+const GUTTER_RAIL_ACCEL: float = 7.5        # most the drain's lip can pull the car round, m/s²
+const GUTTER_LET_GO_M: float = 2.35         # hooked wheels climb out this far from the road edge
 
 # Sub-solvers
 var drivetrain := DrivetrainSolver.new()
@@ -68,6 +86,12 @@ var _last_tire_warn_time: float = -20.0
 var _sim_time: float = 0.0
 var _current_trails: Array[Node3D] = []
 var _gutter_blend: float = 0.0
+var wall_recovery_s: float = 0.0     # > 0 while the driver gathers the car up after a hit
+var wall_hits: int = 0
+var last_wall_impact_mps: float = 0.0
+var is_touching_wall: bool = false
+var _wall_cooldown: float = 0.0
+var _spark_particles: GPUParticles3D = null
 
 
 func setup(slot: int, driver: DriverProfile, spec: VehicleSpec, query: TrackQueryService, wear_mult: float = 1.0) -> void:
@@ -80,7 +104,7 @@ func setup(slot: int, driver: DriverProfile, spec: VehicleSpec, query: TrackQuer
 	mass = spec.mass_kg
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0.0, -0.32, 0.0)
-	linear_damp = 0.08
+	linear_damp = 0.03
 	angular_damp = 1.15
 	can_sleep = false
 	continuous_cd = true
@@ -186,6 +210,36 @@ func _build_visuals() -> void:
 		add_child(smoke)
 		_smoke_particles.append(smoke)
 
+	_spark_particles = _build_sparks()
+	add_child(_spark_particles)
+
+
+func _build_sparks() -> GPUParticles3D:
+	var sparks := GPUParticles3D.new()
+	sparks.name = "WallSparks"
+	sparks.amount = 24
+	sparks.lifetime = 0.35
+	sparks.emitting = false
+	sparks.local_coords = false
+	var pmat := ParticleProcessMaterial.new()
+	pmat.direction = Vector3(0.0, 0.6, 1.0)
+	pmat.spread = 35.0
+	pmat.initial_velocity_min = 3.0
+	pmat.initial_velocity_max = 8.0
+	pmat.gravity = Vector3(0.0, -9.8, 0.0)
+	pmat.scale_min = 0.5
+	pmat.scale_max = 1.2
+	sparks.process_material = pmat
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.07, 0.07)
+	var smat := StandardMaterial3D.new()
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	smat.albedo_color = Color(3.0, 1.7, 0.5)
+	quad.material = smat
+	sparks.draw_pass_1 = quad
+	return sparks
+
 
 ## Soft round puff, so tire smoke does not render as hard squares.
 func _make_smoke_puff() -> GradientTexture2D:
@@ -238,7 +292,14 @@ func place_on_track(dist_m: float, lat_offset_m: float) -> void:
 	is_gamble_active = false
 	target_slip_angle_deg = 0.0
 	drift_phase_name = &"NONE"
+	desired_yaw_rate = 0.0
+	slipstream = 0.0
 	_gutter_blend = 0.0
+	wall_recovery_s = 0.0
+	wall_hits = 0
+	last_wall_impact_mps = 0.0
+	is_touching_wall = false
+	_wall_cooldown = 0.0
 	throttle_input = 0.0
 	brake_input = 0.0
 	steer_input = 0.0
@@ -291,22 +352,32 @@ func _physics_process(delta: float) -> void:
 
 	var steer_angle_rad := -steer_input * deg_to_rad(MAX_STEER_DEG)
 
-	# Smooth Gutter Hook proximity ramp (no abrupt force steps)
-	is_gutter_hooked = false
+	# Gutter hook: needs the inside wheels on the drain, and only pays off in tight corners
+	var corner_tightness := TrackQueryService.hairpin_factor(absf(current_curvature))
 	var target_gutter := 0.0
 	var g_side := int(sample["gutter_side"])
-	if current_sector != null and g_side != TrackSector.GutterSide.NONE and absf(current_curvature) > 0.015:
-		var prox_left := clampf((-lateral_offset_m - (road_half_w - 2.05)) / 0.85, 0.0, 1.0)
-		var prox_right := clampf((lateral_offset_m - (road_half_w - 2.05)) / 0.85, 0.0, 1.0)
-		var left_ok := (g_side == TrackSector.GutterSide.LEFT or g_side == TrackSector.GutterSide.BOTH) and current_curvature < 0.0
-		var right_ok := (g_side == TrackSector.GutterSide.RIGHT or g_side == TrackSector.GutterSide.BOTH) and current_curvature > 0.0
-		if left_ok and prox_left > 0.0:
-			target_gutter = prox_left
-		elif right_ok and prox_right > 0.0:
-			target_gutter = prox_right
-	_gutter_blend = lerpf(_gutter_blend, target_gutter, clampf(delta * 6.0, 0.0, 1.0))
-	is_gutter_hooked = _gutter_blend > 0.28
-	var gutter_bonus_total := (current_sector.gutter_hook_grip_bonus * _gutter_blend) if current_sector != null else 0.0
+	if g_side != TrackSector.GutterSide.NONE and absf(current_curvature) > 0.005:
+		var inside := signf(current_curvature)
+		var has_drain := (
+			g_side == TrackSector.GutterSide.BOTH
+			or (g_side == TrackSector.GutterSide.LEFT and inside < 0.0)
+			or (g_side == TrackSector.GutterSide.RIGHT and inside > 0.0)
+		)
+		if has_drain:
+			var from_edge := road_half_w - lateral_offset_m * inside
+			target_gutter = clampf((1.70 - from_edge) / 0.45, 0.0, 1.0)
+			# Once the wheels are in, the lip of the drain holds them against the outward pull.
+			if is_gutter_hooked and corner_tightness > 0.5 and from_edge < GUTTER_LET_GO_M:
+				target_gutter = 1.0
+				var outward_mps := -linear_velocity.dot(road_right) * inside
+				var pull := (from_edge - TrackQueryService.GUTTER_LINE_MARGIN_M) * 22.0 + outward_mps * 6.0
+				apply_central_force(road_right * (inside * vehicle_spec.mass_kg * clampf(pull, 0.0, GUTTER_RAIL_ACCEL) * _gutter_blend))
+	_gutter_blend = lerpf(_gutter_blend, target_gutter, clampf(delta * 9.0, 0.0, 1.0))
+	is_gutter_hooked = _gutter_blend > 0.35 and corner_tightness > 0.5
+	var gutter_bonus_total := 0.0
+	if current_sector != null:
+		gutter_bonus_total = _gutter_blend * lerpf(-GUTTER_FAST_GRIP_LOSS, current_sector.gutter_hook_grip_bonus, corner_tightness)
+	var corner_mult := SimcadeTireModel.get_corner_multiplier(vehicle_spec, absf(current_curvature))
 
 	# Drivetrain step
 	var dt_out := drivetrain.step(vehicle_spec, forward_speed, throttle_input, delta)
@@ -318,6 +389,12 @@ func _physics_process(delta: float) -> void:
 	var damper_c := sqrt(spring_k * vehicle_spec.mass_kg) * 0.42
 	var brake_fade_mult := tires.get_brake_fade_multiplier()
 	var com_world := global_position + global_transform.basis * center_of_mass
+
+	# Tires can only push or stop the car so hard, whatever the engine and brakes could do.
+	var long_grip_n := (vehicle_spec.front_grip_coeff + vehicle_spec.rear_grip_coeff) * 0.5 * surface_mult * vehicle_spec.mass_kg * GRAVITY
+	var max_traction_n := long_grip_n * vehicle_spec.get_traction_share()
+	total_drive_force = minf(total_drive_force, max_traction_n)
+	var brake_capacity_n := minf(vehicle_spec.max_brake_force_n * brake_fade_mult, long_grip_n)
 
 	var grounded_count := 0
 	var avg_slip_norm := 0.0
@@ -357,7 +434,7 @@ func _physics_process(delta: float) -> void:
 		var axle_brake_share := (vehicle_spec.brake_bias_front if is_front else (1.0 - vehicle_spec.brake_bias_front)) * 0.5
 		var brake_force := 0.0
 		if brake_input > 0.01 and absf(v_long) > 0.35:
-			brake_force = -signf(v_long) * vehicle_spec.max_brake_force_n * brake_input * axle_brake_share * brake_fade_mult
+			brake_force = -signf(v_long) * brake_capacity_n * brake_input * axle_brake_share
 		elif handbrake_input and (not is_front) and absf(v_long) > 0.5:
 			brake_force = -signf(v_long) * vehicle_spec.max_brake_force_n * 0.34
 
@@ -372,7 +449,8 @@ func _physics_process(delta: float) -> void:
 			surface_mult,
 			handbrake_input,
 			gutter_bonus_total,
-			throttle_on_axle
+			throttle_on_axle,
+			corner_mult
 		)
 
 		# Apply horizontal forces in the CoM vertical plane so yaw moments are accurate
@@ -389,14 +467,15 @@ func _physics_process(delta: float) -> void:
 	# Aerodynamic drag & mild downforce
 	var drag_force := -linear_velocity * speed_mps * 0.42
 	apply_central_force(drag_force)
+	if slipstream > 0.0 and forward_speed > 12.0:
+		apply_central_force(forward_dir * (vehicle_spec.mass_kg * SLIPSTREAM_ACCEL * slipstream * throttle_input))
 	if grounded_count > 0:
 		apply_central_force(-road_up * (speed_mps * speed_mps * 0.72))
 		avg_slip_norm /= float(grounded_count)
 
-	# Smooth Gutter Hook centripetal assist
+	# Grates in a fast bend shake the speed out of the car
 	if _gutter_blend > 0.05 and speed_mps > 8.0:
-		var inward_dir: Vector3 = road_right * signf(current_curvature)
-		apply_central_force(inward_dir * (vehicle_spec.mass_kg * 3.8 * _gutter_blend))
+		apply_central_force(-linear_velocity.normalized() * (vehicle_spec.mass_kg * GUTTER_FAST_DRAG * _gutter_blend * (1.0 - corner_tightness)))
 
 	# Upright pitch/roll alignment with road surface normal + Simcade Drift/Grip Stabilizer
 	if grounded_count > 0:
@@ -416,20 +495,23 @@ func _physics_process(delta: float) -> void:
 		# 1. Speed-scaled yaw-rate damping to kill wobbling and runaway spin momentum
 		var yaw_damp_gain := lerpf(3.2, 4.8, clampf(speed_mps / 35.0, 0.0, 1.0))
 		if is_grip_mode:
-			yaw_damp_gain *= 1.30
-		elif absf(target_slip_angle_deg) > 10.0 and absf(current_curvature) > 0.012:
+			yaw_damp_gain *= 2.2
+		elif drift_phase_name == &"NONE" or drift_phase_name == &"EXIT":
+			yaw_damp_gain *= 2.6   # softly set-up drift cars would wag their tail on a lane change
+		elif absf(target_slip_angle_deg) > 10.0:
 			yaw_damp_gain *= 0.68
 		# Suppress yaw damping only slightly if gamble intentionally destabilizes
 		if is_gamble_active:
 			yaw_damp_gain *= 0.65
-		apply_torque(-up_dir * (yaw_rate * yaw_inertia * yaw_damp_gain))
+		# Damps towards the turn the driver asks for, so it steadies the car without fighting corners.
+		apply_torque(-up_dir * ((yaw_rate + desired_yaw_rate) * yaw_inertia * yaw_damp_gain))
 
 		# 2. Active Drift Envelope & Target Slip Stabilizer (verified sign convention!):
 		#    slip_angle_deg > 0  => tail out RIGHT, nose LEFT  => restore nose RIGHT via -up_dir torque
 		#    slip_angle_deg < 0  => tail out LEFT,  nose RIGHT => restore nose LEFT  via +up_dir torque
 		if speed_mps > 6.0 and not is_gamble_active:
 			var slip_err_deg := 0.0
-			if not is_grip_mode and absf(target_slip_angle_deg) > 2.0 and absf(current_curvature) > 0.012:
+			if not is_grip_mode and absf(target_slip_angle_deg) > 2.0:
 				# Controlled Drift Sustain: hold car squarely inside golden slip-angle window (15°-35°)
 				var sustain_err := slip_angle_deg - target_slip_angle_deg
 				var k_sustain := 0.88 * vehicle_spec.drift_assist_damping
@@ -453,7 +535,7 @@ func _physics_process(delta: float) -> void:
 					angular_velocity -= up_dir * (yaw_rate * 0.55)
 
 		# Hard anti-spin ceiling for baseline stability
-		var max_yaw := 1.85 if is_gamble_active else 1.55
+		var max_yaw := 2.4
 		if absf(yaw_rate) > max_yaw:
 			angular_velocity -= up_dir * (yaw_rate - signf(yaw_rate) * max_yaw) * 0.55
 
@@ -466,17 +548,41 @@ func _physics_process(delta: float) -> void:
 		_last_tire_warn_time = _sim_time
 		EventBus.thermal_warning.emit(slot_index, "WARN_TIRE_OVERHEAT")
 
-	# Soft guardrail cushion if car drifts near road edge (glancing deflection, never stuck)
-	var wall_zone := road_half_w - 0.95
-	if absf(lateral_offset_m) > wall_zone:
-		var push_in: Vector3 = -road_right * signf(lateral_offset_m)
-		var pen := clampf((absf(lateral_offset_m) - wall_zone) / 0.85, 0.0, 2.0)
-		apply_central_force(push_in * (vehicle_spec.mass_kg * (9.0 + pen * 14.0)))
-		var outward_v := linear_velocity.dot(road_right) * signf(lateral_offset_m)
-		if outward_v > 0.0:
-			linear_velocity -= road_right * signf(lateral_offset_m) * outward_v * 0.65
+	_apply_wall_contact(delta, road_half_w, road_right)
 
 	_update_visuals(delta, forward_speed, lateral_speed)
+
+
+## The barrier itself is a solid collider. This adds what hitting it costs: a scrape bleeds a
+## little speed, an impact throws away speed and leaves the driver gathering up the car.
+func _apply_wall_contact(delta: float, road_half_w: float, road_right: Vector3) -> void:
+	_wall_cooldown = maxf(0.0, _wall_cooldown - delta)
+	wall_recovery_s = maxf(0.0, wall_recovery_s - delta)
+	is_touching_wall = false
+	if lateral_offset_m == 0.0:
+		return
+	var side := signf(lateral_offset_m)
+	var out_dir := road_right * side
+	# The corner of the body closest to the barrier (a sliding car leads with its tail)
+	var side_reach := global_transform.basis.x.dot(out_dir)
+	var long_reach := global_transform.basis.z.dot(out_dir)
+	var extent := BODY_HALF_WIDTH * absf(side_reach) + BODY_HALF_LENGTH * absf(long_reach)
+	if absf(lateral_offset_m) + extent < road_half_w - 0.05:
+		return
+	is_touching_wall = true
+	var corner := global_transform.basis.x * (BODY_HALF_WIDTH * signf(side_reach)) + global_transform.basis.z * (BODY_HALF_LENGTH * signf(long_reach))
+	var impact := (linear_velocity + angular_velocity.cross(corner)).dot(out_dir)
+	if impact > WALL_RUB_SPEED_MPS and _wall_cooldown <= 0.0:
+		var loss := clampf((impact - WALL_RUB_SPEED_MPS) * WALL_LOSS_PER_MPS + 0.06, 0.0, WALL_LOSS_MAX)
+		linear_velocity *= 1.0 - loss
+		wall_hits += 1
+		last_wall_impact_mps = impact
+		wall_recovery_s = clampf(0.25 + loss * 2.2, 0.3, 1.5)
+		_wall_cooldown = 0.8
+		if loss > 0.12:
+			EventBus.maneuver_triggered.emit(slot_index, &"wall_hit", "MOVE_WALL_HIT")
+	elif speed_mps > 4.0:
+		apply_central_force(-linear_velocity.normalized() * (vehicle_spec.mass_kg * WALL_RUB_DECEL))
 
 
 func _update_visuals(delta: float, forward_speed: float, lateral_speed: float) -> void:
@@ -507,6 +613,11 @@ func _update_visuals(delta: float, forward_speed: float, lateral_speed: float) -
 
 	if _headlight_rig != null:
 		_headlight_rig.visible = headlights_on
+
+	if _spark_particles != null:
+		_spark_particles.emitting = is_touching_wall and speed_kmh > 20.0
+		if is_touching_wall:
+			_spark_particles.position = Vector3(BODY_HALF_WIDTH * signf(lateral_offset_m), 0.35, 1.2)
 
 	var emit_smoke := (is_drifting or (handbrake_input and speed_kmh > 22.0) or is_gutter_hooked)
 	for p in _smoke_particles:

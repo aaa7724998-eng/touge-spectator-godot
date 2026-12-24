@@ -2,16 +2,23 @@ class_name AIDriverBrain
 extends Node
 
 ## Reference-grade Simcade Touge AI Controller:
-## - Stanley + Curvature Feed-Forward + Yaw-Damped steering (zero straight-line snaking)
-## - Structured 4-phase Drift state machine (ENTRY -> SUSTAIN -> EXIT) with CORRECT-SIGN counter-steer
-## - Razor-sharp O-I-O Grip mode keeping tire slip < 8-10 deg
+## - Steers the direction of travel, not the nose: pure pursuit on the baked line plus the tire slip
+##   that turn needs, so opposite lock in a drift comes out by itself
+## - Drifts only where it pays (hairpins): initiated before turn-in, angle follows the corner
 ## - Bounded, believable mistake model (minor execution loss only; rare explicit final-stretch gamble)
 
 enum DriftPhase { NONE, ENTRY, SUSTAIN, EXIT }
 
+const EDGE_SOFTNESS_M: float = 0.7
+const SETTLE_FAST_S: float = 0.50
+const SHIFT_ACCEL_MAX: float = 6.0
+const SHIFT_RATE_MAX: float = 3.5
+const PASS_SIDE_HOLD_S: float = 2.5
+const GUTTER_BLOCKED_SHIFT_M: float = 0.9
 const LANE_WIDTH_M: float = 2.15       # car width plus a little daylight
 const ALONGSIDE_GAP_M: float = 6.0
 const PULL_OUT_GAP_M: float = 15.0
+const STEER_PREVIEW_S: float = 0.10      # covers steering and tire lag
 const RUN_OFF_M: float = 45.0          # past the finish line: brake, then park before the road ends
 
 var vehicle: TougeVehicle = null
@@ -31,13 +38,21 @@ var _allow_final_gamble: bool = true
 var drift_phase: DriftPhase = DriftPhase.NONE
 var _drift_entry_timer: float = 0.0
 var _drift_exit_timer: float = 0.0
-var _smoothed_target_lat: float = 0.0
+var _max_lat: float = 2.8
 var _mistake_timer: float = 0.0
 var _mistake_cooldown: float = 9.0
 var _mistake_side: float = 1.0
-var _filtered_yaw_rate: float = 0.0
+var _gutter_weight: float = 0.0
+var _gutter_blocked: bool = false
+var _lat_shift: float = 0.0
+var _lane_side: float = 0.0
+var _room: float = 0.0  # smoothed lateral limit
+var _pass_side_hold_s: float = 0.0
+var _shift_rate: float = 0.0  # m/s the detour itself is moving sideways
+var _path_yaw_rate: float = 0.0
 var _stuck_timer: float = 0.0
 
+var last_target_speed_mps: float = 0.0   # telemetry for tuning probes
 var active_style_key: String = "STYLE_DRIFT"
 var active_maneuver_id: StringName = &""
 var active_maneuver_key: String = ""
@@ -65,10 +80,12 @@ func setup(
 	drift_phase = DriftPhase.NONE
 	_drift_entry_timer = 0.0
 	_drift_exit_timer = 0.0
-	_smoothed_target_lat = v.lateral_offset_m if v != null else 0.0
 	_mistake_timer = 0.0
 	_mistake_cooldown = 9.0
-	_filtered_yaw_rate = 0.0
+	_gutter_weight = 0.0
+	_lat_shift = 0.0
+	_shift_rate = 0.0
+	_path_yaw_rate = 0.0
 	_stuck_timer = 0.0
 
 
@@ -100,28 +117,60 @@ func _apply_battle_line(line_lat: float, opponent_gap_m: float, opponent_lat: fl
 	if form.committed and opponent_gap_m > ALONGSIDE_GAP_M * 0.5 and opponent_gap_m < PULL_OUT_GAP_M:
 		var room_right := max_lat - opponent_lat
 		var room_left := max_lat + opponent_lat
+		# Heading for a corner, the inside is worth more than a little extra room.
+		var next_corner := track_query.get_max_abs_curvature_ahead(vehicle.track_progress_m, 10.0, 70.0)
+		if float(next_corner["abs_curvature"]) > 0.02:
+			var inside := signf(float(next_corner["signed_curvature"])) * 2.0
+			room_right += inside
+			room_left -= inside
 		# Keep the chosen side unless the other one is clearly better (no weaving).
-		if _pass_side == 0.0 or (room_right - room_left) * _pass_side < -1.6:
+		if _pass_side == 0.0 or (_pass_side_hold_s <= 0.0 and (room_right - room_left) * _pass_side < -1.6):
 			_pass_side = 1.0 if room_right >= room_left else -1.0
+			_pass_side_hold_s = PASS_SIDE_HOLD_S
+		if _lane_side != 0.0:
+			_pass_side = _lane_side  # nearly alongside: finish the pass on the side it started
 		var weight := 1.0 - smoothstep(PULL_OUT_GAP_M * 0.55, PULL_OUT_GAP_M, opponent_gap_m)
+		# Passes are set up on the way into a hairpin, not by leaving the line in the middle of it.
+		var soon := track_query.get_max_abs_curvature_ahead(vehicle.track_progress_m, 0.0, 8.0 + vehicle.speed_mps * 1.3)
+		var still_behind := smoothstep(ALONGSIDE_GAP_M * 0.7, ALONGSIDE_GAP_M * 1.4, opponent_gap_m)
+		weight *= 1.0 - TrackQueryService.hairpin_factor(float(soon["abs_curvature"])) * still_behind
 		target = lerpf(target, clampf(opponent_lat + _pass_side * LANE_WIDTH_M, -max_lat, max_lat), weight)
 	elif opponent_gap_m > PULL_OUT_GAP_M or opponent_gap_m < 0.0:
 		_pass_side = 0.0
 
 	var abs_gap := absf(opponent_gap_m)
 	if abs_gap < ALONGSIDE_GAP_M:
-		var my_side := signf(vehicle.lateral_offset_m - opponent_lat)
-		if my_side == 0.0:
-			my_side = 1.0 if vehicle.slot_index == 1 else -1.0
-		var lane := opponent_lat + my_side * LANE_WIDTH_M
-		var lane_lat := maxf(target, lane) if my_side > 0.0 else minf(target, lane)
+		# Nose to tail the cars cross each other's tracks all the time: keep the side first taken.
+		var beside := vehicle.lateral_offset_m - opponent_lat
+		if _lane_side == 0.0 and _pass_side != 0.0:
+			_lane_side = _pass_side
+		if _lane_side == 0.0 or beside * _lane_side < -1.4:
+			_lane_side = signf(beside) if beside != 0.0 else (1.0 if vehicle.slot_index == 1 else -1.0)
+		var lane := opponent_lat + _lane_side * LANE_WIDTH_M
+		var lane_lat := maxf(target, lane) if _lane_side > 0.0 else minf(target, lane)
 		var overlap := 1.0 - smoothstep(ALONGSIDE_GAP_M * 0.7, ALONGSIDE_GAP_M, abs_gap)
 		target = lerpf(target, lane_lat, overlap)
+	elif abs_gap > ALONGSIDE_GAP_M * 1.4:
+		_lane_side = 0.0
 	return clampf(target, -max_lat, max_lat)
 
 
+## Right behind and in the same tracks: match their speed instead of running into the bumper.
+func _get_follow_speed_cap(opponent_gap_m: float, opponent_lat: float) -> float:
+	if opponent_gap_m < 2.0 or opponent_gap_m > 11.0 or absf(opponent_lat - vehicle.lateral_offset_m) > 1.75:
+		return INF
+	return maxf(5.0, opponent.speed_mps + (opponent_gap_m - 4.6) * 1.6)
+
+
+func _get_slipstream(opponent_gap_m: float, opponent_lat: float) -> float:
+	if opponent_gap_m < 3.0 or opponent_gap_m > 30.0:
+		return 0.0
+	var behind := 1.0 - smoothstep(12.0, 30.0, opponent_gap_m)
+	return behind * (1.0 - smoothstep(1.2, 3.2, absf(opponent_lat - vehicle.lateral_offset_m)))
+
+
 func _start_mistake() -> void:
-	_mistake_timer = _rng.randf_range(0.55, 0.90)
+	_mistake_timer = _rng.randf_range(0.8, 1.3)
 	_mistake_cooldown = 16.0
 	_mistake_side = -signf(vehicle.current_curvature) if absf(vehicle.current_curvature) > 0.005 else 1.0
 	EventBus.maneuver_triggered.emit(vehicle.slot_index, &"mistake", "MOVE_MISTAKE")
@@ -139,8 +188,11 @@ func _physics_process(delta: float) -> void:
 		vehicle.is_gamble_active = false
 		drift_phase = DriftPhase.NONE
 		vehicle.drift_phase_name = &"NONE"
-		_smoothed_target_lat = vehicle.lateral_offset_m
-		_filtered_yaw_rate = 0.0
+		_gutter_weight = 0.0
+		_lat_shift = 0.0
+		_shift_rate = 0.0
+		_path_yaw_rate = 0.0
+		vehicle.desired_yaw_rate = 0.0
 		return
 
 	var opponent_gap_m := 999.0
@@ -184,7 +236,16 @@ func _physics_process(delta: float) -> void:
 	vehicle.is_grip_mode = is_grip_driver and (active_maneuver_id != &"final_gamble")
 
 	# Plan multi-sample speed & C1-smooth racing line
-	var brake_fade_mult := vehicle.tires.get_brake_fade_multiplier()
+	var gutter_goal := 1.0 if active_maneuver_id == &"gutter_hook" else 0.0
+	# With a rival on the inside there is no drain to drop into: drive the corner that is left.
+	# Once given up it stays given up for this corner.
+	if gutter_goal == 0.0:
+		_gutter_blocked = false
+	elif absf(_lat_shift) > GUTTER_BLOCKED_SHIFT_M and not vehicle.is_gutter_hooked:
+		_gutter_blocked = true
+	if _gutter_blocked:
+		gutter_goal = 0.0
+	_gutter_weight = move_toward(_gutter_weight, gutter_goal, delta * (1.1 if gutter_goal > 0.0 else 3.0))
 	var plan := RacingLinePlanner.compute_target_state(
 		track_query,
 		vehicle.track_progress_m,
@@ -194,20 +255,25 @@ func _physics_process(delta: float) -> void:
 		active_maneuver_id,
 		opponent_lat,
 		opponent_gap_m,
-		brake_fade_mult,
-		vehicle.is_gamble_active,
+		vehicle.tires,
+		_gutter_weight,
+		_lat_shift,
 		form.get_pace_multiplier(opponent_gap_m, progress_ratio)
 	)
 
 	var raw_target_lat := float(plan["target_lat"])
 	var target_speed_mps := float(plan["target_speed_mps"])
-	var curv_ff := float(plan["curvature_feedforward"])
 	var abs_curv_now := absf(vehicle.current_curvature)
-	var lookahead_sample: Dictionary = plan["lookahead_sample"]
 
 	# Study the leader first; the pass comes once the driver commits.
 	if opponent != null and is_instance_valid(opponent):
 		target_speed_mps = minf(target_speed_mps, form.get_stalk_speed_cap(opponent_gap_m, opponent.speed_mps))
+		target_speed_mps = minf(target_speed_mps, form.get_wait_speed_cap(opponent_gap_m, opponent.speed_mps, progress_ratio))
+
+		target_speed_mps = minf(target_speed_mps, _get_follow_speed_cap(opponent_gap_m, opponent_lat))
+		vehicle.slipstream = _get_slipstream(opponent_gap_m, opponent_lat)
+	else:
+		vehicle.slipstream = 0.0
 
 	# Bounded, believable Minor Execution Loss (NO sinusoidal steering wobble, NO unforced spins)
 	_mistake_cooldown = maxf(0.0, _mistake_cooldown - delta)
@@ -227,64 +293,68 @@ func _physics_process(delta: float) -> void:
 
 	var cur_sample := track_query.sample_at(vehicle.track_progress_m)
 	var road_half_w := float(cur_sample["width"]) * 0.5
-	var max_lat := maxf(1.4, road_half_w - 1.55)
+	var max_lat := maxf(1.4, road_half_w - TrackQueryService.LINE_MARGIN_M)
+	if not is_grip_driver:
+		var drift_margin := TrackQueryService.DRIFT_INNER_MARGIN_M - 0.25
+		max_lat = minf(max_lat, road_half_w - lerpf(TrackQueryService.LINE_MARGIN_M, drift_margin, TrackQueryService.hairpin_factor(abs_curv_now)))
+	if absf(opponent_gap_m) < 14.0:
+		max_lat -= 0.5 * TrackQueryService.hairpin_factor(float(curv_ahead["abs_curvature"]))  # traffic: leave a margin
+	# The room narrows gradually, or the path would get a kink the driver has to steer around.
+	_room = move_toward(_room if _room > 0.0 else max_lat, max_lat, delta * 0.7)
+	max_lat = minf(_room, road_half_w - TrackQueryService.LINE_MARGIN_M)
+	var line_lat := _planned_lat(vehicle.track_progress_m + float(plan["lookahead_m"]))
 
 	if _mistake_timer > 0.0:
-		raw_target_lat = clampf(raw_target_lat + _mistake_side * 0.45, -max_lat, max_lat)
-		target_speed_mps *= lerpf(0.92, 0.88, 1.0 - driver_profile.composure_under_pressure)
+		raw_target_lat = clampf(raw_target_lat + _mistake_side * 0.9, -max_lat, max_lat)
+		target_speed_mps *= lerpf(0.86, 0.78, 1.0 - driver_profile.composure_under_pressure)
 
+	_pass_side_hold_s -= delta
 	raw_target_lat = _apply_battle_line(raw_target_lat, opponent_gap_m, opponent_lat, max_lat)
 
-	# Low-pass filter target lateral offset for butter-smooth transitions
-	_smoothed_target_lat = lerpf(_smoothed_target_lat, raw_target_lat, clampf(delta * 3.0, 0.0, 1.0))
+	# Only the detour around traffic is smoothed: filtering the line itself would make us miss apexes.
+	# It moves like a car does: sideways speed builds up and bleeds off, quicker when side by side.
+	var urgency := lerpf(5.0, 2.8, smoothstep(ALONGSIDE_GAP_M, ALONGSIDE_GAP_M * 1.8, absf(opponent_gap_m)))
+	var shift_accel := urgency * urgency * (raw_target_lat - line_lat - _lat_shift) - 2.0 * urgency * _shift_rate
+	_shift_rate = clampf(_shift_rate + clampf(shift_accel, -SHIFT_ACCEL_MAX, SHIFT_ACCEL_MAX) * delta, -SHIFT_RATE_MAX, SHIFT_RATE_MAX)
+	_lat_shift += _shift_rate * delta
+	if _gutter_weight > 0.0:
+		max_lat = maxf(max_lat, road_half_w - TrackQueryService.GUTTER_LINE_MARGIN_M)
+	_max_lat = max_lat
 
-	# --- 4-PHASE DRIFT STATE MACHINE ---
-	var want_drift_now := (bool(man["want_drift"]) and not is_grip_driver)
-	var peak_curv_ahead := float(curv_ahead["abs_curvature"])
-	var dist_to_peak := float(curv_ahead["distance_ahead"])
-	var corner_sign := signf(vehicle.current_curvature) if abs_curv_now > 0.010 else signf(float(curv_ahead["signed_curvature"]))
-
+	# --- DRIFT: angle follows the hairpin about to come, so the car is already turned at turn-in
+	var preview_m := 2.0 + vehicle.speed_mps * 0.42
+	var tight_now := TrackQueryService.hairpin_factor(abs_curv_now)
+	var curv_next := track_query.curvature_at(vehicle.track_progress_m + preview_m)
+	var tight_next := TrackQueryService.hairpin_factor(absf(curv_next))
 	var want_handbrake := false
 	var target_slip_deg := 0.0
 	var drift_throttle_floor := 0.0
-
-	if want_drift_now and vehicle.speed_kmh > 38.0:
-		var in_corner_zone := (abs_curv_now > 0.014) or (peak_curv_ahead > 0.018 and dist_to_peak < 24.0)
-		match drift_phase:
-			DriftPhase.NONE:
-				if in_corner_zone:
-					drift_phase = DriftPhase.ENTRY
-					_drift_entry_timer = 0.0
-			DriftPhase.ENTRY:
-				_drift_entry_timer += delta
-				var slip_mag := lerpf(21.0, 31.0, clampf(abs_curv_now / 0.030, 0.0, 1.0))
-				if driver_profile.preferred_style == DriverProfile.DrivingStyle.HYBRID:
-					slip_mag *= driver_profile.drift_bias
-				target_slip_deg = -corner_sign * slip_mag
-				if abs_curv_now > 0.018 and absf(vehicle.slip_angle_deg) < 14.0 and _drift_entry_timer < 0.22 and vehicle.speed_kmh > 46.0:
-					want_handbrake = true
-				if absf(vehicle.slip_angle_deg) >= 15.0 or _drift_entry_timer >= 0.30:
-					drift_phase = DriftPhase.SUSTAIN
-			DriftPhase.SUSTAIN:
-				var sustain_mag := lerpf(22.0, 33.0, clampf(abs_curv_now / 0.030, 0.0, 1.0))
-				if driver_profile.preferred_style == DriverProfile.DrivingStyle.HYBRID:
-					sustain_mag *= driver_profile.drift_bias
-				target_slip_deg = -corner_sign * sustain_mag
-				drift_throttle_floor = 0.44
-				if abs_curv_now < 0.011 and dist_to_peak > 22.0:
-					drift_phase = DriftPhase.EXIT
-					_drift_exit_timer = 0.0
-			DriftPhase.EXIT:
-				_drift_exit_timer += delta
-				target_slip_deg = 0.0
-				if _drift_exit_timer >= 0.32 or absf(vehicle.slip_angle_deg) < 6.0:
-					drift_phase = DriftPhase.NONE
-	else:
-		drift_phase = DriftPhase.NONE
-		target_slip_deg = 0.0
+	var slides := bool(man["want_drift"]) or (drift_phase != DriftPhase.NONE and not is_grip_driver)
+	# Hooked in the drain the car is on rails: no slide needed.
+	var slide_amount := (lerpf(tight_now, tight_next, 0.65) if slides else 0.0) * (1.0 - _gutter_weight)
+	if slide_amount > 0.12 and vehicle.speed_kmh > 24.0 and vehicle.wall_recovery_s <= 0.0:
+		var corner_sign := signf(curv_next) if tight_next >= tight_now else signf(vehicle.current_curvature)
+		var angle := lerpf(10.0, vehicle.vehicle_spec.optimal_drift_slip_deg + 4.0, slide_amount)
+		if driver_profile.preferred_style == DriverProfile.DrivingStyle.HYBRID:
+			angle *= lerpf(0.55, 1.0, driver_profile.drift_bias)
+		target_slip_deg = -corner_sign * angle
+		if drift_phase == DriftPhase.NONE or drift_phase == DriftPhase.EXIT:
+			drift_phase = DriftPhase.ENTRY
+			_drift_entry_timer = 0.0
+		if drift_phase == DriftPhase.ENTRY:
+			_drift_entry_timer += delta
+			want_handbrake = _drift_entry_timer < 0.28 and vehicle.speed_kmh > 40.0
+			if absf(vehicle.slip_angle_deg) > angle * 0.6 or _drift_entry_timer > 0.6:
+				drift_phase = DriftPhase.SUSTAIN
+		else:
+			drift_throttle_floor = 0.35
+			if tight_next < tight_now * 0.6:
+				drift_phase = DriftPhase.EXIT if tight_next < 0.12 else DriftPhase.SUSTAIN
+	elif drift_phase != DriftPhase.NONE:
+		drift_phase = DriftPhase.EXIT if absf(vehicle.slip_angle_deg) > 6.0 else DriftPhase.NONE
 
 	vehicle.target_slip_angle_deg = target_slip_deg
-	vehicle.max_slip_envelope_deg = 36.0 if is_drift_driver else (24.0 if driver_profile.preferred_style == DriverProfile.DrivingStyle.HYBRID else 9.5)
+	vehicle.max_slip_envelope_deg = 40.0 if is_drift_driver else (28.0 if driver_profile.preferred_style == DriverProfile.DrivingStyle.HYBRID else 9.5)
 	vehicle.drift_phase_name = [&"NONE", &"ENTRY", &"SUSTAIN", &"EXIT"][int(drift_phase)]
 
 	# Dynamic style badge
@@ -293,43 +363,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		active_style_key = "STYLE_GRIP"
 
-	# --- STANLEY + CURVATURE FEED-FORWARD + YAW-DAMPED STEERING ---
-	var target_world: Vector3 = lookahead_sample["pos"] + lookahead_sample["right"] * _smoothed_target_lat
-	var fwd := -vehicle.global_transform.basis.z
-	var right := vehicle.global_transform.basis.x
-	var up := vehicle.global_transform.basis.y
-
-	var to_target := target_world - vehicle.global_position
-	var local_x := to_target.dot(right)
-	var local_z := maxf(to_target.dot(fwd), 1.5)
-	var aim_angle := atan2(local_x, local_z)
-
-	var cross_track_err := _smoothed_target_lat - vehicle.lateral_offset_m
-	var stanley_term := atan2(cross_track_err * 0.48, maxf(vehicle.speed_mps, 8.0))
-
-	var ackermann_rad := atan(2.50 * curv_ff)
-	var ff_steer := ackermann_rad / deg_to_rad(TougeVehicle.MAX_STEER_DEG)
-
-	var speed_norm := clampf(vehicle.speed_mps / 40.0, 0.0, 1.0)
-	var aim_gain := lerpf(1.36, 0.85, speed_norm)
-	var stanley_gain := lerpf(0.68, 0.42, speed_norm)
-	var steer := aim_angle * aim_gain + stanley_term * stanley_gain + ff_steer * 0.80
-
-	# Low-pass filtered yaw-rate damping (eliminates 120Hz trimesh seam tremor!)
-	var raw_yaw_rate := vehicle.angular_velocity.dot(up)
-	_filtered_yaw_rate = lerpf(_filtered_yaw_rate, raw_yaw_rate, clampf(delta * 10.0, 0.0, 1.0))
-	steer += _filtered_yaw_rate * lerpf(0.05, 0.10, speed_norm)
-
-	# CORRECT-SIGN counter-steer during drift sustain:
-	# slip_angle_deg > 0 => tail RIGHT / nose LEFT => steer RIGHT (+slip_rad) to hold golden angle!
-	if drift_phase == DriftPhase.SUSTAIN or (absf(vehicle.slip_angle_deg) > 14.0 and not is_grip_driver):
-		var slip_rad := deg_to_rad(vehicle.slip_angle_deg)
-		var cs_gain := lerpf(0.32, 0.48, driver_profile.focus)
-		steer += slip_rad * cs_gain
-	elif is_grip_driver and absf(vehicle.slip_angle_deg) > 5.5:
-		steer += deg_to_rad(vehicle.slip_angle_deg) * 0.58
-
-	steer = clampf(steer, -1.0, 1.0)
+	# --- STEERING: bend the path of travel onto the line, then add the slip the tires need for it
+	var steer := _compute_steer()
 
 	# --- THROTTLE & BRAKE CONTROLLER ---
 	var remaining_m := track_query.total_length_m - vehicle.track_progress_m
@@ -338,6 +373,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if remaining_m < RUN_OFF_M:
 		target_speed_mps = minf(target_speed_mps, sqrt(2.0 * 8.0 * remaining_m))
+	last_target_speed_mps = target_speed_mps
 	var speed_err := target_speed_mps - vehicle.speed_mps
 	var throttle := 0.0
 	var brake := 0.0
@@ -345,10 +381,13 @@ func _physics_process(delta: float) -> void:
 		throttle = clampf(0.42 + speed_err * 0.17, 0.0, 1.0)
 	else:
 		brake = clampf((-speed_err - 0.3) * 0.24, 0.0, 1.0)
-		throttle = drift_throttle_floor if drift_phase == DriftPhase.SUSTAIN else 0.0
+		throttle = drift_throttle_floor if (drift_phase == DriftPhase.SUSTAIN and speed_err > -2.5) else 0.0
 
 	if is_grip_driver and absf(vehicle.slip_angle_deg) > 6.5:
 		throttle *= clampf(1.0 - (absf(vehicle.slip_angle_deg) - 6.5) * 0.12, 0.35, 1.0)
+
+	if vehicle.wall_recovery_s > 0.0:
+		throttle = minf(throttle, 0.25)
 
 	if vehicle.speed_mps < 2.2:
 		_stuck_timer += delta
@@ -360,13 +399,84 @@ func _physics_process(delta: float) -> void:
 	else:
 		_stuck_timer = 0.0
 
-	# Context-aware steering filter: calm and steady on straights, responsive in corners
-	var on_straight := (abs_curv_now < 0.009 and absf(curv_ff) < 0.009)
-	var steer_rate := 1.45 if on_straight else lerpf(3.4, 2.6, speed_norm)
-	var steer_blend := 5.5 if on_straight else 8.2
-	var max_step := steer_rate * delta
-	var filtered_steer := lerpf(vehicle.steer_input, steer, clampf(delta * steer_blend, 0.0, 1.0))
-	vehicle.steer_input = clampf(filtered_steer, vehicle.steer_input - max_step, vehicle.steer_input + max_step)
+	# Hands move faster in corners than on the straights
+	var steer_rate := lerpf(1.6, 5.5, clampf(maxf(abs_curv_now, absf(float(plan["line_curvature"]))) / 0.03, 0.0, 1.0))
+	if drift_phase != DriftPhase.NONE:
+		steer_rate = 6.5
+	var filtered_steer := lerpf(vehicle.steer_input, steer, clampf(delta * 12.0, 0.0, 1.0))
+	vehicle.steer_input = clampf(filtered_steer, vehicle.steer_input - steer_rate * delta, vehicle.steer_input + steer_rate * delta)
 	vehicle.throttle_input = lerpf(vehicle.throttle_input, throttle, clampf(delta * 10.0, 0.0, 1.0))
 	vehicle.brake_input = lerpf(vehicle.brake_input, brake, clampf(delta * 12.0, 0.0, 1.0))
 	vehicle.handbrake_input = want_handbrake
+
+
+## Path tracking: the line's own curvature, plus corrections for being beside it or pointing across
+## it. (Aiming at a point ahead cuts every hairpin into the inside barrier.)
+func _compute_steer() -> float:
+	var speed := maxf(vehicle.speed_mps, 3.0)
+	var fwd := -vehicle.global_transform.basis.z
+	var right := vehicle.global_transform.basis.x
+
+	var at := vehicle.track_progress_m + speed * STEER_PREVIEW_S
+	var ref := _line_point(at)
+	# While a detour closes, the path really driven points elsewhere than the line does.
+	var ahead := _line_point(at + 2.0, _shift_rate * 2.0 / speed) - _line_point(at - 2.0, -_shift_rate * 2.0 / speed)
+	var beyond := _line_point(at + 5.0) - _line_point(at + 1.0)
+	var behind := _line_point(at - 1.0) - _line_point(at - 5.0)
+	var tangent := Vector2(ahead.x, ahead.z).normalized()
+	var line_curvature := Vector2(behind.x, behind.z).angle_to(Vector2(beyond.x, beyond.z)) / 6.0
+	var travel := Vector2(vehicle.linear_velocity.x, vehicle.linear_velocity.z)
+	if travel.length() < 3.0:
+		travel = Vector2(fwd.x, fwd.z)
+	travel = travel.normalized()
+	var predicted := vehicle.global_position + vehicle.linear_velocity * STEER_PREVIEW_S
+	var side_error := tangent.cross(Vector2(ref.x - predicted.x, ref.z - predicted.z))  # + = line is to the right
+	# In a hairpin, be careful on the inside: ease towards a line that is still further in, and open
+	# the steering early when already inside it. Both barriers are close.
+	var hairpin := TrackQueryService.hairpin_factor(absf(line_curvature))
+	side_error *= lerpf(1.0, 0.5 if side_error * line_curvature > 0.0 else 1.6, hairpin)
+	# Compare with where we will be pointing at the preview point, not where we point now
+	var angle_error := wrapf(travel.angle_to(tangent) - _path_yaw_rate * STEER_PREVIEW_S, -PI, PI)
+	# Gentle corrections at speed: the car needs time to answer the wheel, and rushing it wags the tail.
+	var settle_m := maxf(speed * lerpf(0.38, SETTLE_FAST_S, smoothstep(15.0, 27.0, speed)), 4.5)
+	var curvature := line_curvature + clampf(side_error, -2.5, 2.5) / (settle_m * settle_m) + 2.0 * angle_error / settle_m
+	curvature = clampf(curvature, -0.16, 0.16)
+	vehicle.desired_yaw_rate = speed * curvature
+	_path_yaw_rate = vehicle.desired_yaw_rate
+
+	# A sliding rear axle already pushes the car into the corner; the front only supplies the rest.
+	# That is what opposite lock is: the more the tail hangs out, the less the front has to turn.
+	var spec := vehicle.vehicle_spec
+	var corner_mult := SimcadeTireModel.get_corner_multiplier(spec, absf(vehicle.current_curvature))
+	var yaw_right := -vehicle.angular_velocity.dot(vehicle.global_transform.basis.y)
+	var v_right := vehicle.linear_velocity.dot(right)
+	var v_fwd := maxf(vehicle.linear_velocity.dot(fwd), 3.0)
+	var rear_dir := atan2(v_right - yaw_right * TougeVehicle.WHEEL_BASE_HALF, v_fwd)
+	var rear_peak := deg_to_rad(maxf(10.0, spec.optimal_drift_slip_deg * 0.52))
+	var rear_push := -sin(1.28 * atan(1.35 * rear_dir / rear_peak)) * spec.rear_grip_coeff * corner_mult
+	var wanted := 2.0 * curvature * speed * speed / TougeVehicle.GRAVITY
+	var demand := clampf((wanted - rear_push) / (spec.front_grip_coeff * corner_mult), -0.96, 0.96)
+	var slip_needed := deg_to_rad(10.5) * tan(asin(demand) / 1.28) / 1.35
+
+	# Direction the front axle travels in, plus that slip
+	var front_dir := atan2(v_right + yaw_right * TougeVehicle.WHEEL_BASE_HALF, v_fwd)
+	return clampf((front_dir + slip_needed) / deg_to_rad(TougeVehicle.MAX_STEER_DEG), -1.0, 1.0)
+
+
+func _line_point(dist_m: float, extra_shift_m: float = 0.0) -> Vector3:
+	var lat := _planned_lat(dist_m)
+	# The baked line is safe as it is; only the detour around traffic is limited, and softly,
+	# because a hard limit puts kinks in the path that the driver then has to steer around.
+	var wanted := lat + _lat_shift + extra_shift_m
+	var knee := maxf(_max_lat - EDGE_SOFTNESS_M, 0.5)
+	var held := wanted
+	if absf(wanted) > knee:
+		held = signf(wanted) * (knee + EDGE_SOFTNESS_M * tanh((absf(wanted) - knee) / EDGE_SOFTNESS_M))
+	return track_query.point_at(dist_m, lerpf(lat, held, smoothstep(0.0, 0.8, absf(_lat_shift))))
+
+
+func _planned_lat(dist_m: float) -> float:
+	var lat := track_query.line_lat_at(dist_m, RacingLinePlanner.get_base_line(driver_profile.preferred_style))
+	if _gutter_weight > 0.0:
+		lat = lerpf(lat, track_query.line_lat_at(dist_m, TrackQueryService.Line.GUTTER), _gutter_weight)
+	return lat

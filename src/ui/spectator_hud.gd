@@ -23,6 +23,8 @@ var _lbl_track_dir: Label
 var _lbl_fps_thermal: Label
 var _lbl_name_a: Label
 var _lbl_name_b: Label
+var _lbl_sector: Label = null
+var _smoothed_grade: float = 0.0
 var _lbl_gap: Label
 var _progress_bar: ProgressBar
 
@@ -129,6 +131,9 @@ func _build_hud() -> void:
 	_lbl_name_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lbl_name_b.clip_text = true
 	battle_row.add_child(_lbl_name_b)
+
+	_lbl_sector = TougeUIStyle.make_label("", 22, TougeUIStyle.TEXT_SECONDARY, true, HORIZONTAL_ALIGNMENT_CENTER)
+	top_vb.add_child(_lbl_sector)
 
 	# Row 3: Compact progress strip
 	_progress_bar = ProgressBar.new()
@@ -400,6 +405,14 @@ func _process(delta: float) -> void:
 	var dir_title := LocaleManager.tr_key(r.get_direction_key()) if r != null else ""
 	var round_str := LocaleManager.format_round(int(snap["round_index"]), bool(snap["is_overtime"]))
 	_lbl_track_dir.text = "%s · %s · %s" % [trk_name, dir_title, round_str]
+	var focus_car := broadcast_director.get_focus_vehicle() if broadcast_director != null else vehicle_a
+	_smoothed_grade = lerpf(_smoothed_grade, focus_car.current_slope * 100.0, clampf(real_dt * 4.0, 0.0, 1.0))
+	var grade := int(roundf(_smoothed_grade))
+	var grade_key := "HUD_GRADE_FLAT" if absi(grade) < 2 else ("HUD_GRADE_UP_FMT" if grade > 0 else "HUD_GRADE_DOWN_FMT")
+	var grade_text := LocaleManager.tr_key(grade_key)
+	var sector_name := LocaleManager.tr_key(focus_car.current_sector.name_key) if focus_car.current_sector != null else ""
+	_lbl_sector.text = "%s　%s" % [sector_name, grade_text % absi(grade) if grade_key != "HUD_GRADE_FLAT" else grade_text]
+	_lbl_sector.add_theme_color_override("font_color", TougeUIStyle.TEXT_SECONDARY if absi(grade) < 9 else TougeUIStyle.ACCENT_ORANGE)
 
 	var role_a := "HUD_ROLE_SIDE"
 	var role_b := "HUD_ROLE_SIDE"
@@ -456,7 +469,7 @@ func _on_playback_speed_changed(speed_scale: float) -> void:
 
 
 func _on_maneuver_triggered(slot: int, maneuver_id: StringName, label_key: String) -> void:
-	var col := TougeUIStyle.ACCENT_RED if (maneuver_id == &"final_gamble" or maneuver_id == &"mistake") else TougeUIStyle.ACCENT_GOLD
+	var col := TougeUIStyle.ACCENT_RED if maneuver_id in [&"final_gamble", &"mistake", &"wall_hit"] else TougeUIStyle.ACCENT_GOLD
 	var car := vehicle_a if slot == 0 else vehicle_b
 	var who := LocaleManager.tr_key(car.driver_profile.name_key) if (car != null and car.driver_profile != null) else ""
 	_show_callout("%s　%s" % [who, LocaleManager.tr_key(label_key)], col, 2.0)

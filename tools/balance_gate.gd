@@ -39,6 +39,7 @@ var _close_sec: float = 0.0
 var _overtakes: int = 0
 var _hairpin: bool = false
 var _moves: Dictionary = {}
+var _wall_hits: Array[int] = [0, 0]
 
 
 func _ready() -> void:
@@ -64,7 +65,9 @@ func _ready() -> void:
 	SimClock.set_process(false)
 	_build_jobs()
 	EventBus.overtake_occurred.connect(func(_slot: int, _kmh: float) -> void: _overtakes += 1)
-	EventBus.maneuver_triggered.connect(func(_slot: int, id: StringName, _key: String) -> void:
+	EventBus.maneuver_triggered.connect(func(slot: int, id: StringName, _key: String) -> void:
+		if id == &"wall_hit":
+			_wall_hits[slot] += 1
 		_moves[String(id)] = int(_moves.get(String(id), 0)) + 1
 	)
 	_stage = (load("res://scenes/main.tscn") as PackedScene).instantiate() as RaceStage
@@ -123,6 +126,7 @@ func _physics_process(delta: float) -> void:
 			"overtakes": _overtakes,
 			"hairpin": _hairpin,
 			"moves": _moves.duplicate(),
+			"wall_hits": _wall_hits.duplicate(),
 		})
 		_start_next()
 
@@ -139,6 +143,7 @@ func _start_next() -> void:
 	_overtakes = 0
 	_hairpin = false
 	_moves.clear()
+	_wall_hits = [0, 0]
 	var rule := WorldSim.rules[int(_job["rule"])].duplicate() as RaceRule
 	rule.enable_dramatic_slowmo = false
 	# Same stakes for every match, whatever was played before in this shard.
@@ -182,6 +187,10 @@ func _judge() -> bool:
 			var dir_played := played.filter(func(r: Dictionary) -> bool: return String(r["rule"]).ends_with(direction))
 			var dir_won := won.filter(func(r: Dictionary) -> bool: return String(r["rule"]).ends_with(direction))
 			line += " %s %d/%d" % [direction, dir_won.size(), dir_played.size()]
+		var hits := 0
+		for r in played:
+			hits += int(r["wall_hits"][0 if r["a"] == id else 1])
+		line += "  barrier hits %.1f/match" % (float(hits) / maxf(played.size(), 1.0))
 		_check(fails, "win rate %s" % line, _ratio(won, played), MIN_WIN_RATE, MAX_WIN_RATE)
 
 	for rule in WorldSim.rules:
