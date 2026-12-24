@@ -10,10 +10,55 @@ extends RefCounted
 var tire_temp: float = 0.34
 var brake_temp: float = 0.18
 
+## Wear per axle, 0 = new, 1 = finished. Front rubber decides how fast the car can corner, rubber on
+## the driven wheels how well it launches out of a bend. Sliding the tail eats the rear tires;
+## steering hard, braking hard and sitting in another car's dirty air eat the front ones.
+var front_wear: float = 0.0
+var rear_wear: float = 0.0
+
+const WEAR_FRONT_SLIP: float = 0.074
+const WEAR_FRONT_BRAKE: float = 0.012
+const WEAR_REAR_SLIP: float = 0.066
+const WEAR_REAR_POWER: float = 0.0020
+const WEAR_ROLLING: float = 0.0015
+const WEAR_FRONT_FOLLOWING: float = 0.35  # extra front wear right behind another car
+const WORN_CORNER_LOSS: float = 0.07      # cornering grip lost on finished front tires
+const WORN_REAR_LATERAL_LOSS: float = 0.04
+const WORN_DRIVE_LOSS: float = 0.18       # drive lost to wheelspin on finished driven tires
+
 
 func reset() -> void:
 	tire_temp = 0.34
 	brake_temp = 0.18
+	front_wear = 0.0
+	rear_wear = 0.0
+
+
+## Nothing much happens on half-worn tires; the last third of their life is what hurts.
+static func _worn(wear: float) -> float:
+	return smoothstep(0.25, 1.0, wear)
+
+
+func get_front_wear_grip() -> float:
+	return 1.0 - WORN_CORNER_LOSS * _worn(front_wear)
+
+
+func get_rear_wear_grip() -> float:
+	return 1.0 - WORN_REAR_LATERAL_LOSS * _worn(rear_wear)
+
+
+## Share of the engine's push that still reaches the road.
+func get_drive_wear_mult(front_torque_ratio: float) -> float:
+	return 1.0 - WORN_DRIVE_LOSS * lerpf(_worn(rear_wear), _worn(front_wear), front_torque_ratio)
+
+
+## Slip values are sideways slip per axle; following: 0..1, how close behind another car.
+func step_wear(front_slip: float, rear_slip: float, brake: float, throttle: float, front_torque_ratio: float, speed_mps: float, following: float, wear_mult: float, dt: float) -> void:
+	var pace := clampf(speed_mps / 20.0, 0.0, 1.5)
+	var front := front_slip * WEAR_FRONT_SLIP + (brake * WEAR_FRONT_BRAKE + throttle * front_torque_ratio * WEAR_REAR_POWER + WEAR_ROLLING) * pace
+	var rear := rear_slip * WEAR_REAR_SLIP + (throttle * (1.0 - front_torque_ratio) * WEAR_REAR_POWER + WEAR_ROLLING) * pace
+	front_wear = minf(1.0, front_wear + front * (1.0 + WEAR_FRONT_FOLLOWING * following) * wear_mult * dt)
+	rear_wear = minf(1.0, rear_wear + rear * wear_mult * dt)
 
 
 func get_tire_grip_multiplier() -> float:
@@ -59,7 +104,7 @@ func compute_lateral_force(
 ) -> float:
 	var base_grip := (spec.front_grip_coeff if is_front else spec.rear_grip_coeff)
 	var tire_mult := get_tire_grip_multiplier()
-	var effective_mu := base_grip * corner_mult * tire_mult * surface_mult + gutter_bonus
+	var effective_mu := base_grip * corner_mult * tire_mult * surface_mult * (get_front_wear_grip() if is_front else get_rear_wear_grip()) + gutter_bonus
 
 	# Smooth handbrake rear breakaway (initiates drift without causing snap-spin)
 	if handbrake_active and not is_front:

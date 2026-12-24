@@ -27,6 +27,9 @@ the hairpins, a world that remembers. "All cars finish" is necessary, not suffic
   when the leader washes wide
 - `AIDriverBrain` `RALLY_*` / `GRIP_AGILITY`: drift cars dance on the wheel in close fights, grip cars are planted but
   slow to change lanes. The race gate allows drift cars busier steering for this reason.
+- `SimcadeTireModel` `WEAR_*` / `WORN_*`: rubber per axle. Front = cornering speed, driven wheels = drive out of bends.
+  Drifting is quicker into and out of hairpins early on (`DRIFT_HAIRPIN_BONUS`, `SLIDE_*`) but eats the rear tires;
+  grip driving and following closely eat the front ones
 - `TougeVehicle` `WALL_*` and `GUTTER_*`: a rub is cheap, a hit is not; the drain helps in slow hairpins only
 - `TougeTrackBuilder` / `resources/tracks/*.tres`: hairpins, crests and grades
 - `RacingLinePlanner.get_style_grip_share()`: drift vs grip, sweepers vs hairpins
@@ -38,4 +41,5 @@ the hairpins, a world that remembers. "All cars finish" is necessary, not suffic
 - All visible text goes through `localization/touge_strings.csv` (zh_TW and en). Re-import and commit the
   `.translation` files. The fonts are subsets; the tests report missing glyphs.
 - Random race behaviour must use the brain's seeded `_rng` so the gates stay reproducible.
+- `tools/qa_race_verifier.gd` runs as a `--script`: no project class names in it, or the races silently never start.
 - Headless runs never read or write the player's save (`WorldSim.persistence_enabled`).

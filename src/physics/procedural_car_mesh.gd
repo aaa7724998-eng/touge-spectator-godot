@@ -4,6 +4,8 @@ extends RefCounted
 const TOON_CAR_SHADER := preload("res://shaders/toon_car_night.gdshader")
 const BRAKE_DISC_SHADER := preload("res://shaders/brake_disc_glow.gdshader")
 const HEADLIGHT_CONE_SHADER := preload("res://shaders/headlight_cone.gdshader")
+const BRAKE_LAMP_ON := Color(4.4, 0.14, 0.14)     # above 1 so it glows
+const BRAKE_LAMP_OFF := Color(0.16, 0.02, 0.02)   # unlit red plastic
 
 
 static func build_car_visuals(spec: VehicleSpec) -> Dictionary:
@@ -33,7 +35,7 @@ static func build_car_visuals(spec: VehicleSpec) -> Dictionary:
 
 	var tail_mat := StandardMaterial3D.new()
 	tail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	tail_mat.albedo_color = Color(2.6, 0.18, 0.16)
+	tail_mat.albedo_color = BRAKE_LAMP_OFF
 
 	var brake_mat := ShaderMaterial.new()
 	brake_mat.shader = BRAKE_DISC_SHADER
@@ -141,7 +143,7 @@ static func build_car_visuals(spec: VehicleSpec) -> Dictionary:
 	_add_box(root, "TailLampL", Vector3(0.38, 0.13, 0.08), Vector3(-width * 0.32, 0.40, length * 0.5 + 0.01), tail_mat)
 	_add_box(root, "TailLampR", Vector3(0.38, 0.13, 0.08), Vector3(width * 0.32, 0.40, length * 0.5 + 0.01), tail_mat)
 
-	# Taillight ribbons (Godot 4.8 native Trail3D!)
+	# Brake light ribbons, drawn only while braking (Godot 4.8 native Trail3D!)
 	var trails: Array[Node3D] = []
 	if ClassDB.class_exists(&"Trail3D"):
 		for side_x in [-width * 0.34, width * 0.34]:
@@ -151,7 +153,7 @@ static func build_car_visuals(spec: VehicleSpec) -> Dictionary:
 			trail.set("width", 0.16)
 			trail.set("min_section_length", 0.25)
 			trail.set("color", Color(1.0, 0.10, 0.08, 0.70))
-			trail.set("emitting", true)
+			trail.set("emitting", false)
 			root.add_child(trail)
 			trails.append(trail)
 

@@ -15,8 +15,15 @@ const GUTTER_RAIL_SHARE: float = 0.55      # share of the drain's pull drivers d
 
 ## Sliding rotates the car early and lets the driver stand on the throttle through a hairpin.
 ## In anything faster it only scrubs speed, so drift drivers grip there like everyone else.
-const DRIFT_HAIRPIN_BONUS: float = 1.09
-const HYBRID_HAIRPIN_BONUS: float = 1.03
+const DRIFT_HAIRPIN_BONUS: float = 1.15
+const HYBRID_HAIRPIN_BONUS: float = 1.04
+
+
+const STYLE_BRAKE_USE: Dictionary = {
+	DriverProfile.DrivingStyle.DRIFT: 0.07,
+	DriverProfile.DrivingStyle.GRIP: -0.03,
+	DriverProfile.DrivingStyle.HYBRID: 0.02,
+}
 
 
 static func get_style_grip_share(style: DriverProfile.DrivingStyle, abs_curvature: float) -> float:
@@ -57,10 +64,11 @@ static func compute_target_state(
 	var gutter_bonus := sector.gutter_hook_grip_bonus if sector != null else 0.0
 	var tire_mu := (spec.front_grip_coeff + spec.rear_grip_coeff) * 0.5 * surface_mu
 	var risk_mult := lerpf(0.86, 0.92, driver.risk_tolerance)
-	var corner_mu := tire_mu * tires.get_tire_grip_multiplier() * risk_mult
+	var corner_mu := tire_mu * tires.get_tire_grip_multiplier() * tires.get_front_wear_grip() * risk_mult
 
 	var brake_accel := minf(spec.max_brake_force_n * tires.get_brake_fade_multiplier() / spec.mass_kg, tire_mu * GRAVITY)
 	var brake_use := BRAKE_USE
+	var style_brake := float(STYLE_BRAKE_USE[driver.preferred_style])
 	if active_maneuver == &"late_brake":
 		brake_use += 0.08
 	elif active_maneuver == &"final_gamble":
@@ -90,7 +98,8 @@ static func compute_target_state(
 			if active_maneuver == &"late_brake" or active_maneuver == &"final_gamble":
 				v_corner *= 1.02
 			var slope_accel := query.sample_slope_at(progress_m + d * 0.5) * GRAVITY
-			var decel := maxf(3.0, brake_accel * brake_use + slope_accel)
+			# Thrown sideways, a car keeps slowing down while it turns: drift drivers brake later there.
+			var decel := maxf(3.0, brake_accel * (brake_use + style_brake * tight) + slope_accel)
 			target_speed = minf(target_speed, sqrt(v_corner * v_corner + 2.0 * decel * maxf(0.0, d - reaction_m)))
 		d += 3.0
 

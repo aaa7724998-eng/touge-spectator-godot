@@ -31,6 +31,7 @@ func _run() -> void:
 	_check_lines()
 	_check_overtake_plan()
 	_check_pressure()
+	_check_tire_wear()
 
 	var rule := WorldSim.rules[3].duplicate() as RaceRule
 	rule.direction = RaceRule.Direction.DOWNHILL
@@ -48,6 +49,11 @@ func _run() -> void:
 			_assert(float(plain["max_slip"]) < 12.0, "%s grips through the hairpin (%.0f deg)" % [id, plain["max_slip"]])
 		elif driver.preferred_style == DriverProfile.DrivingStyle.DRIFT:
 			_assert(float(plain["max_slip"]) > 22.0 and float(plain["max_slip"]) < 42.0, "%s drifts the hairpin (%.0f deg)" % [id, plain["max_slip"]])
+		var wear := _car.tires
+		if driver.preferred_style == DriverProfile.DrivingStyle.DRIFT:
+			_assert(wear.rear_wear > wear.front_wear * 1.3, "%s: drifting eats the rear tires (%.3f front, %.3f rear)" % [id, wear.front_wear, wear.rear_wear])
+		elif driver.preferred_style == DriverProfile.DrivingStyle.GRIP:
+			_assert(wear.front_wear > wear.rear_wear * 1.3, "%s: grip driving eats the front tires (%.3f front, %.3f rear)" % [id, wear.front_wear, wear.rear_wear])
 		var hooked := await _drive(HAIRPIN_START_M, HAIRPIN_END_M, 19.0, &"gutter_hook")
 		_assert(float(hooked["time"]) < float(plain["time"]) * 0.985, "%s: gutter hook is faster in a hairpin (%.2f vs %.2f s)" % [id, hooked["time"], plain["time"]])
 		_assert(int(hooked["hits"]) == 0, "%s drops into the gutter without hitting the barrier" % id)
@@ -104,6 +110,13 @@ func _drive(from_m: float, to_m: float, speed: float, move: StringName) -> Dicti
 func _check_fast_gutter() -> void:
 	var half := float(_query.sample_at(SWEEPER_M)["width"]) * 0.5
 	var inside := signf(_query.curvature_at(SWEEPER_M))
+	_car.brake_input = 0.0
+	_car._update_visuals(0.01, 0.0, 0.0)
+	var dark := not _car.brake_lamps_on
+	_car.brake_input = 0.6
+	_car._update_visuals(0.01, 0.0, 0.0)
+	_assert(dark and _car.brake_lamps_on, "Brake lamps are lit while braking and only then")
+	_car.brake_input = 0.0
 	var on_road := await _coast(SWEEPER_M, 0.0, 0.0, 30)
 	var in_drain := await _coast(SWEEPER_M, inside * (half - 1.15), 0.0, 30)
 	_assert(in_drain < on_road - 0.4, "Gutter costs speed in a fast bend (%.1f vs %.1f m/s left)" % [in_drain, on_road])
@@ -179,6 +192,27 @@ func _plan_after_chase(better_by: float) -> OvertakePlan:
 		var at := 100.0 + i * 0.2
 		plan.observe(1.0 / 120.0, at, 20.0 + better_by, 20.0 + better_by, false, at + 8.0, 20.0)
 	return plan
+
+
+func _check_tire_wear() -> void:
+	var worn_rear := SimcadeTireModel.new()
+	worn_rear.rear_wear = 0.95
+	_assert(worn_rear.get_drive_wear_mult(0.0) < 0.86, "Worn rear tires: a rear-driven car has no drive left")
+	_assert(worn_rear.get_drive_wear_mult(1.0) == 1.0, "... a front-driven car does not care")
+	var worn_front := SimcadeTireModel.new()
+	worn_front.front_wear = 0.95
+	var driver := WorldSim.drivers[0]
+	var speeds: Array[float] = []
+	for t: SimcadeTireModel in [SimcadeTireModel.new(), worn_front]:
+		var plan := RacingLinePlanner.compute_target_state(_query, HAIRPIN_START_M + 25.0, 15.0, driver, WorldSim.get_vehicle_by_id(driver.default_vehicle_id), &"", 0.0, 999.0, t)
+		speeds.append(float(plan["target_speed_mps"]))
+	_assert(speeds[1] < speeds[0] * 0.985, "Worn front tires: slower corners (%.1f vs %.1f m/s)" % [speeds[1], speeds[0]])
+	var alone := SimcadeTireModel.new()
+	var chasing := SimcadeTireModel.new()
+	for i in range(100):
+		alone.step_wear(0.2, 0.1, 0.0, 1.0, 0.0, 20.0, 0.0, 1.0, 0.1)
+		chasing.step_wear(0.2, 0.1, 0.0, 1.0, 0.0, 20.0, 1.0, 1.0, 0.1)
+	_assert(chasing.front_wear > alone.front_wear * 1.2 and is_equal_approx(chasing.rear_wear, alone.rear_wear), "Following closely wears the front tires faster")
 
 
 func _check_pressure() -> void:

@@ -17,6 +17,7 @@ var is_gamble_active: bool = false
 var drift_phase_name: StringName = &"NONE"
 var attack_side: float = 0.0               # side of the leader this car is passing on, 0 = not attacking
 var pressure: float = 0.0                  # 0..1, stress from the car behind (for the HUD)
+var following: float = 0.0                 # 0..1, how close behind another car (dirty air)
 var slipstream: float = 0.0                # 0..1, tucked in behind the car ahead
 var desired_yaw_rate: float = 0.0          # + = turning right, rad/s the driver is asking for
 
@@ -36,6 +37,12 @@ const WHEEL_RADIUS: float = 0.31
 const MAX_STEER_DEG: float = 32.0
 const GRAVITY: float = 9.81
 const SLIPSTREAM_ACCEL: float = 1.6
+## A drift driver stays on the throttle through a hairpin: the revs never drop and the car is
+## already pushing when a grip driver only starts to accelerate.
+const SLIDE_WHEELSPIN: float = 0.28
+const SLIDE_EXIT_DRIVE: float = 0.24
+const SLIDE_EXIT_FADE_S: float = 3.0
+const WORN_WARNING: float = 0.75
 const BODY_HALF_WIDTH: float = 0.82
 const BODY_HALF_LENGTH: float = 2.01
 
@@ -87,7 +94,10 @@ var _last_brake_warn_time: float = -20.0
 var _last_tire_warn_time: float = -20.0
 var _sim_time: float = 0.0
 var _current_trails: Array[Node3D] = []
+var brake_lamps_on: bool = false
 var _gutter_blend: float = 0.0
+var _slide_drive: float = 0.0       # 0..1, drive carried out of a drifted hairpin
+var _worn_warned: Array[bool] = [false, false]
 var wall_recovery_s: float = 0.0     # > 0 while the driver gathers the car up after a hit
 var wall_hits: int = 0
 var last_wall_impact_mps: float = 0.0
@@ -174,6 +184,8 @@ func _build_visuals() -> void:
 	_wheel_pivots = built["wheel_pivots"]
 	_wheel_spinners = built["wheel_spinners"]
 	_current_trails = built["trails"]
+	brake_lamps_on = false
+	_show_brake_lamps()
 
 	# Rear tire smoke GPU particles (lean budget for POCO X8 Pro Max TBDR)
 	for side_x in [-0.76, 0.76]:
@@ -298,6 +310,8 @@ func place_on_track(dist_m: float, lat_offset_m: float) -> void:
 	slipstream = 0.0
 	attack_side = 0.0
 	pressure = 0.0
+	following = 0.0
+	_slide_drive = 0.0
 	_gutter_blend = 0.0
 	wall_recovery_s = 0.0
 	wall_hits = 0
@@ -384,7 +398,9 @@ func _physics_process(delta: float) -> void:
 	var corner_mult := SimcadeTireModel.get_corner_multiplier(vehicle_spec, absf(current_curvature))
 
 	# Drivetrain step
-	var dt_out := drivetrain.step(vehicle_spec, forward_speed, throttle_input, delta)
+	var sliding := is_drifting and drift_phase_name == &"SUSTAIN"
+	_slide_drive = 1.0 if sliding else maxf(0.0, _slide_drive - delta / SLIDE_EXIT_FADE_S)
+	var dt_out := drivetrain.step(vehicle_spec, forward_speed, throttle_input, delta, SLIDE_WHEELSPIN if sliding else 0.0)
 	var total_drive_force: float = float(dt_out["total_drive_force_n"])
 	var front_torque_ratio: float = float(dt_out["front_ratio"])
 
@@ -398,10 +414,13 @@ func _physics_process(delta: float) -> void:
 	var long_grip_n := (vehicle_spec.front_grip_coeff + vehicle_spec.rear_grip_coeff) * 0.5 * surface_mult * vehicle_spec.mass_kg * GRAVITY
 	var max_traction_n := long_grip_n * vehicle_spec.get_traction_share()
 	total_drive_force = minf(total_drive_force, max_traction_n)
+	total_drive_force *= tires.get_drive_wear_mult(front_torque_ratio) * (1.0 + SLIDE_EXIT_DRIVE * _slide_drive)
 	var brake_capacity_n := minf(vehicle_spec.max_brake_force_n * brake_fade_mult, long_grip_n)
 
 	var grounded_count := 0
 	var avg_slip_norm := 0.0
+	var front_slip := 0.0
+	var rear_slip := 0.0
 
 	for i in range(4):
 		var ray := _wheel_rays[i]
@@ -463,7 +482,12 @@ func _physics_process(delta: float) -> void:
 		var yaw_lever := com_world + planar_offset - global_position
 		apply_force(combined, yaw_lever)
 
-		avg_slip_norm += clampf(absf(v_lat) / maxf(absf(v_long) + 4.0, 4.0), 0.0, 1.5)
+		var wheel_slip := clampf(absf(v_lat) / maxf(absf(v_long) + 4.0, 4.0), 0.0, 1.5)
+		avg_slip_norm += wheel_slip
+		if is_front:
+			front_slip += wheel_slip * 0.5
+		else:
+			rear_slip += wheel_slip * 0.5
 
 		if i < _wheel_pivots.size():
 			_wheel_pivots[i].position.y = clampf(-(dist - WHEEL_RADIUS) + 0.12, -0.22, 0.26)
@@ -551,6 +575,9 @@ func _physics_process(delta: float) -> void:
 
 	# Update tire & brake thermal model + emit HUD warnings
 	tires.step_thermals(vehicle_spec, avg_slip_norm, brake_input, speed_mps, wear_multiplier, delta)
+	tires.step_wear(front_slip, rear_slip, brake_input, throttle_input, front_torque_ratio, speed_mps, following, wear_multiplier, delta)
+	_warn_worn(0, tires.front_wear, "WARN_FRONT_WORN")
+	_warn_worn(1, tires.rear_wear, "WARN_REAR_WORN")
 	if tires.brake_temp > 0.74 and _sim_time - _last_brake_warn_time > 8.5:
 		_last_brake_warn_time = _sim_time
 		EventBus.thermal_warning.emit(slot_index, "WARN_BRAKE_FADE")
@@ -561,6 +588,21 @@ func _physics_process(delta: float) -> void:
 	_apply_wall_contact(delta, road_half_w, road_right)
 
 	_update_visuals(delta, forward_speed, lateral_speed)
+
+
+func _show_brake_lamps() -> void:
+	if _tail_mat != null:
+		_tail_mat.albedo_color = ProceduralCarMesh.BRAKE_LAMP_ON if brake_lamps_on else ProceduralCarMesh.BRAKE_LAMP_OFF
+	for trail in _current_trails:
+		trail.set("emitting", brake_lamps_on)
+
+
+func _warn_worn(axle: int, wear: float, key: String) -> void:
+	if wear < WORN_WARNING:
+		_worn_warned[axle] = false
+	elif not _worn_warned[axle]:
+		_worn_warned[axle] = true
+		EventBus.thermal_warning.emit(slot_index, key)
 
 
 ## The barrier itself is a solid collider. This adds what hitting it costs: a scrape bleeds a
@@ -617,9 +659,11 @@ func _update_visuals(delta: float, forward_speed: float, lateral_speed: float) -
 	if _brake_mat != null:
 		_brake_mat.set_shader_parameter("heat", tires.brake_temp)
 
-	if _tail_mat != null:
-		var brightness := 4.4 if (brake_input > 0.12 or handbrake_input) else 2.2
-		_tail_mat.albedo_color = Color(brightness, 0.14, 0.14)
+	# Brake lamps light up with the foot brake only. Two thresholds, so they never flicker.
+	var lamps_on := brake_input > (0.05 if brake_lamps_on else 0.12)
+	if lamps_on != brake_lamps_on:
+		brake_lamps_on = lamps_on
+		_show_brake_lamps()
 
 	if _headlight_rig != null:
 		_headlight_rig.visible = headlights_on
@@ -647,6 +691,8 @@ func get_telemetry() -> Dictionary:
 		"heading_error_deg": heading_error_deg,
 		"tire_temp": tires.tire_temp,
 		"brake_temp": tires.brake_temp,
+		"front_wear": tires.front_wear,
+		"rear_wear": tires.rear_wear,
 		"is_drifting": is_drifting,
 		"is_gutter_hooked": is_gutter_hooked,
 		"is_gamble_active": is_gamble_active,

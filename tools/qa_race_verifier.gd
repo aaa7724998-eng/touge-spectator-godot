@@ -636,6 +636,10 @@ func _finalize_active_scenario(total_len: float) -> void:
 		car_reports[1]["driver_id"], float(car_reports[1]["avg_speed_kmh"]), float(car_reports[1]["corner_slip_p90_deg"]),
 		int(car_reports[1]["unforced_spins"]), int(car_reports[1]["wall_hard_impacts"]), int(car_reports[1]["wall_minor_brushes"]),
 	])
+	# No class names here: this script is compiled before the autoloads those classes need.
+	var tires_a = _stage.vehicle_a.tires
+	var tires_b = _stage.vehicle_b.tires
+	print("       tire wear front/rear  A:%.2f/%.2f  B:%.2f/%.2f" % [tires_a.front_wear, tires_a.rear_wear, tires_b.front_wear, tires_b.rear_wear])
 	if not passed:
 		for fr in fail_reasons:
 			print("       -> " + fr)
@@ -686,7 +690,7 @@ func _write_and_print_report() -> void:
 		"total_unforced_spins": total_spins,
 		"total_wall_hard_impacts": total_hard_hits,
 		"total_wall_minor_brushes": total_brushes,
-		"all_passed": pass_count == _results.size(),
+		"all_passed": pass_count == _scenarios.size(),  # a scenario that never ran is a failure
 		"scenarios": _results,
 	}
 
@@ -703,7 +707,7 @@ func _write_and_print_report() -> void:
 
 	print("=========================================================================")
 	print("QA SUMMARY: %d/%d passed | Full Completion: %.1f%% | Unforced Spins: %d | Hard Wall Hits: %d | Minor Brushes: %d" % [
-		pass_count, _results.size(),
+		pass_count, _scenarios.size(),
 		float(summary["full_course_completion_rate"]) * 100.0,
 		total_spins, total_hard_hits, total_brushes,
 	])

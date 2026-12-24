@@ -17,7 +17,7 @@ func reset(spec: VehicleSpec) -> void:
 	_shift_cooldown = 0.0
 
 
-func step(spec: VehicleSpec, speed_mps: float, throttle: float, dt: float) -> Dictionary:
+func step(spec: VehicleSpec, speed_mps: float, throttle: float, dt: float, wheelspin: float = 0.0) -> Dictionary:
 	if spec == null:
 		return {"total_drive_force_n": 0.0, "front_ratio": 0.0, "rpm": 1000.0, "gear": 1, "boost": 0.0}
 
@@ -27,7 +27,7 @@ func step(spec: VehicleSpec, speed_mps: float, throttle: float, dt: float) -> Di
 
 	var abs_speed := maxf(0.0, speed_mps)
 	var wheel_rpm := (abs_speed / (TAU * WHEEL_RADIUS_M)) * 60.0
-	var target_rpm := wheel_rpm * gear_ratio * spec.final_drive_ratio
+	var target_rpm := wheel_rpm * gear_ratio * spec.final_drive_ratio * (1.0 + wheelspin)  # sliding wheels keep the revs up
 	target_rpm = maxf(spec.idle_rpm + throttle * 1600.0, target_rpm)
 	current_rpm = clampf(lerpf(current_rpm, target_rpm, clampf(dt * 14.0, 0.0, 1.0)), spec.idle_rpm, spec.redline_rpm)
 

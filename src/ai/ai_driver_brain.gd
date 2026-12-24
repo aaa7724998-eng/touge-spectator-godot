@@ -366,8 +366,10 @@ func _physics_process(delta: float) -> void:
 
 		target_speed_mps = minf(target_speed_mps, _get_follow_speed_cap(opponent_gap_m, opponent_lat))
 		vehicle.slipstream = _get_slipstream(opponent_gap_m, opponent_lat)
+		vehicle.following = 1.0 - smoothstep(6.0, 16.0, opponent_gap_m) if opponent_gap_m > 0.0 else 0.0
 	else:
 		vehicle.slipstream = 0.0
+		vehicle.following = 0.0
 
 	# Bounded, believable Minor Execution Loss (NO sinusoidal steering wobble, NO unforced spins)
 	_mistake_cooldown = maxf(0.0, _mistake_cooldown - delta)

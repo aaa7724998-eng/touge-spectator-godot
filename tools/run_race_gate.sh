@@ -19,5 +19,6 @@ done
 status=0
 for pid in "${pids[@]}"; do wait "$pid" || status=1; done
 cat "$OUT"/shard_*.log | grep -vE "^(Godot Engine|===|Seeds:|$)"
+grep -qE "SCRIPT ERROR|Parse Error" "$OUT"/shard_*.log && status=1
 ((status == 0)) && echo "RACE GATE: PASS" || echo "RACE GATE: FAIL"
 exit "$status"

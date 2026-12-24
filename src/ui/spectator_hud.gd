@@ -317,20 +317,9 @@ func _build_driver_telemetry_card(slot: int, accent: Color) -> Dictionary:
 	therm_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	therm_row.add_theme_constant_override("separation", 8)
 	vb.add_child(therm_row)
-	therm_row.add_child(TougeUIStyle.make_label(LocaleManager.tr_key("HUD_TIRE_SHORT"), 18, TougeUIStyle.TEXT_MUTED, true))
-	var bar_tire := ProgressBar.new()
-	bar_tire.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar_tire.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar_tire.max_value = 100.0
-	TougeUIStyle.style_progress_bar(bar_tire, TougeUIStyle.ACCENT_ORANGE, 10, 4)
-	therm_row.add_child(bar_tire)
-	therm_row.add_child(TougeUIStyle.make_label(LocaleManager.tr_key("HUD_BRAKE_SHORT"), 18, TougeUIStyle.TEXT_MUTED, true))
-	var bar_brake := ProgressBar.new()
-	bar_brake.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar_brake.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar_brake.max_value = 100.0
-	TougeUIStyle.style_progress_bar(bar_brake, TougeUIStyle.ACCENT_RED, 10, 4)
-	therm_row.add_child(bar_brake)
+	var bar_front := _add_small_bar(therm_row, "HUD_FRONT_TIRE_SHORT", TougeUIStyle.ACCENT_GREEN)
+	var bar_rear := _add_small_bar(therm_row, "HUD_REAR_TIRE_SHORT", TougeUIStyle.ACCENT_GREEN)
+	var bar_brake := _add_small_bar(therm_row, "HUD_BRAKE_SHORT", TougeUIStyle.ACCENT_RED)
 
 	# The pressure is what the fight is about, so it gets the full width of the card.
 	var stress_row := HBoxContainer.new()
@@ -362,12 +351,30 @@ func _build_driver_telemetry_card(slot: int, accent: Color) -> Dictionary:
 		"speed": lbl_speed,
 		"gear": lbl_gear,
 		"rpm": bar_rpm,
-		"tire": bar_tire,
+		"front_tire": bar_front,
+		"rear_tire": bar_rear,
 		"brake": bar_brake,
 		"pressure": bar_pressure,
 		"slip": lbl_slip,
 		"lights": lbl_lights,
 	}
+
+
+func _add_small_bar(row: HBoxContainer, label_key: String, color: Color) -> ProgressBar:
+	row.add_child(TougeUIStyle.make_label(LocaleManager.tr_key(label_key), 18, TougeUIStyle.TEXT_MUTED, true))
+	var bar := ProgressBar.new()
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.max_value = 100.0
+	TougeUIStyle.style_progress_bar(bar, color, 10, 4)
+	row.add_child(bar)
+	return bar
+
+
+## The bar shows the rubber that is left: it shrinks, then turns red.
+func _show_tire_left(bar: ProgressBar, wear: float) -> void:
+	bar.value = (1.0 - wear) * 100.0
+	bar.modulate = Color(5.0, 0.3, 0.45) if wear > TougeVehicle.WORN_WARNING else Color.WHITE
 
 
 func _update_driver_card(card: Dictionary, v: TougeVehicle, brain: AIDriverBrain, is_focused: bool) -> void:
@@ -388,7 +395,8 @@ func _update_driver_card(card: Dictionary, v: TougeVehicle, brain: AIDriverBrain
 	(card["speed"] as Label).text = "%d km/h" % int(roundf(float(t["speed_kmh"])))
 	(card["gear"] as Label).text = "G%d" % int(t["gear"])
 	(card["rpm"] as ProgressBar).value = clampf((float(t["rpm"]) / maxf(float(t["redline_rpm"]), 1.0)) * 100.0, 0.0, 100.0)
-	(card["tire"] as ProgressBar).value = float(t["tire_temp"]) * 100.0
+	_show_tire_left(card["front_tire"], float(t["front_wear"]))
+	_show_tire_left(card["rear_tire"], float(t["rear_wear"]))
 	(card["brake"] as ProgressBar).value = float(t["brake_temp"]) * 100.0
 	var bar_pressure := card["pressure"] as ProgressBar
 	bar_pressure.value = v.pressure * 100.0
@@ -485,15 +493,18 @@ func _on_playback_speed_changed(speed_scale: float) -> void:
 		_btn_speed.text = LocaleManager.tr_key("HUD_SPEED_CTRL_FMT") % speed_scale
 
 
+func _driver_name(slot: int) -> String:
+	var car := vehicle_a if slot == 0 else vehicle_b
+	return LocaleManager.tr_key(car.driver_profile.name_key) if (car != null and car.driver_profile != null) else ""
+
+
 func _on_maneuver_triggered(slot: int, maneuver_id: StringName, label_key: String) -> void:
 	var col := TougeUIStyle.ACCENT_RED if maneuver_id in [&"final_gamble", &"mistake", &"wall_hit", &"understeer", &"cracked"] else TougeUIStyle.ACCENT_GOLD
-	var car := vehicle_a if slot == 0 else vehicle_b
-	var who := LocaleManager.tr_key(car.driver_profile.name_key) if (car != null and car.driver_profile != null) else ""
-	_show_callout("%s　%s" % [who, LocaleManager.tr_key(label_key)], col, 2.0)
+	_show_callout("%s　%s" % [_driver_name(slot), LocaleManager.tr_key(label_key)], col, 2.0)
 
 
-func _on_thermal_warning(_slot: int, warning_key: String) -> void:
-	_show_callout("⚠ %s" % LocaleManager.tr_key(warning_key), TougeUIStyle.ACCENT_ORANGE, 1.7)
+func _on_thermal_warning(slot: int, warning_key: String) -> void:
+	_show_callout("⚠ %s　%s" % [_driver_name(slot), LocaleManager.tr_key(warning_key)], TougeUIStyle.ACCENT_ORANGE, 1.7)
 
 
 func _on_slowmo_changed(active: bool) -> void:
