@@ -2,7 +2,7 @@ extends Node
 
 ## One car alone on the road: is it driven beautifully? Two cars run per process, invisible to each
 ## other. Writes one CSV row per metre and a corner-by-corner summary. See tools/solo_lab.py.
-## Args: --cars=0,1 --direction=0|1 --out=dir
+## Args: --cars=0,1 --direction=0|1 --out=dir [--gutter: hook the drain in every hairpin]
 
 const COLUMNS: String = "m,t,lat,line,v,target,slip,want_slip,steer,yaw,throttle,brake,use,front_slide,rear_slide,curv,line_curv,width,phase,gutter,assist"
 const START_WAIT: int = 5
@@ -12,6 +12,7 @@ var _stage: RaceStage = null
 var _cars: PackedInt32Array = [0, 1]
 var _direction: int = 0
 var _out: String = "build/solo"
+var _always_gutter: bool = false
 var _ticks: int = 0
 var _time: float = 0.0
 var _rows: Array[PackedStringArray] = [PackedStringArray(), PackedStringArray()]
@@ -28,6 +29,8 @@ func _ready() -> void:
 			_direction = int(arg.trim_prefix("--direction="))
 		elif arg.begins_with("--out="):
 			_out = arg.trim_prefix("--out=")
+		elif arg == "--gutter":
+			_always_gutter = true
 	WorldSim.auto_challenges_enabled = false
 	SimClock.set_process(false)
 	_stage = (load("res://scenes/main.tscn") as PackedScene).instantiate() as RaceStage
@@ -59,6 +62,11 @@ func _physics_process(delta: float) -> void:
 		var brain := _stage.brain_a if i == 0 else _stage.brain_b
 		if _done_at[i] > 0.0:
 			continue
+		if _always_gutter:
+			var ahead := _stage.track_query.get_max_abs_curvature_ahead(brain.vehicle.track_progress_m, 0.0, 60.0)
+			brain.evaluator.active_maneuver = &"gutter_hook" if TrackQueryService.hairpin_factor(float(ahead["abs_curvature"])) > 0.5 else &""
+			brain.evaluator.maneuver_timer = 1.0
+			brain.evaluator.cooldown_timer = 9.0
 		var at := int(brain.vehicle.track_progress_m)
 		if at > _last_m[i]:
 			_last_m[i] = at

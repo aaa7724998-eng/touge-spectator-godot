@@ -12,7 +12,7 @@ from numba import njit
 KNOT = 4            # one movable point every 4 samples = 8 m
 MAX_SPEED = 56.0
 HALF_WIDTH, HALF_LENGTH = 0.82, 2.01
-FLOW = 7.0          # seconds per (1/m²·m): between two equally quick lines take the wider, faster one
+FLOW = 10.0         # seconds per (1/m²·m): between two equally quick lines take the wider, faster one
 
 
 @njit(cache=True)
@@ -29,7 +29,7 @@ def line_of(c, lo, hi):
 
 
 @njit(cache=True)
-def lap(lat, x, z, rx, rz, lo, hi, mu, slope, slip, accel, brake, traction, slide_power, drag, v, limit):
+def lap(lat, x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, slide_power, drag, v, limit):
     """Lap time plus a price for leaving the road and for jerking the wheel."""
     n = len(lat)
     k = np.zeros(n)
@@ -42,6 +42,13 @@ def lap(lat, x, z, rx, rz, lo, hi, mu, slope, slip, accel, brake, traction, slid
         reach = HALF_WIDTH * np.cos(across) + HALF_LENGTH * np.sin(min(across, 1.2))
         over = max(lat[i] + reach - hi[i], lo[i] - lat[i] + reach, 0.0)
         price += over * over * 3.0
+    hooked = np.zeros(n)
+    for i in range(n):
+        if rail[i] > 0.0:
+            miss = abs(lat[i] - drain[i])          # the drain only helps a car that has its wheels in it
+            hooked[i] = rail[i] * max(0.0, 1.0 - (miss / 0.5) ** 2)
+            if i > 3 and i < n - 4 and rail[i - 4] > 0.0 and rail[i + 4] > 0.0:
+                price += 0.02 * miss * miss
     px, pz = x + rx * lat, z + rz * lat
     for i in range(1, n):
         ds[i] = np.hypot(px[i] - px[i - 1], pz[i] - pz[i - 1])
@@ -50,7 +57,7 @@ def lap(lat, x, z, rx, rz, lo, hi, mu, slope, slip, accel, brake, traction, slid
         ax, az, bx, bz = px[i] - px[i - 2], pz[i] - pz[i - 2], px[i + 2] - px[i], pz[i + 2] - pz[i]
         k[i] = 2 * np.arctan2(ax * bz - az * bx, ax * bx + az * bz) / (np.hypot(ax, az) + np.hypot(bx, bz))
     for i in range(n):
-        limit[i] = min(MAX_SPEED, np.sqrt(mu[i] * 9.81 / max(abs(k[i]), 1e-4)))
+        limit[i] = min(MAX_SPEED, np.sqrt((mu[i] + hooked[i]) * 9.81 / max(abs(k[i]), 1e-4)))
     v[0] = 1.0
     for i in range(1, n):
         s = v[i - 1]
@@ -75,10 +82,10 @@ def lap(lat, x, z, rx, rz, lo, hi, mu, slope, slip, accel, brake, traction, slid
 
 
 @njit(cache=True)
-def practise(c, args_v, sweeps, x, z, rx, rz, lo, hi, mu, slope, slip, accel, brake, traction, slide_power, drag):
+def practise(c, args_v, sweeps, x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, slide_power, drag):
     n = len(lo)
     v, limit = np.zeros(n), np.zeros(n)
-    best, _ = lap(line_of(c, lo, hi), x, z, rx, rz, lo, hi, mu, slope, slip, accel, brake, traction, slide_power, drag, v, limit)
+    best, _ = lap(line_of(c, lo, hi), x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, slide_power, drag, v, limit)
     step, laps = 0.8, 0
     while step > 0.015 and laps < sweeps:
         before = best
@@ -89,7 +96,7 @@ def practise(c, args_v, sweeps, x, z, rx, rz, lo, hi, mu, slope, slip, accel, br
                     for w in range(-width + 1, width):
                         if 0 <= j + w < len(c):
                             c[j + w] += sign * step * (1 - abs(w) / width)
-                    now, _ = lap(line_of(c, lo, hi), x, z, rx, rz, lo, hi, mu, slope, slip, accel, brake, traction, slide_power, drag, v, limit)
+                    now, _ = lap(line_of(c, lo, hi), x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, slide_power, drag, v, limit)
                     laps += 1
                     if now < best - 1e-6:
                         best = now
@@ -107,7 +114,7 @@ def find_line(job):
     mid = (a["lo"] + a["hi"]) / 2
     knots = n // KNOT + 4
     c = np.interp((np.arange(knots) - 1) * KNOT, np.arange(n), mid)
-    order = [a[k] for k in ("x", "z", "rx", "rz", "lo", "hi", "mu", "slope", "slip", "accel", "brake", "traction", "slide_power", "drag")]
+    order = [a[k] for k in ("x", "z", "rx", "rz", "lo", "hi", "mu", "slope", "slip", "drain", "rail", "accel", "brake", "traction", "slide_power", "drag")]
     v, limit = np.zeros(n), np.zeros(n)
     first = lap(line_of(c, a["lo"], a["hi"]), *order, v, limit)[1]
     laps = practise(c, 0, 400000, *order)

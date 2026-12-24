@@ -5,7 +5,7 @@ extends Node
 ## thousands of imaginary laps with it. See tools/run_practice.sh.
 
 const STEP_M: float = 2.0
-const SLIDE_CLEARANCE_M: float = 0.15  # thrown sideways, nobody is accurate to the hand
+const SLIDE_CLEARANCE_M: float = 0.20  # lively cars: nobody places them to the hand
 const ENGINE_STEPS: int = 60
 const POWER_USED: float = 0.88         # gear changes, and feeding the power in
 const ROLLING_LOSS: float = 0.03       # the body's linear_damp
@@ -22,19 +22,22 @@ func _ready() -> void:
 	for direction: RaceRule.Direction in [RaceRule.Direction.DOWNHILL, RaceRule.Direction.UPHILL]:
 		stage.track_query.set_direction(direction)
 		for base in WorldSim.drivers:
-			out["cars"][PracticedLines.get_key(base.driver_id, direction)] = _describe(stage.track_query, base.for_direction(direction == RaceRule.Direction.DOWNHILL))
+			var driver := base.for_direction(direction == RaceRule.Direction.DOWNHILL)
+			for in_drain: bool in [false, true]:
+				out["cars"][PracticedLines.get_key(base.driver_id, direction, in_drain)] = _describe(stage.track_query, driver, in_drain)
 	var file := FileAccess.open("res://build/practice.json", FileAccess.WRITE)
 	file.store_string(JSON.stringify(out))
 	file.close()
 	get_tree().quit()
 
 
-func _describe(query: TrackQueryService, driver: DriverProfile) -> Dictionary:
+func _describe(query: TrackQueryService, driver: DriverProfile, in_drain: bool) -> Dictionary:
 	var spec := WorldSim.get_vehicle_by_id(driver.default_vehicle_id)
 	var tires := SimcadeTireModel.new()
-	var slides := driver.preferred_style != DriverProfile.DrivingStyle.GRIP
+	var slides := driver.preferred_style != DriverProfile.DrivingStyle.GRIP and not in_drain
 	var angles := DriftPlan.for_driver(query, driver, spec, RacingLinePlanner.get_style_line(driver.preferred_style)) if slides else DriftPlan.new()
-	var car := {"x": [], "z": [], "rx": [], "rz": [], "lo": [], "hi": [], "mu": [], "slope": [], "slip": [], "accel": []}
+	var clearance := CLEARANCE_M + (SLIDE_CLEARANCE_M if driver.drift_bias > 0.7 else 0.0)
+	var car := {"x": [], "z": [], "rx": [], "rz": [], "lo": [], "hi": [], "mu": [], "slope": [], "slip": [], "drain": [], "rail": [], "accel": []}
 	var count := int(query.total_length_m / STEP_M) + 1
 	for i in range(count):
 		var at := i * STEP_M
@@ -44,12 +47,25 @@ func _describe(query: TrackQueryService, driver: DriverProfile) -> Dictionary:
 		car["z"].append(p.z)
 		car["rx"].append(r.x)
 		car["rz"].append(r.z)
-		var room := query.get_room(at, CLEARANCE_M + (SLIDE_CLEARANCE_M if slides else 0.0))
+		var room := query.get_room(at, clearance)
 		car["slip"].append(deg_to_rad(angles.angle_at(at)))
 		car["lo"].append(room.x)
 		car["hi"].append(room.y)
 		car["slope"].append(query.sample_slope_at(at))
-		car["mu"].append(RacingLinePlanner.get_corner_grip(query, at, driver, spec, tires) * RaceForm.CRUISE_EFFORT * RaceForm.CRUISE_EFFORT)
+		var mu := RacingLinePlanner.get_corner_grip(query, at, driver, spec, tires)
+		var curvature := query.curvature_at(at)
+		var tight := TrackQueryService.hairpin_factor(absf(curvature))
+		var sample := query.sample_at(at)
+		var rail := 0.0
+		if in_drain:
+			mu /= RacingLinePlanner.get_style_grip_share(driver.preferred_style, absf(curvature))
+			if tight > 0.5 and int(sample["gutter_side"]) != TrackSector.GutterSide.NONE:
+				rail = RacingLinePlanner.get_rail_grip(sample["sector"]) * tight
+				var side := int(curvature > 0.0)
+				car["hi" if side == 1 else "lo"][-1] = signf(curvature) * (float(sample["width"]) * 0.5 - clearance)
+		car["drain"].append(signf(curvature) * (float(sample["width"]) * 0.5 - TrackQueryService.GUTTER_LINE_MARGIN_M))
+		car["rail"].append(rail)
+		car["mu"].append(mu * RaceForm.CRUISE_EFFORT * RaceForm.CRUISE_EFFORT)
 	car["brake"] = RacingLinePlanner.get_planned_decel(driver, spec, tires)
 	car["traction"] = spec.get_traction_share() * (spec.front_grip_coeff + spec.rear_grip_coeff) * 0.5 * 9.81
 	car["slide_power"] = 1.15 if slides else 1.0   # power still reaches the road in a held slide

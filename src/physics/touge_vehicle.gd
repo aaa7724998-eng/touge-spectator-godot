@@ -407,7 +407,7 @@ func _physics_process(delta: float) -> void:
 	# Gutter hook: needs the inside wheels on the drain, and only pays off in tight corners
 	var corner_tightness := TrackQueryService.hairpin_factor(absf(current_curvature))
 	var target_gutter := 0.0
-	rail_accel = 0.0
+	var rail_goal := 0.0
 	var g_side := int(sample["gutter_side"])
 	if g_side != TrackSector.GutterSide.NONE and absf(current_curvature) > 0.005:
 		var inside := signf(current_curvature)
@@ -418,15 +418,17 @@ func _physics_process(delta: float) -> void:
 		)
 		if has_drain:
 			var from_edge := road_half_w - lateral_offset_m * inside
-			target_gutter = clampf((1.70 - from_edge) / 0.45, 0.0, 1.0)
+			target_gutter = clampf((1.80 - from_edge) / 0.45, 0.0, 1.0)
 			# Once the wheels are in, the lip of the drain holds them against the outward pull.
 			if is_gutter_hooked and corner_tightness > 0.5 and from_edge < GUTTER_LET_GO_M:
 				target_gutter = 1.0
 				var outward_mps := -linear_velocity.dot(road_right) * inside
-				var pull := (from_edge - TrackQueryService.GUTTER_LINE_MARGIN_M) * 22.0 + outward_mps * 6.0
-				# Lets go gradually where the bend opens, so the wheel need not be snatched.
-				rail_accel = inside * clampf(pull, 0.0, GUTTER_RAIL_ACCEL) * _gutter_blend * smoothstep(0.5, 0.95, corner_tightness)
-				apply_central_force(road_right * (rail_accel * vehicle_spec.mass_kg))
+				# Soft like a tire against a kerb, and gone gradually where the bend opens, so the wheel
+				# need not be snatched.
+				var pull := GUTTER_RAIL_ACCEL * 0.6 + (from_edge - TrackQueryService.GUTTER_LINE_MARGIN_M) * 8.0 + outward_mps * 5.0
+				rail_goal = inside * clampf(pull, 0.0, GUTTER_RAIL_ACCEL) * _gutter_blend * smoothstep(0.5, 0.95, corner_tightness)
+	rail_accel = lerpf(rail_accel, rail_goal, clampf(delta * 8.0, 0.0, 1.0))
+	apply_central_force(road_right * (rail_accel * vehicle_spec.mass_kg))
 	_gutter_blend = lerpf(_gutter_blend, target_gutter, clampf(delta * 9.0, 0.0, 1.0))
 	is_gutter_hooked = _gutter_blend > 0.35 and corner_tightness > 0.5
 	var gutter_bonus_total := 0.0

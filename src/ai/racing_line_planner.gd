@@ -14,13 +14,12 @@ const CONTROL_LAG_S: float = 0.10         # from deciding to the car doing it
 const BRAKE_USE: float = 0.86              # share of the possible deceleration drivers plan with
 
 const NOSE_HEAVY_CLIMB: float = 29.0
-const GUTTER_LINE_SHARE: float = 0.35      # only the apex is driven in the drain
-const GUTTER_RAIL_SHARE: float = 0.55      # share of the drain's pull drivers dare to count on
+const GUTTER_RAIL_SHARE: float = 0.45      # share of the drain's pull drivers dare to count on
 
 ## Sliding rotates the car early and lets the driver stand on the throttle through a hairpin.
 ## (Only downhill: uphill the one drift driver there is drives on grip.)
-const DRIFT_HAIRPIN_BONUS: float = 1.23
-const DRIFT_SWEEPER_BONUS: float = 1.04     # and they keep the car flowing through the fast ones
+const DRIFT_HAIRPIN_BONUS: float = 1.27
+const DRIFT_SWEEPER_BONUS: float = 1.13     # and they keep the car flowing through the fast ones
 const HYBRID_HAIRPIN_BONUS: float = 1.11
 
 
@@ -55,6 +54,11 @@ static func get_planned_decel(driver: DriverProfile, spec: VehicleSpec, tires: S
 	return _get_brake_accel(spec, tires) * (BRAKE_USE + float(STYLE_BRAKE_USE[driver.preferred_style]) * 0.5)
 
 
+## Extra grip, in g, that drivers dare to count on with their wheels in the drain of a hairpin.
+static func get_rail_grip(sector: TrackSector) -> float:
+	return (sector.gutter_hook_grip_bonus if sector != null else 0.0) + GUTTER_RAIL_SHARE * TougeVehicle.GUTTER_RAIL_ACCEL / GRAVITY
+
+
 ## Sideways grip, in g, that this driver counts on at this spot of the road.
 static func get_corner_grip(query: TrackQueryService, at: float, driver: DriverProfile, spec: VehicleSpec, tires: SimcadeTireModel) -> float:
 	var abs_road := absf(query.curvature_at(at))
@@ -85,13 +89,13 @@ static func compute_target_state(
 	gutter_weight: float = 0.0,
 	lat_shift_m: float = 0.0,
 	pace_mult: float = 1.0,
-	own_line: int = -1
+	own_line: int = -1,
+	drain_line: int = TrackQueryService.Line.GUTTER
 ) -> Dictionary:
 	var line := own_line if own_line >= 0 else int(get_style_line(driver.preferred_style))
 	var cur_sample := query.sample_at(progress_m)
 	var sector: TrackSector = cur_sample["sector"]
 	var surface_mu := sector.surface_friction_mult if sector != null else 1.0
-	var gutter_bonus := sector.gutter_hook_grip_bonus if sector != null else 0.0
 	var brake_accel := _get_brake_accel(spec, tires, surface_mu)
 	var brake_use := BRAKE_USE
 	var style_brake := float(STYLE_BRAKE_USE[driver.preferred_style])
@@ -116,7 +120,7 @@ static func compute_target_state(
 		var tight := TrackQueryService.hairpin_factor(abs_road)
 		var curv := absf(query.line_curvature_at(at, line))
 		if gutter_weight > 0.01 and d < 60.0:
-			curv = lerpf(curv, absf(query.line_curvature_at(at, TrackQueryService.Line.GUTTER)), gutter_weight * tight * GUTTER_LINE_SHARE)
+			curv = lerpf(curv, absf(query.line_curvature_at(at, drain_line)), gutter_weight)
 		if off_line > 0.05 and d < 40.0:
 			# Off the racing line the car follows the road's own bend at that offset.
 			var lat := query.line_lat_at(at, line) + lat_shift_m
@@ -125,7 +129,8 @@ static func compute_target_state(
 		var v_corner := MAX_SPEED_MPS
 		if curv > 0.002:
 			var mu := get_corner_grip(query, at, driver, spec, tires) * surface_mu
-			mu += (gutter_bonus + GUTTER_RAIL_SHARE * TougeVehicle.GUTTER_RAIL_ACCEL / GRAVITY) * gutter_weight * tight
+			mu /= lerpf(1.0, get_style_grip_share(driver.preferred_style, abs_road), gutter_weight)  # no slide in the drain
+			mu += get_rail_grip(sector) * gutter_weight * tight
 			v_corner = minf(MAX_SPEED_MPS, sqrt(mu * GRAVITY / curv) * pace_mult)
 			if active_maneuver == &"late_brake" or active_maneuver == &"final_gamble":
 				v_corner *= 1.02

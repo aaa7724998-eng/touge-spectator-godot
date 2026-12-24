@@ -9,6 +9,7 @@ var _gamble_used_this_race: bool = false
 var _use_counts: Dictionary = {}
 
 # Each repeat of the same move makes it less attractive, so races show a varied repertoire.
+const GUTTER_REPEAT_PENALTY: float = 0.4  # a trump card, not a habit: once or twice a race
 const REPEAT_PENALTY: float = 0.09
 
 # The drain only grips in low-speed hairpins (R < 22 m); drifting only pays in tight corners.
@@ -117,7 +118,8 @@ func evaluate(
 			var best_score := 0.76
 			var chosen: Dictionary = {}
 			for cand in scores:
-				var score := float(cand["score"]) - REPEAT_PENALTY * float(int(_use_counts.get(cand["id"], 0)))
+				var penalty := GUTTER_REPEAT_PENALTY if cand["id"] == &"gutter_hook" else REPEAT_PENALTY
+				var score := float(cand["score"]) - penalty * float(int(_use_counts.get(cand["id"], 0)))
 				if score > best_score:
 					best_score = score
 					chosen = cand
