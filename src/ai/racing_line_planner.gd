@@ -9,6 +9,23 @@ const MAX_STRAIGHT_SPEED_MPS: float = 43.0  # ~155 km/h max touge straight speed
 const MIN_CORNER_SPEED_MPS: float = 12.5    # ~45 km/h tight hairpin floor
 
 
+# Share of the grip budget each style can use, from fast sweepers to tight hairpins:
+# sliding costs speed in sweepers but rotates the car early and exits hard out of hairpins.
+const SWEEPER_CURVATURE: float = 0.011
+const HAIRPIN_CURVATURE: float = 0.0185
+
+
+static func get_style_grip_share(style: DriverProfile.DrivingStyle, abs_curvature: float) -> float:
+	var tightness := clampf(inverse_lerp(SWEEPER_CURVATURE, HAIRPIN_CURVATURE, abs_curvature), 0.0, 1.0)
+	match style:
+		DriverProfile.DrivingStyle.DRIFT:
+			return lerpf(1.02, 1.145, tightness)
+		DriverProfile.DrivingStyle.GRIP:
+			return lerpf(0.96, 0.95, tightness)
+		_:
+			return lerpf(0.91, 0.91, tightness)
+
+
 static func compute_target_state(
 	query: TrackQueryService,
 	progress_m: float,
@@ -19,7 +36,8 @@ static func compute_target_state(
 	opponent_lat_offset_m: float,
 	opponent_gap_m: float,
 	brake_fade_mult: float = 1.0,
-	is_gamble: bool = false
+	is_gamble: bool = false,
+	pace_mult: float = 1.0
 ) -> Dictionary:
 	# Dynamic lookahead grows smoothly with speed for composed high-speed tracking
 	var lookahead_m := clampf(10.5 + speed_mps * 0.56, 11.5, 32.0)
@@ -39,9 +57,8 @@ static func compute_target_state(
 
 	var avg_tire_mu := (spec.front_grip_coeff + spec.rear_grip_coeff) * 0.5 * surface_mu
 	# Conservative physical cornering budget so cars never overdrive hairpins into walls
-	var style_mu_mult := 0.88 if driver.preferred_style == DriverProfile.DrivingStyle.DRIFT else 0.94
 	var risk_mult := lerpf(0.90, 0.99, driver.risk_tolerance)
-	var eff_mu := avg_tire_mu * style_mu_mult * risk_mult
+	var base_mu := avg_tire_mu * risk_mult
 
 	# Multi-sample braking-envelope lookahead (d = 4 .. 140m every 4m)
 	var target_speed_mps := MAX_STRAIGHT_SPEED_MPS
@@ -64,12 +81,13 @@ static func compute_target_state(
 		if ac > 0.0055:
 			var radius := clampf(1.0 / ac, 16.0, 260.0)
 			var sample_sec: TrackSector = s["sector"]
-			var sample_mu := eff_mu
+			var style_share := get_style_grip_share(driver.preferred_style, ac)
+			var sample_mu := base_mu * style_share
 			if sample_sec != null:
-				sample_mu = avg_tire_mu * (sample_sec.surface_friction_mult / maxf(surface_mu, 0.5)) * style_mu_mult * risk_mult
+				sample_mu = avg_tire_mu * (sample_sec.surface_friction_mult / maxf(surface_mu, 0.5)) * style_share * risk_mult
 			if active_maneuver == &"gutter_hook" and d < 50.0:
 				sample_mu *= 1.07
-			var v_corner := sqrt(sample_mu * GRAVITY * radius)
+			var v_corner := sqrt(sample_mu * GRAVITY * radius) * pace_mult
 			if active_maneuver == &"late_brake" and d < 42.0:
 				v_corner *= 1.03
 			if is_gamble and d < 45.0:
@@ -89,13 +107,13 @@ static func compute_target_state(
 	var cur_ac := maxf(absf(float(cur_sample["curvature"])), absf(float(near_sample["curvature"])))
 	if cur_ac > 0.008:
 		var imm_r := clampf(1.0 / cur_ac, 16.0, 220.0)
-		var imm_v := sqrt(eff_mu * GRAVITY * imm_r)
+		var imm_v := sqrt(base_mu * get_style_grip_share(driver.preferred_style, cur_ac) * GRAVITY * imm_r) * pace_mult
 		target_speed_mps = minf(target_speed_mps, imm_v)
 		v_corner_safe_mps = minf(v_corner_safe_mps, imm_v)
 
 	# Soft sector recommended speed cap so pacing remains smooth and predictable
 	if cur_sector != null and cur_sector.curvature_type != TrackSector.CurvatureType.STRAIGHT:
-		var rec_mps := (cur_sector.recommended_entry_speed_kmh / 3.6) * lerpf(0.95, 1.08, driver.focus)
+		var rec_mps := (cur_sector.recommended_entry_speed_kmh / 3.6) * lerpf(0.95, 1.08, driver.focus) * pace_mult
 		target_speed_mps = minf(target_speed_mps, maxf(rec_mps, MIN_CORNER_SPEED_MPS + 2.0))
 
 	target_speed_mps = clampf(target_speed_mps, MIN_CORNER_SPEED_MPS, MAX_STRAIGHT_SPEED_MPS)

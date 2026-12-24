@@ -11,10 +11,12 @@ const AUTO_ADVANCE_SEC: float = 4.6
 
 var _lbl_reason: Label
 var _lbl_track_rule: Label
+var _lbl_top_nick: Label
 var _lbl_top_name: Label
 var _lbl_top_car: Label
 var _lbl_top_quote: Label
 var _lbl_top_style: Label
+var _lbl_bot_nick: Label
 var _lbl_bot_name: Label
 var _lbl_bot_car: Label
 var _lbl_bot_quote: Label
@@ -30,7 +32,7 @@ var _active: bool = false
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 	_build_ui()
@@ -38,7 +40,7 @@ func _ready() -> void:
 
 func _build_ui() -> void:
 	var bg := ColorRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.color = Color(0.02, 0.03, 0.07, 0.90)
 	add_child(bg)
 
@@ -86,6 +88,8 @@ func _build_ui() -> void:
 	c1.add_theme_constant_override("separation", 14)
 	_top_card.add_child(c1)
 	c1.add_child(TougeUIStyle.make_badge(LocaleManager.tr_key("VS_CHALLENGER"), TougeUIStyle.ACCENT_RED, 0.32, 24))
+	_lbl_top_nick = TougeUIStyle.make_label("", 27, TougeUIStyle.TEXT_SECONDARY, true)
+	c1.add_child(_lbl_top_nick)
 	_lbl_top_name = TougeUIStyle.make_label("", 50, TougeUIStyle.TEXT_PRIMARY, true)
 	c1.add_child(_lbl_top_name)
 	var r1 := HBoxContainer.new()
@@ -123,6 +127,8 @@ func _build_ui() -> void:
 	c2.add_theme_constant_override("separation", 14)
 	_bot_card.add_child(c2)
 	c2.add_child(TougeUIStyle.make_badge(LocaleManager.tr_key("VS_DEFENDER"), TougeUIStyle.ACCENT_CYAN, 0.30, 24))
+	_lbl_bot_nick = TougeUIStyle.make_label("", 27, TougeUIStyle.TEXT_SECONDARY, true, HORIZONTAL_ALIGNMENT_RIGHT)
+	c2.add_child(_lbl_bot_nick)
 	_lbl_bot_name = TougeUIStyle.make_label("", 50, TougeUIStyle.TEXT_PRIMARY, true, HORIZONTAL_ALIGNMENT_RIGHT)
 	c2.add_child(_lbl_bot_name)
 	var r2 := HBoxContainer.new()
@@ -172,22 +178,28 @@ func show_matchup(da: DriverProfile, db: DriverProfile, rule: RaceRule, reason_k
 	_lbl_reason.text = "⚡ %s" % LocaleManager.tr_key(reason_key)
 	_lbl_track_rule.text = "%s · %s · %s" % [trk_name, LocaleManager.tr_key(rule.get_direction_key()), LocaleManager.tr_key(rule.name_key)]
 
+	_lbl_top_nick.text = _format_identity(da)
 	_lbl_top_name.text = LocaleManager.tr_key(da.name_key)
 	_lbl_top_car.text = LocaleManager.tr_key(va.display_name_key) if va != null else ""
 	_lbl_top_style.text = "[%s]" % LocaleManager.tr_key(da.get_style_key())
 	_lbl_top_quote.text = "「%s」" % LocaleManager.tr_key("QUOTE_%s_ATK" % String(da.driver_id).to_upper())
 
+	_lbl_bot_nick.text = _format_identity(db)
 	_lbl_bot_name.text = LocaleManager.tr_key(db.name_key)
 	_lbl_bot_car.text = LocaleManager.tr_key(vb.display_name_key) if vb != null else ""
 	_lbl_bot_style.text = "[%s]" % LocaleManager.tr_key(db.get_style_key())
 	_lbl_bot_quote.text = "「%s」" % LocaleManager.tr_key("QUOTE_%s_DEF" % String(db.driver_id).to_upper())
 
 	var tension := int(roundf(WorldSim.get_rivalry(da.driver_id, db.driver_id) * 100.0))
-	_lbl_tension.text = "%s  %d%%" % [LocaleManager.tr_key("HUB_TENSION_LABEL"), tension]
+	_lbl_tension.text = "%s  %d%%  ·  %s" % [LocaleManager.tr_key("HUB_TENSION_LABEL"), tension, WorldSim.format_head_to_head(da.driver_id, db.driver_id)]
 
 	_auto_timer = AUTO_ADVANCE_SEC
 	_active = true
 	visible = true
+
+
+func _format_identity(d: DriverProfile) -> String:
+	return "%s · %s" % [LocaleManager.tr_key(d.team_key), LocaleManager.tr_key(d.nickname_key)]
 
 
 func hide_screen() -> void:

@@ -101,15 +101,20 @@ jobs:
 
       - name: Run Headless Race Quality Gate (Physics & AI)
         run: |
-          mkdir -p build
-          ~/.cache/godot-ci/godot --headless --path . --fixed-fps 120 --script res://tools/qa_race_verifier.gd -- --json-out=build/qa_race_report.json --seeds=2
+          GODOT=~/.cache/godot-ci/godot tools/run_race_gate.sh 2
+
+      - name: Run Spectacle & Balance Gate (is it worth watching?)
+        run: |
+          GODOT=~/.cache/godot-ci/godot tools/run_balance_gate.sh 2
 
       - name: Upload QA Race Report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: qa-race-report-${{ github.sha }}
-          path: build/qa_race_report.json
+          path: |
+            build/qa/*.json
+            build/balance/*.json
           retention-days: 14
 
       - name: Export Debug APK (arm64-v8a)

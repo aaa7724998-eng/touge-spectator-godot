@@ -7,6 +7,11 @@ signal rematch_pressed
 signal next_challenge_pressed
 signal back_to_hub_pressed
 
+const AUTO_NEXT_SEC: float = 12.0
+
+var _auto_timer: float = AUTO_NEXT_SEC
+var _btn_next: Button
+var _btn_auto: Button
 var _lbl_winner: Label
 var _lbl_reason: Label
 var _lbl_rivalry: Label
@@ -18,7 +23,7 @@ var _highlights_box: VBoxContainer
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 	_build_ui()
@@ -26,7 +31,7 @@ func _ready() -> void:
 
 func _build_ui() -> void:
 	var scrim := ColorRect.new()
-	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	scrim.color = Color(0.02, 0.03, 0.07, 0.86)
 	add_child(scrim)
 
@@ -88,16 +93,20 @@ func _build_ui() -> void:
 	btn_rematch.pressed.connect(func(): rematch_pressed.emit())
 	vb.add_child(btn_rematch)
 
+	_btn_auto = Button.new()
+	_btn_auto.pressed.connect(_toggle_autoplay)
+	vb.add_child(_btn_auto)
+
 	var sub_row := HBoxContainer.new()
 	sub_row.add_theme_constant_override("separation", 16)
 	vb.add_child(sub_row)
 
-	var btn_next := Button.new()
-	btn_next.text = LocaleManager.tr_key("POST_NEXT_CHALLENGE")
-	btn_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	TougeUIStyle.style_button(btn_next, TougeUIStyle.ACCENT_GOLD, false, 128, 28)
-	btn_next.pressed.connect(func(): next_challenge_pressed.emit())
-	sub_row.add_child(btn_next)
+	_btn_next = Button.new()
+	_btn_next.text = LocaleManager.tr_key("POST_NEXT_CHALLENGE")
+	_btn_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	TougeUIStyle.style_button(_btn_next, TougeUIStyle.ACCENT_GOLD, false, 128, 28)
+	_btn_next.pressed.connect(func(): next_challenge_pressed.emit())
+	sub_row.add_child(_btn_next)
 
 	var btn_hub := Button.new()
 	btn_hub.text = LocaleManager.tr_key("POST_BACK_HUB")
@@ -134,6 +143,7 @@ func show_results(da: DriverProfile, db: DriverProfile, stats: Dictionary) -> vo
 		LocaleManager.tr_key("POST_STREAK_UPDATE") % streak,
 		LocaleManager.tr_key("POST_TENSION_UPDATE") % tension,
 	]
+	_lbl_rivalry.text += "  ·  " + WorldSim.format_head_to_head(winner.driver_id, (db if w_slot == 0 else da).driver_id)
 
 	var pk_spd: Array = stats.get("peak_speed_kmh", [0.0, 0.0])
 	var pk_slip: Array = stats.get("peak_slip_deg", [0.0, 0.0])
@@ -157,8 +167,34 @@ func show_results(da: DriverProfile, db: DriverProfile, stats: Dictionary) -> vo
 	if int(stats.get("gamble_count", 0)) > 0:
 		_highlights_box.add_child(TougeUIStyle.make_label("★ %s" % LocaleManager.tr_key("POST_GAMBLE_NOTE"), 24, TougeUIStyle.ACCENT_GOLD, true))
 
+	_auto_timer = AUTO_NEXT_SEC
+	_refresh_autoplay_ui()
 	visible = true
 
 
 func hide_screen() -> void:
 	visible = false
+
+
+func _toggle_autoplay() -> void:
+	WorldSim.set_autoplay_enabled(not WorldSim.autoplay_enabled)
+	_auto_timer = AUTO_NEXT_SEC
+	_refresh_autoplay_ui()
+
+
+func _refresh_autoplay_ui() -> void:
+	var on := WorldSim.autoplay_enabled
+	_btn_auto.text = LocaleManager.tr_key("POST_AUTOPLAY_ON" if on else "POST_AUTOPLAY_OFF")
+	TougeUIStyle.style_chip_button(_btn_auto, on, TougeUIStyle.ACCENT_GREEN, 26)
+	_btn_next.text = LocaleManager.tr_key("POST_NEXT_CHALLENGE")
+
+
+## Autoplay keeps the broadcast rolling: next challenge starts by itself unless the viewer acts.
+func _process(delta: float) -> void:
+	if not visible or not WorldSim.autoplay_enabled:
+		return
+	_auto_timer -= minf(delta / maxf(Engine.time_scale, 0.05), 0.1)
+	_btn_next.text = LocaleManager.tr_key("POST_NEXT_AUTO_FMT") % maxi(0, int(ceilf(_auto_timer)))
+	if _auto_timer <= 0.0:
+		visible = false
+		next_challenge_pressed.emit()

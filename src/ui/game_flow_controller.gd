@@ -133,7 +133,7 @@ func _on_start_spectate() -> void:
 
 
 func _on_next_challenge() -> void:
-	var ch := WorldSim.spawn_dynamic_challenge()
+	var ch := WorldSim.create_challenge()
 	if not ch.is_empty():
 		open_vs_cutin(ch["driver_a"], ch["driver_b"], ch["rule"], str(ch["reason_key"]))
 	else:

@@ -121,7 +121,9 @@ func _on_maneuver_triggered(slot: int, maneuver_id: StringName, _label_key: Stri
 			current_shot = CameraMode.CHASE
 			_shot_timer = 3.2
 			_cut_snap = true
-		SimClock.trigger_slowmo(0.38, 0.90)
+		# Commit/mistake calls are commentary beats, not set-piece moves.
+		if maneuver_id != &"commit" and maneuver_id != &"mistake":
+			SimClock.trigger_slowmo(0.38, 0.90)
 
 
 func _on_overtake_occurred(new_leader_slot: int, _pass_speed_kmh: float) -> void:

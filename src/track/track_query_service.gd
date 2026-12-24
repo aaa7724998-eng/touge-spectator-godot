@@ -148,13 +148,17 @@ func project_world_point(world_pos: Vector3, hint_dist_m: float = -1.0) -> Dicti
 
 	if hint_dist_m >= 0.0:
 		var center_raw := _raw_index_for_active_dist(hint_dist_m)
-		var lo := maxi(0, center_raw - 45)
-		var hi := mini(_positions.size() - 1, center_raw + 45)
-		for i in range(lo, hi + 1):
-			var d_sq := _positions[i].distance_squared_to(world_pos)
-			if d_sq < best_dist_sq:
-				best_dist_sq = d_sq
-				best_idx = i
+		# A car moves well under one sample per tick: look nearby, widen only if the best hit is on the rim.
+		for reach: int in [6, 45]:
+			var lo := maxi(0, center_raw - reach)
+			var hi := mini(_positions.size() - 1, center_raw + reach)
+			for i in range(lo, hi + 1):
+				var d_sq := _positions[i].distance_squared_to(world_pos)
+				if d_sq < best_dist_sq:
+					best_dist_sq = d_sq
+					best_idx = i
+			if absi(best_idx - center_raw) < reach:
+				break
 	else:
 		for i in range(_positions.size()):
 			var d_sq := _positions[i].distance_squared_to(world_pos)

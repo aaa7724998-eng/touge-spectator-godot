@@ -14,6 +14,8 @@ const VEHICLE_PATHS: Array[String] = [
 	"res://resources/vehicles/sw20_mr.tres",
 ]
 
+const SAVE_VERSION: int = 1
+
 const RULE_PATHS: Array[String] = [
 	"res://resources/rules/sudden_death_downhill.tres",
 	"res://resources/rules/sudden_death_uphill.tres",
@@ -30,6 +32,13 @@ var track_data: TougeTrackData = null
 var rivalry_matrix: Dictionary = {}
 var win_streaks: Dictionary = {}
 var home_turf_owner: Dictionary = {}
+var head_to_head: Dictionary = {}  # "winner>loser" -> count
+var autoplay_enabled: bool = true
+var _last_pair_key: String = ""
+
+# Headless runs (tests, QA, CI) must never touch the player's real save.
+var persistence_enabled: bool = DisplayServer.get_name() != "headless"
+var save_path: String = "user://world_state.json"
 var _challenge_timer: float = 0.0
 var challenge_interval_sec: float = 75.0
 var auto_challenges_enabled: bool = true
@@ -40,6 +49,7 @@ func _ready() -> void:
 	_rng.randomize()
 	_load_catalog()
 	_init_world_state()
+	load_state()
 	EventBus.race_finished.connect(_on_race_finished)
 
 
@@ -118,51 +128,24 @@ func get_vehicle_by_id(id: StringName) -> VehicleSpec:
 	return vehicles[0] if not vehicles.is_empty() else null
 
 
+func get_turf_owner_id() -> StringName:
+	if track_data == null:
+		return &""
+	return StringName(home_turf_owner.get(track_data.track_id, &""))
+
+
+## Creates a challenge and announces it (live banner during a race).
 func spawn_dynamic_challenge() -> Dictionary:
-	if drivers.size() < 2 or rules.is_empty() or track_data == null:
-		return {}
-
-	var best_a: DriverProfile = drivers[0]
-	var best_b: DriverProfile = drivers[1]
-	var best_score: float = -1.0
-	var reason_key := "RIVALRY_REASON_REVENGE"
-
-	for i in range(drivers.size()):
-		for j in range(i + 1, drivers.size()):
-			var da := drivers[i]
-			var db := drivers[j]
-			var tension := get_rivalry(da.driver_id, db.driver_id)
-			var streak_bonus := float(int(win_streaks.get(da.driver_id, 0)) + int(win_streaks.get(db.driver_id, 0))) * 0.12
-			var turf_bonus := 0.18 if (home_turf_owner.get(track_data.track_id) == da.driver_id or home_turf_owner.get(track_data.track_id) == db.driver_id) else 0.0
-			var score := tension * 0.65 + streak_bonus + turf_bonus + _rng.randf_range(0.0, 0.45)
-			if score > best_score:
-				best_score = score
-				if _rng.randf() < 0.5:
-					best_a = da
-					best_b = db
-				else:
-					best_a = db
-					best_b = da
-				if turf_bonus > 0.0 and _rng.randf() < 0.4:
-					reason_key = "RIVALRY_REASON_TURF"
-				elif streak_bonus > 0.15:
-					reason_key = "RIVALRY_REASON_STREAK"
-				else:
-					reason_key = "RIVALRY_REASON_REVENGE"
-
-	var rule := rules[_rng.randi_range(0, rules.size() - 1)]
-	var challenge := {
-		"driver_a": best_a,
-		"driver_b": best_b,
-		"vehicle_a": get_vehicle_by_id(best_a.default_vehicle_id),
-		"vehicle_b": get_vehicle_by_id(best_b.default_vehicle_id),
-		"rule": rule,
-		"track": track_data,
-		"reason_key": reason_key,
-		"tension": get_rivalry(best_a.driver_id, best_b.driver_id),
-	}
-	EventBus.rivalry_challenge_spawned.emit(challenge)
+	var challenge := create_challenge()
+	if not challenge.is_empty():
+		EventBus.rivalry_challenge_spawned.emit(challenge)
 	return challenge
+
+
+## Creates a challenge silently, for flows that open it directly.
+func create_challenge() -> Dictionary:
+	var feed := generate_challenge_feed(1)
+	return feed[0] if not feed.is_empty() else {}
 
 
 func generate_challenge_feed(count: int = 3) -> Array[Dictionary]:
@@ -171,31 +154,38 @@ func generate_challenge_feed(count: int = 3) -> Array[Dictionary]:
 		return feed
 
 	var candidates: Array[Dictionary] = []
-	var reasons: Array[String] = ["RIVALRY_REASON_TURF", "RIVALRY_REASON_REVENGE", "RIVALRY_REASON_STREAK"]
+	var turf_owner := get_turf_owner_id()
 	for i in range(drivers.size()):
 		for j in range(i + 1, drivers.size()):
 			var da := drivers[i]
 			var db := drivers[j]
 			var tension := get_rivalry(da.driver_id, db.driver_id)
 			var streak_sum := int(win_streaks.get(da.driver_id, 0)) + int(win_streaks.get(db.driver_id, 0))
-			var turf_owner: StringName = home_turf_owner.get(track_data.track_id, &"")
 			var is_turf := (turf_owner == da.driver_id or turf_owner == db.driver_id)
-			var score := tension * 0.65 + float(streak_sum) * 0.10 + (0.15 if is_turf else 0.0) + _rng.randf_range(0.0, 0.55)
-			var first := da if _rng.randf() < 0.5 else db
-			var second := db if first == da else da
-			var reason_key: String = reasons[_rng.randi_range(0, reasons.size() - 1)]
-			if is_turf and _rng.randf() < 0.45:
-				reason_key = "RIVALRY_REASON_TURF"
-			elif streak_sum >= 2 and _rng.randf() < 0.5:
+			var score := tension * 0.65 + float(mini(streak_sum, 4)) * 0.10 + (0.15 if is_turf else 0.0) + _rng.randf_range(0.0, 0.55)
+			if get_pair_key(da.driver_id, db.driver_id) == _last_pair_key:
+				score -= 0.5  # keep consecutive matchups varied
+
+			# Reasons must match the world state, and the turf owner / streak holder defends.
+			var defender := db if _rng.randf() < 0.5 else da
+			var reason_key := "RIVALRY_REASON_REVENGE"
+			var streak_a := int(win_streaks.get(da.driver_id, 0))
+			var streak_b := int(win_streaks.get(db.driver_id, 0))
+			if maxi(streak_a, streak_b) >= 2 and _rng.randf() < 0.6:
 				reason_key = "RIVALRY_REASON_STREAK"
-			var rule := rules[_rng.randi_range(0, rules.size() - 1)]
+				defender = da if streak_a > streak_b else db
+			elif is_turf and _rng.randf() < 0.6:
+				reason_key = "RIVALRY_REASON_TURF"
+				defender = da if turf_owner == da.driver_id else db
+			var challenger := db if defender == da else da
+
 			candidates.append({
 				"score": score,
-				"driver_a": first,
-				"driver_b": second,
-				"vehicle_a": get_vehicle_by_id(first.default_vehicle_id),
-				"vehicle_b": get_vehicle_by_id(second.default_vehicle_id),
-				"rule": rule,
+				"driver_a": challenger,
+				"driver_b": defender,
+				"vehicle_a": get_vehicle_by_id(challenger.default_vehicle_id),
+				"vehicle_b": get_vehicle_by_id(defender.default_vehicle_id),
+				"rule": rules[_rng.randi_range(0, rules.size() - 1)],
 				"track": track_data,
 				"reason_key": reason_key,
 				"tension": tension,
@@ -214,10 +204,99 @@ func generate_challenge_feed(count: int = 3) -> Array[Dictionary]:
 func record_race_result(winner_id: StringName, loser_id: StringName) -> void:
 	win_streaks[winner_id] = int(win_streaks.get(winner_id, 0)) + 1
 	win_streaks[loser_id] = 0
-	var new_tension := clampf(get_rivalry(winner_id, loser_id) + 0.12, 0.0, 1.0)
-	set_rivalry(winner_id, loser_id, new_tension)
-	if track_data != null and int(win_streaks[winner_id]) >= 2:
+	var h2h_key := "%s>%s" % [winner_id, loser_id]
+	head_to_head[h2h_key] = int(head_to_head.get(h2h_key, 0)) + 1
+
+	# This pair heats up while the others cool off, so tension never saturates everywhere.
+	_last_pair_key = get_pair_key(winner_id, loser_id)
+	for key: String in rivalry_matrix.keys():
+		if key != _last_pair_key:
+			rivalry_matrix[key] = maxf(0.35, float(rivalry_matrix[key]) - 0.025)
+	set_rivalry(winner_id, loser_id, get_rivalry(winner_id, loser_id) + 0.10)
+
+	# The pass changes hands only by beating its owner while on a streak.
+	if track_data != null and loser_id == get_turf_owner_id() and int(win_streaks[winner_id]) >= 2:
 		home_turf_owner[track_data.track_id] = winner_id
+	save_state()
+
+
+func get_head_to_head_wins(winner_id: StringName, loser_id: StringName) -> int:
+	return int(head_to_head.get("%s>%s" % [winner_id, loser_id], 0))
+
+
+func format_head_to_head(id_a: StringName, id_b: StringName) -> String:
+	return LocaleManager.tr_key("H2H_FMT") % [get_head_to_head_wins(id_a, id_b), get_head_to_head_wins(id_b, id_a)]
+
+
+func set_autoplay_enabled(enabled: bool) -> void:
+	autoplay_enabled = enabled
+	save_state()
+
+
+func save_state() -> void:
+	if not persistence_enabled:
+		return
+	var turf := {}
+	for k in home_turf_owner:
+		turf[String(k)] = String(home_turf_owner[k])
+	var streaks := {}
+	for k in win_streaks:
+		streaks[String(k)] = int(win_streaks[k])
+	# Write to a temp file first so a kill mid-write cannot corrupt the save.
+	var tmp_path := save_path + ".tmp"
+	var f := FileAccess.open(tmp_path, FileAccess.WRITE)
+	if f == null:
+		push_warning("WorldSim: cannot write %s" % tmp_path)
+		return
+	f.store_string(JSON.stringify({
+		"version": SAVE_VERSION,
+		"rivalry": rivalry_matrix,
+		"streaks": streaks,
+		"turf": turf,
+		"head_to_head": head_to_head,
+		"autoplay": autoplay_enabled,
+		"fps_cap": ThermalGovernor.preferred_fps_cap,
+	}))
+	f.close()
+	DirAccess.rename_absolute(tmp_path, save_path)
+
+
+func load_state() -> bool:
+	if not persistence_enabled or not FileAccess.file_exists(save_path):
+		return false
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(save_path)) != OK or not (json.data is Dictionary):
+		push_warning("WorldSim: ignoring unreadable save %s" % save_path)
+		return false
+	var data: Dictionary = json.data
+	if int(data.get("version", 0)) != SAVE_VERSION:
+		return false
+
+	# Only known drivers are restored, so roster edits never break an old save.
+	var rivalry := _dict_of(data, "rivalry")
+	for key: String in rivalry_matrix.keys():
+		if rivalry.has(key):
+			rivalry_matrix[key] = clampf(float(rivalry[key]), 0.0, 1.0)
+	var streaks := _dict_of(data, "streaks")
+	for d in drivers:
+		win_streaks[d.driver_id] = maxi(0, int(streaks.get(String(d.driver_id), 0)))
+	if track_data != null:
+		var owner_id := str(_dict_of(data, "turf").get(String(track_data.track_id), ""))
+		for d in drivers:
+			if String(d.driver_id) == owner_id:
+				home_turf_owner[track_data.track_id] = d.driver_id
+	head_to_head.clear()
+	var h2h := _dict_of(data, "head_to_head")
+	for key: String in h2h:
+		head_to_head[key] = maxi(0, int(h2h[key]))
+	autoplay_enabled = bool(data.get("autoplay", true))
+	ThermalGovernor.set_preferred_fps_cap(int(data.get("fps_cap", ThermalGovernor.preferred_fps_cap)))
+	return true
+
+
+func _dict_of(data: Dictionary, key: String) -> Dictionary:
+	var value: Variant = data.get(key, {})
+	return value if value is Dictionary else {}
 
 
 func _on_race_finished(_winner_slot: int, _winner_name_key: String, _reason_key: String) -> void:

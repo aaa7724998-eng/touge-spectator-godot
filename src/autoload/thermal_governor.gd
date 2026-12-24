@@ -2,6 +2,16 @@ extends Node
 
 enum ThermalTier { TIER_0_OPTIMAL = 0, TIER_1_BALANCED = 1, TIER_2_COOLING = 2 }
 
+const EVAL_INTERVAL_SEC: float = 5.0
+const LONG_SESSION_SEC: float = 1200.0
+# Frame time relative to the frame budget. A capped 60 FPS session sits at exactly 1.0,
+# so thresholds must stay above 1.0 or a perfectly healthy game gets throttled.
+const BALANCED_LOAD: float = 1.12
+const COOLING_LOAD: float = 1.35
+const HEALTHY_LOAD: float = 1.06
+const RECOVER_BASE_SEC: float = 30.0
+const RECOVER_MAX_SEC: float = 480.0
+
 var current_tier: ThermalTier = ThermalTier.TIER_0_OPTIMAL
 var preferred_fps_cap: int = 60
 var session_seconds: float = 0.0
@@ -10,6 +20,8 @@ var rolling_frame_ms: float = 10.0
 var _samples: PackedFloat32Array = PackedFloat32Array()
 var _sample_timer: float = 0.0
 var _eval_timer: float = 0.0
+var _healthy_sec: float = 0.0
+var _recover_after_sec: float = RECOVER_BASE_SEC
 
 # Bound references registered by active race stage
 var _moon_light: DirectionalLight3D = null
@@ -30,14 +42,15 @@ func _process(delta: float) -> void:
 	_sample_timer += real_dt
 	_eval_timer += real_dt
 
-	if _eval_timer >= 5.0 and _samples.size() > 10:
+	if _eval_timer >= EVAL_INTERVAL_SEC and _samples.size() > 10:
 		var total := 0.0
 		for ms in _samples:
 			total += ms
 		rolling_frame_ms = total / float(_samples.size())
 		_samples.clear()
+		var elapsed := _eval_timer
 		_eval_timer = 0.0
-		_evaluate_thermal_tier()
+		_apply_tier(evaluate_tier(rolling_frame_ms, get_frame_budget_ms(), elapsed))
 
 
 func register_stage_targets(moon: DirectionalLight3D, env: WorldEnvironment, particles: Array[GPUParticles3D]) -> void:
@@ -86,17 +99,42 @@ func get_particle_amount() -> int:
 			return 16
 
 
-func _evaluate_thermal_tier() -> void:
-	var target := ThermalTier.TIER_0_OPTIMAL
-	if rolling_frame_ms > 15.5:
-		target = ThermalTier.TIER_2_COOLING
-	elif rolling_frame_ms > 13.5 or session_seconds > 1200.0:
-		target = ThermalTier.TIER_1_BALANCED
+## Frame time we are actually aiming for: the FPS cap or the display refresh, whichever is slower.
+func get_frame_budget_ms() -> float:
+	var fps := float(Engine.max_fps if Engine.max_fps > 0 else preferred_fps_cap)
+	var refresh := DisplayServer.screen_get_refresh_rate()
+	if refresh > 1.0:
+		fps = minf(fps, refresh)
+	return 1000.0 / maxf(fps, 1.0)
 
-	if target != current_tier:
-		current_tier = target
-		_apply_tier_settings()
-		EventBus.thermal_tier_changed.emit(int(current_tier), get_tier_label_key())
+
+## Decides the next tier. Drops as soon as the budget is missed; climbs back one tier at a time
+## after a healthy stretch, waiting longer each time a recovery turns out to be premature.
+func evaluate_tier(frame_ms: float, budget_ms: float, elapsed_sec: float) -> ThermalTier:
+	var load_ratio := frame_ms / maxf(budget_ms, 0.1)
+	var floor_tier := ThermalTier.TIER_1_BALANCED if session_seconds > LONG_SESSION_SEC else ThermalTier.TIER_0_OPTIMAL
+
+	if load_ratio > BALANCED_LOAD:
+		_healthy_sec = 0.0
+		var wanted := ThermalTier.TIER_2_COOLING if load_ratio > COOLING_LOAD else ThermalTier.TIER_1_BALANCED
+		if wanted > current_tier:
+			_recover_after_sec = minf(_recover_after_sec * 2.0, RECOVER_MAX_SEC)
+			return wanted
+		return current_tier
+
+	_healthy_sec = _healthy_sec + elapsed_sec if load_ratio <= HEALTHY_LOAD else 0.0
+	if current_tier > floor_tier and _healthy_sec >= _recover_after_sec:
+		_healthy_sec = 0.0
+		return (int(current_tier) - 1) as ThermalTier
+	return maxi(int(current_tier), int(floor_tier)) as ThermalTier
+
+
+func _apply_tier(target: ThermalTier) -> void:
+	if target == current_tier:
+		return
+	current_tier = target
+	_apply_tier_settings()
+	EventBus.thermal_tier_changed.emit(int(current_tier), get_tier_label_key())
 
 
 func _apply_tier_settings() -> void:

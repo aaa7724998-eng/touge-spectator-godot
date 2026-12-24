@@ -9,6 +9,9 @@ var _lbl_reason: Label
 var _lbl_desc: Label
 var _pending_challenge: Dictionary = {}
 
+## Only true while a race is on screen; challenges raised behind menus must not pop up later.
+var accepting: bool = false
+
 
 func _ready() -> void:
 	visible = false
@@ -55,7 +58,7 @@ func _build_ui() -> void:
 
 
 func _on_challenge_spawned(challenge: Dictionary) -> void:
-	if challenge.is_empty():
+	if challenge.is_empty() or not accepting:
 		return
 	_pending_challenge = challenge
 	var da: DriverProfile = challenge["driver_a"]

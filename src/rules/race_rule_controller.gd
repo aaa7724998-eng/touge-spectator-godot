@@ -74,6 +74,11 @@ func begin_race_immediately() -> void:
 		state = State.RACING
 
 
+## Drops the current match without a result (spectator left, or another matchup was staged).
+func abort_match() -> void:
+	state = State.IDLE
+
+
 func advance_to_next_round() -> void:
 	if state != State.ROUND_COMPLETE:
 		return

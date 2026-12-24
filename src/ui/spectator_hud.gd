@@ -71,8 +71,9 @@ func bind_race(
 
 func set_hud_active(active: bool) -> void:
 	visible = active
-	if not active and _rivalry_modal != null:
+	if _rivalry_modal != null:
 		_rivalry_modal.visible = false
+		_rivalry_modal.accepting = active
 
 
 func _build_hud() -> void:
@@ -176,7 +177,7 @@ func _build_hud() -> void:
 
 	_lbl_countdown = TougeUIStyle.make_label("", 172, TougeUIStyle.ACCENT_GOLD, true, HORIZONTAL_ALIGNMENT_CENTER)
 	_lbl_countdown.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_lbl_countdown.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_lbl_countdown.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_lbl_countdown.add_theme_constant_override("outline_size", 16)
 	_lbl_countdown.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.02, 0.95))
 	_lbl_countdown.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -361,9 +362,9 @@ func _update_driver_card(card: Dictionary, v: TougeVehicle, brain: AIDriverBrain
 	(card["code"] as Label).text = "%s · %s" % [LocaleManager.tr_key(v.driver_profile.name_key), v.vehicle_spec.chassis_code]
 	var tag := LocaleManager.tr_key(brain.active_style_key if brain != null else "STYLE_GRIP")
 	if v.is_gutter_hooked:
-		tag = "水溝蓋"
+		tag = LocaleManager.tr_key("TAG_GUTTER")
 	elif v.is_gamble_active:
-		tag = "賭命"
+		tag = LocaleManager.tr_key("TAG_GAMBLE")
 	(card["style"] as Label).text = tag
 	(card["speed"] as Label).text = "%d km/h" % int(roundf(float(t["speed_kmh"])))
 	(card["gear"] as Label).text = "G%d" % int(t["gear"])
@@ -454,9 +455,11 @@ func _on_playback_speed_changed(speed_scale: float) -> void:
 		_btn_speed.text = LocaleManager.tr_key("HUD_SPEED_CTRL_FMT") % speed_scale
 
 
-func _on_maneuver_triggered(_slot: int, maneuver_id: StringName, label_key: String) -> void:
-	var col := TougeUIStyle.ACCENT_RED if maneuver_id == &"final_gamble" else TougeUIStyle.ACCENT_GOLD
-	_show_callout(LocaleManager.tr_key(label_key), col, 2.0)
+func _on_maneuver_triggered(slot: int, maneuver_id: StringName, label_key: String) -> void:
+	var col := TougeUIStyle.ACCENT_RED if (maneuver_id == &"final_gamble" or maneuver_id == &"mistake") else TougeUIStyle.ACCENT_GOLD
+	var car := vehicle_a if slot == 0 else vehicle_b
+	var who := LocaleManager.tr_key(car.driver_profile.name_key) if (car != null and car.driver_profile != null) else ""
+	_show_callout("%s　%s" % [who, LocaleManager.tr_key(label_key)], col, 2.0)
 
 
 func _on_thermal_warning(_slot: int, warning_key: String) -> void:

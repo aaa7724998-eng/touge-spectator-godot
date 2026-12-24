@@ -53,6 +53,7 @@ func _process(_delta: float) -> void:
 			_assert(_stage.game_flow != null and _stage.game_flow.state == GameFlowController.FlowState.HUB_FEED, "Boot lands in HUB_FEED (not live race)")
 			_assert(_stage.vehicle_a.race_frozen and _stage.vehicle_b.race_frozen, "Showcase cars start frozen on grid")
 			_assert(not _stage.hud.visible, "SpectatorHUD hidden during HUB_FEED")
+			_check_layout()
 
 			# Exercise Portrait Game Flow state transitions
 			var da: DriverProfile = WorldSim.drivers[0]
@@ -160,6 +161,7 @@ func _run_static_checks() -> void:
 		"DIR_DOWNHILL", "DIR_UPHILL", "WARN_BRAKE_FADE", "RIVALRY_CHALLENGE_TITLE",
 		"HUB_TITLE", "HUB_ACCEPT_CHALLENGE", "VS_CHALLENGER", "VS_DEFENDER",
 		"QUOTE_FUJIWARA_ATK", "QUOTE_NAKAZATO_DEF", "TAPE_TITLE", "TAPE_TACTIC_DH",
+		"MOVE_COMMIT", "MOVE_MISTAKE", "TAG_GUTTER", "TAG_GAMBLE", "H2H_FMT", "POST_AUTOPLAY_ON", "POST_NEXT_AUTO_FMT",
 		"SIG_FUJIWARA", "POST_TITLE", "POST_HIGHLIGHTS_HEADER", "HUD_BACK_HUB",
 	]
 	for k in keys:
@@ -182,6 +184,148 @@ func _run_static_checks() -> void:
 	ThermalGovernor.set_preferred_fps_cap(90)
 	_assert(ThermalGovernor.preferred_fps_cap == 90, "ThermalGovernor FPS cap updates to 90")
 	ThermalGovernor.set_preferred_fps_cap(60)
+
+	_check_thermal_governor()
+	_check_world_state()
+	_check_race_form()
+	_check_font_coverage()
+
+
+func _check_thermal_governor() -> void:
+	var tg: Node = (load("res://src/autoload/thermal_governor.gd") as GDScript).new()
+	var tier: int = tg.evaluate_tier(16.67, 16.67, 5.0)
+	_assert(tier == 0, "A capped 60 FPS session is healthy, not overheating")
+	tg.current_tier = tg.evaluate_tier(25.0, 16.67, 5.0)
+	_assert(tg.current_tier == 2, "Missing the frame budget badly drops to TIER_2")
+	for i in range(40):
+		tg.current_tier = tg.evaluate_tier(16.67, 16.67, 5.0)
+	_assert(tg.current_tier == 0, "Visual quality recovers after a healthy stretch")
+	tg.session_seconds = 1300.0
+	_assert(tg.evaluate_tier(16.67, 16.67, 5.0) == 1, "Long sessions settle at TIER_1")
+	tg.free()
+
+
+func _check_world_state() -> void:
+	_assert(not WorldSim.persistence_enabled, "Headless runs never touch the real save")
+	var ws: Node = (load("res://src/autoload/world_sim.gd") as GDScript).new()
+	ws.persistence_enabled = true
+	ws.save_path = "user://test_world_state.json"
+	DirAccess.remove_absolute(ws.save_path)
+	ws._load_catalog()
+	ws._init_world_state()
+
+	var before: float = ws.get_rivalry(&"shingo", &"nakazato")
+	ws.record_race_result(&"kogashiwa", &"shingo")
+	ws.record_race_result(&"kogashiwa", &"nakazato")
+	_assert(ws.get_turf_owner_id() == &"fujiwara", "A streak against others does not take the pass")
+	_assert(ws.get_rivalry(&"shingo", &"nakazato") < before, "Rivalries that are not raced cool off")
+	ws.record_race_result(&"kogashiwa", &"fujiwara")
+	_assert(ws.get_turf_owner_id() == &"kogashiwa", "Beating the owner on a streak takes the pass")
+	ws.set_autoplay_enabled(false)
+
+	for i in range(30):
+		for ch: Dictionary in ws.generate_challenge_feed(6):
+			if ch["reason_key"] == "RIVALRY_REASON_TURF" and ch["driver_b"].driver_id != &"kogashiwa":
+				_assert(false, "Turf defence must feature the turf owner as defender")
+			if ch["reason_key"] == "RIVALRY_REASON_STREAK" and int(ws.win_streaks[ch["driver_b"].driver_id]) < 2:
+				_assert(false, "Streak challenge needs a real win streak")
+
+	var reloaded: Node = (load("res://src/autoload/world_sim.gd") as GDScript).new()
+	reloaded.persistence_enabled = true
+	reloaded.save_path = ws.save_path
+	reloaded._load_catalog()
+	reloaded._init_world_state()
+	_assert(reloaded.load_state(), "Saved world state loads")
+	_assert(
+		reloaded.get_turf_owner_id() == &"kogashiwa"
+		and int(reloaded.win_streaks[&"kogashiwa"]) == 3
+		and reloaded.get_head_to_head_wins(&"kogashiwa", &"fujiwara") == 1
+		and not reloaded.autoplay_enabled
+		and is_equal_approx(reloaded.get_rivalry(&"kogashiwa", &"fujiwara"), ws.get_rivalry(&"kogashiwa", &"fujiwara")),
+		"Turf, streak, record, tension and autoplay survive a restart"
+	)
+	var f := FileAccess.open(ws.save_path, FileAccess.WRITE)
+	f.store_string("{broken")
+	f.close()
+	_assert(not reloaded.load_state(), "A corrupt save is ignored")
+	DirAccess.remove_absolute(ws.save_path)
+	ws.free()
+	reloaded.free()
+
+
+func _check_race_form() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var form := RaceForm.new()
+	form.begin_match(rng, false)
+	form.begin_round(rng, WorldSim.drivers[0], 0.7, true)
+	var sector: TrackSector = WorldSim.track_data.sectors[0]
+	_assert(not form.try_commit(0.05, 8.0, sector), "Chaser studies the leader before attacking")
+	_assert(form.get_stalk_speed_cap(8.5, 25.0) <= 25.0, "Uncommitted chaser holds station behind the leader")
+	_assert(form.try_commit(0.70, 8.0, sector), "Chaser commits by the showdown")
+	_assert(form.get_stalk_speed_cap(8.5, 25.0) == INF, "A committed chaser is free to pass")
+
+	# Going dark hides the attacker: the leader can no longer cover the line.
+	var car := TougeVehicle.new()
+	car.speed_kmh = 90.0
+	var straight := {"abs_curvature": 0.0, "signed_curvature": 0.0, "distance_ahead": 90.0}
+	var blocks := {false: 0, true: 0}
+	for dark: bool in blocks:
+		for i in range(20):
+			var ev := ManeuverEvaluator.new()
+			ev.cooldown_timer = 0.0
+			var res := ev.evaluate(0.01, car, WorldSim.get_driver_by_id(&"shingo"), -8.0, straight, null, rng, 0.5, false, true, dark)
+			if res["maneuver_id"] == &"defensive_block":
+				blocks[dark] += 1
+	_assert(blocks[false] > 0 and blocks[true] == 0, "Blind attack defeats defensive blocking")
+	car.free()
+
+
+func _check_font_coverage() -> void:
+	var missing := {}
+	var f := FileAccess.open("res://localization/touge_strings.csv", FileAccess.READ)
+	while not f.eof_reached():
+		for cell in f.get_csv_line():
+			for i in range(cell.length()):
+				var code := cell.unicode_at(i)
+				if code > 32 and not (TougeUIStyle.FONT_BOLD.has_char(code) and TougeUIStyle.FONT_REGULAR.has_char(code)):
+					missing[cell[i]] = true
+	_assert(missing.is_empty(), "Bundled fonts cover every localized character (missing: %s)" % "".join(missing.keys()))
+
+
+## Screens must fill the viewport; a collapsed root still passes every state-machine check.
+func _check_layout() -> void:
+	var view := get_viewport().get_visible_rect().size
+	var flow := _stage.game_flow
+	for screen: Control in [flow.hub_screen, flow.vs_screen, flow.tape_screen, flow.post_screen]:
+		_assert(screen.size.is_equal_approx(view), "%s fills the viewport (%s of %s)" % [screen.name, screen.size, view])
+	_assert(_stage.hud._safe_area.size.is_equal_approx(view), "HUD fills the viewport")
+	var cards: Control = flow.hub_screen._feed_view
+	_assert(cards.size.y > view.y * 0.4, "Challenge feed is visible (height %.0f)" % cards.size.y)
+
+
+func _check_leaving_and_next_match() -> void:
+	var da: DriverProfile = WorldSim.drivers[0]
+	var db: DriverProfile = WorldSim.drivers[1]
+	var rule: RaceRule = WorldSim.rules[0]
+	_stage.start_race(da, db, rule, 7, false)
+	_stage.hud.back_to_hub_pressed.emit()
+	_stage.rule_controller._physics_process(10.0)
+	_assert(_stage.rule_controller.state == RaceRuleController.State.IDLE and _stage.vehicle_a.race_frozen, "Leaving during the countdown cancels the match")
+
+	WorldSim.spawn_dynamic_challenge()
+	_stage.game_flow._on_next_challenge()
+	_stage.game_flow._on_start_spectate()
+	_assert(not _stage.hud._rivalry_modal.visible, "No stale challenge banner when a race starts")
+	WorldSim.spawn_dynamic_challenge()
+	_assert(_stage.hud._rivalry_modal.visible, "Challenges raised during a race do show the banner")
+
+	WorldSim.autoplay_enabled = true
+	_stage.rule_controller._finish_match(0, "HUD_WIN_BY_FINISH")
+	var post := _stage.game_flow.post_screen
+	post._auto_timer = 0.01
+	post._process(0.1)
+	_assert(_stage.game_flow.state == GameFlowController.FlowState.VS_CUTIN, "Autoplay moves on to the next challenge")
 
 
 func _run_rule_and_system_checks() -> void:
@@ -211,3 +355,4 @@ func _run_rule_and_system_checks() -> void:
 	for m in [BroadcastDirector.CameraMode.CHASE, BroadcastDirector.CameraMode.HELICOPTER, BroadcastDirector.CameraMode.TRACKSIDE, BroadcastDirector.CameraMode.BUMPER_WHEEL, BroadcastDirector.CameraMode.AUTO]:
 		bd.set_mode(m)
 	_assert(bd.mode == BroadcastDirector.CameraMode.AUTO, "BroadcastDirector cycles all camera modes")
+	_check_leaving_and_next_match()

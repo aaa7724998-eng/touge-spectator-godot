@@ -168,6 +168,7 @@ func _build_visuals() -> void:
 		pmat.scale_min = 0.45
 		pmat.scale_max = 1.35
 		pmat.color = Color(0.88, 0.90, 0.96, 0.46)
+		pmat.color_ramp = _make_smoke_fade()
 		smoke.process_material = pmat
 
 		var quad := QuadMesh.new()
@@ -176,12 +177,39 @@ func _build_visuals() -> void:
 		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		smat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		smat.albedo_color = Color(0.92, 0.94, 0.98, 0.36)
+		smat.albedo_color = Color(0.92, 0.94, 0.98, 0.55)
+		smat.albedo_texture = _make_smoke_puff()
+		smat.vertex_color_use_as_albedo = true
 		quad.material = smat
 		smoke.draw_pass_1 = quad
 
 		add_child(smoke)
 		_smoke_particles.append(smoke)
+
+
+## Soft round puff, so tire smoke does not render as hard squares.
+func _make_smoke_puff() -> GradientTexture2D:
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	grad.colors = PackedColorArray([Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.4), Color(1, 1, 1, 0)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.width = 64
+	tex.height = 64
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(0.5, 0.0)
+	return tex
+
+
+func _make_smoke_fade() -> GradientTexture1D:
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 1.0])
+	grad.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	var tex := GradientTexture1D.new()
+	tex.gradient = grad
+	tex.width = 32
+	return tex
 
 
 func get_smoke_particles() -> Array[GPUParticles3D]:

@@ -13,7 +13,7 @@ extends MarginContainer
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_apply_insets()
 	var vp := get_viewport()
 	if vp != null and not vp.size_changed.is_connected(_apply_insets):

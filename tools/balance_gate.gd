@@ -1,0 +1,236 @@
+extends Node
+
+## Headless Spectacle & Balance Gate: plays real matches (every pairing, both grid orders,
+## every rule) and checks that they are worth watching: nobody is unbeatable, fights reach the
+## hairpins, and passes happen. qa_race_verifier.gd covers "does the car drive"; this covers "is it a race".
+##
+## Run through tools/run_balance_gate.sh, which shards the matches over the CPU cores:
+##   res://tools/balance_gate.tscn -- --shard=0/4 --seeds=2 --out=build/balance   (play one shard)
+##   res://tools/balance_gate.tscn -- --aggregate --out=build/balance             (judge all shards)
+
+const MAX_MATCH_SEC: float = 1500.0
+const MIN_WIN_RATE: float = 0.28
+const MAX_WIN_RATE: float = 0.72
+const MIN_LEAD_WIN_RATE: float = 0.25
+const MAX_LEAD_WIN_RATE: float = 0.75
+const MIN_HAIRPIN_RATE: float = 0.90
+const MIN_OVERTAKE_RATE: float = 0.50
+const MIN_CLOSE_RATE: float = 0.55
+const CLOSE_GAP_M: float = 20.0
+const SIGNATURE_MOVES: Array[String] = ["gutter_hook", "blind_attack", "late_brake", "defensive_block"]
+
+var _shard: int = 0
+var _shard_count: int = 1
+var _seeds: int = 2
+var _out_dir: String = "build/balance"
+var _aggregate: bool = false
+var _rule_filter: String = ""  # substring of rule_id, for quick tuning runs
+var _expected: int = 0
+
+var _stage: RaceStage = null
+var _jobs: Array[Dictionary] = []
+var _job: Dictionary = {}
+var _results: Array[Dictionary] = []
+var _boot_frames: int = 0
+var _playing: bool = false
+
+var _elapsed: float = 0.0
+var _close_sec: float = 0.0
+var _overtakes: int = 0
+var _hairpin: bool = false
+var _moves: Dictionary = {}
+
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--shard="):
+			var parts := arg.trim_prefix("--shard=").split("/")
+			_shard = int(parts[0])
+			_shard_count = maxi(1, int(parts[1]))
+		elif arg.begins_with("--seeds="):
+			_seeds = maxi(1, int(arg.trim_prefix("--seeds=")))
+		elif arg.begins_with("--out="):
+			_out_dir = arg.trim_prefix("--out=")
+		elif arg.begins_with("--rules="):
+			_rule_filter = arg.trim_prefix("--rules=")
+		elif arg == "--aggregate":
+			_aggregate = true
+
+	if _aggregate:
+		get_tree().quit(0 if _judge() else 1)
+		return
+
+	WorldSim.auto_challenges_enabled = false
+	SimClock.set_process(false)
+	_build_jobs()
+	EventBus.overtake_occurred.connect(func(_slot: int, _kmh: float) -> void: _overtakes += 1)
+	EventBus.maneuver_triggered.connect(func(_slot: int, id: StringName, _key: String) -> void:
+		_moves[String(id)] = int(_moves.get(String(id), 0)) + 1
+	)
+	_stage = (load("res://scenes/main.tscn") as PackedScene).instantiate() as RaceStage
+	add_child(_stage)
+
+
+func _build_jobs() -> void:
+	var index := 0
+	for s in range(_seeds):
+		for r in range(WorldSim.rules.size()):
+			if not _rule_filter.is_empty() and not String(WorldSim.rules[r].rule_id).contains(_rule_filter):
+				continue
+			for a in range(WorldSim.drivers.size()):
+				for b in range(WorldSim.drivers.size()):
+					if a == b:
+						continue
+					if index % _shard_count == _shard:
+						_jobs.append({"a": a, "b": b, "rule": r, "seed": 1000 + index})
+					index += 1
+	_expected = index
+
+
+func _physics_process(delta: float) -> void:
+	if _stage == null:
+		return
+	Engine.time_scale = 1.0
+	if not _playing:
+		_boot_frames += 1
+		if _boot_frames > 3:
+			_start_next()
+		return
+
+	var va := _stage.vehicle_a
+	var vb := _stage.vehicle_b
+	_elapsed += delta
+	if absf(va.track_progress_m - vb.track_progress_m) < CLOSE_GAP_M:
+		_close_sec += delta
+	for v: TougeVehicle in [va, vb]:
+		if v.current_sector != null and v.current_sector.curvature_type == TrackSector.CurvatureType.CONSECUTIVE_HAIRPINS:
+			_hairpin = true
+
+	var rc := _stage.rule_controller
+	var finished := rc.state == RaceRuleController.State.RACE_FINISHED
+	if finished or _elapsed > MAX_MATCH_SEC:
+		_results.append({
+			"a": String(va.driver_profile.driver_id),
+			"b": String(vb.driver_profile.driver_id),
+			"rule": String(rc.rule.rule_id),
+			"seed": _job["seed"],
+			"finished": finished,
+			"winner_slot": rc.winner_slot,
+			"reason": rc.finish_reason_key,
+			"rounds": rc.round_index,
+			"elapsed_s": snappedf(_elapsed, 0.1),
+			"close_ratio": snappedf(_close_sec / maxf(_elapsed, 0.1), 0.01),
+			"overtakes": _overtakes,
+			"hairpin": _hairpin,
+			"moves": _moves.duplicate(),
+		})
+		_start_next()
+
+
+func _start_next() -> void:
+	if _jobs.is_empty():
+		_write_shard()
+		_stage = null
+		get_tree().quit(0)
+		return
+	_job = _jobs.pop_front()
+	_elapsed = 0.0
+	_close_sec = 0.0
+	_overtakes = 0
+	_hairpin = false
+	_moves.clear()
+	var rule := WorldSim.rules[int(_job["rule"])].duplicate() as RaceRule
+	rule.enable_dramatic_slowmo = false
+	# Same stakes for every match, whatever was played before in this shard.
+	for key: String in WorldSim.rivalry_matrix:
+		WorldSim.rivalry_matrix[key] = 0.7
+	WorldSim.home_turf_owner[WorldSim.track_data.track_id] = WorldSim.track_data.default_owner_driver_id
+	_stage.start_race(WorldSim.drivers[int(_job["a"])], WorldSim.drivers[int(_job["b"])], rule, int(_job["seed"]))
+	_stage.rule_controller.begin_race_immediately()
+	_playing = true
+
+
+func _write_shard() -> void:
+	DirAccess.make_dir_recursive_absolute(_out_dir)
+	var f := FileAccess.open("%s/shard_%d.json" % [_out_dir, _shard], FileAccess.WRITE)
+	f.store_string(JSON.stringify({"expected": _expected, "results": _results}, "\t"))
+	f.close()
+
+
+func _judge() -> bool:
+	var all: Array[Dictionary] = []
+	var expected := 0
+	for file_name in DirAccess.get_files_at(_out_dir):
+		if file_name.begins_with("shard_") and file_name.ends_with(".json"):
+			var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/%s" % [_out_dir, file_name]))
+			expected = int(data["expected"])
+			for r: Dictionary in data["results"]:
+				all.append(r)
+
+	var fails: Array[String] = []
+	if all.is_empty() or all.size() != expected:
+		print("FAIL: expected %d matches, found %d (a shard crashed?)" % [expected, all.size()])
+		return false
+
+	print("=== Spectacle & Balance Gate: %d matches ===" % all.size())
+	for d in WorldSim.drivers:
+		var id := String(d.driver_id)
+		var played := all.filter(func(r: Dictionary) -> bool: return r["a"] == id or r["b"] == id)
+		var won := played.filter(func(r: Dictionary) -> bool: return _winner_of(r) == id)
+		var line := "%-10s" % id
+		for direction: String in ["downhill", "uphill"]:
+			var dir_played := played.filter(func(r: Dictionary) -> bool: return String(r["rule"]).ends_with(direction))
+			var dir_won := won.filter(func(r: Dictionary) -> bool: return String(r["rule"]).ends_with(direction))
+			line += " %s %d/%d" % [direction, dir_won.size(), dir_played.size()]
+		_check(fails, "win rate %s" % line, _ratio(won, played), MIN_WIN_RATE, MAX_WIN_RATE)
+
+	for rule in WorldSim.rules:
+		var of_rule := all.filter(func(r: Dictionary) -> bool: return r["rule"] == String(rule.rule_id))
+		if of_rule.is_empty():
+			continue
+		var lead_won := of_rule.filter(func(r: Dictionary) -> bool: return int(r["winner_slot"]) == 0)
+		_check(fails, "%s: grid slot A wins" % rule.rule_id, _ratio(lead_won, of_rule), MIN_LEAD_WIN_RATE, MAX_LEAD_WIN_RATE)
+		var times: Array = of_rule.map(func(r: Dictionary) -> float: return float(r["elapsed_s"]))
+		times.sort()
+		var reasons := {}
+		for r in of_rule:
+			reasons[r["reason"]] = int(reasons.get(r["reason"], 0)) + 1
+		print("       time %.0f / %.0f / %.0f s (min/median/max)  %s" % [times[0], times[times.size() / 2], times[-1], reasons])
+
+	_check(fails, "matches reaching the hairpins", _ratio(all.filter(func(r: Dictionary) -> bool: return r["hairpin"]), all), MIN_HAIRPIN_RATE, 1.0)
+	_check(fails, "matches with an overtake", _ratio(all.filter(func(r: Dictionary) -> bool: return int(r["overtakes"]) > 0), all), MIN_OVERTAKE_RATE, 1.0)
+	var close_sum := 0.0
+	for r in all:
+		close_sum += float(r["close_ratio"])
+	_check(fails, "race time within %.0f m" % CLOSE_GAP_M, close_sum / all.size(), MIN_CLOSE_RATE, 1.0)
+
+	var moves := {}
+	for r in all:
+		if not bool(r["finished"]):
+			fails.append("%s vs %s (%s) never finished" % [r["a"], r["b"], r["rule"]])
+		for id: String in r["moves"]:
+			moves[id] = int(moves.get(id, 0)) + int(r["moves"][id])
+	print("       moves %s" % moves)
+	for id in SIGNATURE_MOVES:
+		if int(moves.get(id, 0)) * 4 < all.size():
+			fails.append("signature move %s is almost never seen (%d)" % [id, int(moves.get(id, 0))])
+
+	for f in fails:
+		print("FAIL: " + f)
+	print("BALANCE GATE: %s" % ("PASS" if fails.is_empty() else "FAIL"))
+	return fails.is_empty()
+
+
+func _winner_of(r: Dictionary) -> String:
+	return str(r["a"] if int(r["winner_slot"]) == 0 else r["b"])
+
+
+func _ratio(part: Array, whole: Array) -> float:
+	return float(part.size()) / maxf(float(whole.size()), 1.0)
+
+
+func _check(fails: Array[String], label: String, value: float, lo: float, hi: float) -> void:
+	var ok := value >= lo and value <= hi
+	print("[%s] %-62s %3.0f%%  (allowed %.0f-%.0f%%)" % ["ok" if ok else "!!", label, value * 100.0, lo * 100.0, hi * 100.0])
+	if not ok:
+		fails.append("%s = %.0f%%" % [label.strip_edges(), value * 100.0])

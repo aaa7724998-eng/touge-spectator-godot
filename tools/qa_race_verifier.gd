@@ -2,7 +2,7 @@ extends SceneTree
 
 ## Headless Touge Race Quality Gate Verifier
 ## Usage:
-##   godot --headless --path . --fixed-fps 120 --script res://tools/qa_race_verifier.gd -- --json-out=build/qa_race_report.json [--seeds=2]
+##   godot --headless --path . --fixed-fps 120 --script res://tools/qa_race_verifier.gd -- --json-out=build/qa_race_report.json [--seeds=2] [--shard=0/4]
 
 const FINISH_MARGIN_M: float = 60.0
 const MAX_SIM_SECONDS: float = 155.0
@@ -61,6 +61,8 @@ var _stage: Node = null
 var _json_out_path: String = "build/qa_race_report.json"
 var _seed_list: Array[int] = [101, 202]
 var _scenarios: Array[Dictionary] = []
+var _shard: int = 0
+var _shard_count: int = 1
 var _current_idx: int = -1
 var _results: Array[Dictionary] = []
 
@@ -109,6 +111,10 @@ func _parse_args() -> void:
 	for arg in user_args:
 		if arg.begins_with("--json-out="):
 			_json_out_path = arg.substr("--json-out=".length()).strip_edges()
+		elif arg.begins_with("--shard="):
+			var parts := arg.trim_prefix("--shard=").split("/")
+			_shard = int(parts[0])
+			_shard_count = maxi(1, int(parts[1]))
 		elif arg.begins_with("--seeds="):
 			var n := int(arg.substr("--seeds=".length()).strip_edges())
 			if n >= 1:
@@ -176,6 +182,11 @@ func _build_scenarios() -> void:
 			"is_full_course": false,
 			"seed": 101,
 		})
+	if _shard_count > 1:
+		var mine: Array[Dictionary] = []
+		for i in range(_shard, _scenarios.size(), _shard_count):
+			mine.append(_scenarios[i])
+		_scenarios = mine
 
 
 func _physics_process(delta: float) -> bool:

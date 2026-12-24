@@ -134,6 +134,8 @@ func _stage_default_showcase() -> void:
 
 
 func stage_matchup_preview(driver_a: DriverProfile, driver_b: DriverProfile, rule: RaceRule) -> void:
+	# A match left mid-way must not keep running (and scoring) behind the menus.
+	rule_controller.abort_match()
 	SimClock.reset_immediate()
 	_current_driver_a = driver_a
 	_current_driver_b = driver_b
@@ -191,6 +193,11 @@ func start_race(
 	var seed_b := (seed_value * 31 + 2) if seed_value >= 0 else -1
 	brain_a.setup(vehicle_a, vehicle_b, driver_a, track_query, seed_a, allow_final_gamble)
 	brain_b.setup(vehicle_b, vehicle_a, driver_b, track_query, seed_b, allow_final_gamble)
+	var tension := WorldSim.get_rivalry(driver_a.driver_id, driver_b.driver_id)
+	var turf_owner := WorldSim.get_turf_owner_id()
+	var can_stalk := rule.format_type != RaceRule.FormatType.SIDE_BY_SIDE_STANDING
+	brain_a.set_match_context(tension, turf_owner == driver_a.driver_id, can_stalk)
+	brain_b.set_match_context(tension, turf_owner == driver_b.driver_id, can_stalk)
 
 	var all_smoke: Array[GPUParticles3D] = []
 	all_smoke.append_array(vehicle_a.get_smoke_particles())

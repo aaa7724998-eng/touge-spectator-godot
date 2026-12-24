@@ -26,7 +26,7 @@ var _feed_items: Array[Dictionary] = []
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_ui()
 	refresh_feed()
@@ -35,7 +35,7 @@ func _ready() -> void:
 func _build_ui() -> void:
 	# Subtle dark gradient-style scrim so 3D night touge still breathes behind the feed
 	var scrim := ColorRect.new()
-	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	scrim.color = Color(0.02, 0.03, 0.07, 0.62)
 	add_child(scrim)
 
@@ -100,7 +100,7 @@ func _build_ui() -> void:
 
 	# Feed view (scrollable vertical rivalry feed)
 	var scroll := ScrollContainer.new()
-	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	body.add_child(scroll)
 	_feed_view = scroll
@@ -130,7 +130,7 @@ func _build_ui() -> void:
 
 	# Custom matchup view
 	var cust_panel := PanelContainer.new()
-	cust_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cust_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	cust_panel.add_theme_stylebox_override("panel", TougeUIStyle.make_panel_style(TougeUIStyle.BG_CARD, TougeUIStyle.BORDER_SUBTLE, 18, 3, 3, 3, 3, 28, 28))
 	cust_panel.visible = false
 	body.add_child(cust_panel)
@@ -302,6 +302,7 @@ func _on_primary_cta() -> void:
 		var db := WorldSim.drivers[clampi(ib, 0, WorldSim.drivers.size() - 1)]
 		var r := WorldSim.rules[clampi(_opt_rule.selected, 0, WorldSim.rules.size() - 1)]
 		ThermalGovernor.set_preferred_fps_cap(_fps_values[clampi(_opt_fps.selected, 0, _fps_values.size() - 1)])
+		WorldSim.save_state()
 		challenge_selected.emit(da, db, r, "RIVALRY_REASON_REVENGE")
 	elif not _feed_items.is_empty():
 		var item: Dictionary = _feed_items[0]

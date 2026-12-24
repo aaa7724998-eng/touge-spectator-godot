@@ -144,19 +144,13 @@ static func build_car_visuals(spec: VehicleSpec) -> Dictionary:
 	# Taillight ribbons (Godot 4.8 native Trail3D!)
 	var trails: Array[Node3D] = []
 	if ClassDB.class_exists(&"Trail3D"):
-		var trail_mat := StandardMaterial3D.new()
-		trail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		trail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		trail_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		trail_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		trail_mat.albedo_color = Color(2.4, 0.16, 0.18, 0.85)
 		for side_x in [-width * 0.34, width * 0.34]:
 			var trail := ClassDB.instantiate(&"Trail3D") as Node3D
 			trail.position = Vector3(side_x, 0.40, length * 0.5 + 0.06)
 			trail.set("lifetime", 0.32)
 			trail.set("width", 0.16)
 			trail.set("min_section_length", 0.25)
-			trail.set("material", trail_mat)
+			trail.set("color", Color(1.0, 0.10, 0.08, 0.70))
 			trail.set("emitting", true)
 			root.add_child(trail)
 			trails.append(trail)
