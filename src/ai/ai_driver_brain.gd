@@ -59,6 +59,8 @@ var track_query: TrackQueryService = null
 var evaluator := ManeuverEvaluator.new()
 var form := RaceForm.new()
 var drift_plan := DriftPlan.new()
+const WALL_FORESIGHT_S: float = 0.35
+const WALL_EASE_M: float = 0.5
 var _line: int = TrackQueryService.Line.GRIP   # this driver's own line
 var _drain_line: int = TrackQueryService.Line.GUTTER
 var pass_plan := OvertakePlan.new()
@@ -583,6 +585,7 @@ func _physics_process(delta: float) -> void:
 		var share := smoothstep(20.0, 36.0, vehicle.speed_kmh)
 		if slide_deg * vehicle.lateral_offset_m > 0.0:
 			share *= 1.0 - 0.45 * smoothstep(2.6, 3.8, absf(vehicle.lateral_offset_m))  # tail near the barrier
+			share *= lerpf(0.6, 1.0, _get_wall_ease())
 		target_slip_deg = slide_deg * share
 		if _drift_blocking:
 			target_slip_deg += signf(slide_deg) * DRIFT_BLOCK_ANGLE_DEG
@@ -682,6 +685,9 @@ func _physics_process(delta: float) -> void:
 	# Out of a bend a good driver feeds in only the power the tires have left over from cornering.
 	throttle = minf(throttle, maxf(vehicle.drive_room, 0.4 if _pull_straight_s > 0.0 else 0.15))
 
+	# Being carried towards the barrier: lift, and the car tucks back in.
+	throttle = minf(throttle, lerpf(0.1, 1.0, _get_wall_ease()))
+
 	if left_foot:
 		throttle = maxf(throttle, LEFT_FOOT_THROTTLE)
 		brake = maxf(brake, LEFT_FOOT_BRAKE)
@@ -709,6 +715,19 @@ func _physics_process(delta: float) -> void:
 	vehicle.throttle_input = lerpf(vehicle.throttle_input, throttle, clampf(delta * 10.0, 0.0, 1.0))
 	vehicle.brake_input = lerpf(vehicle.brake_input, brake, clampf(delta * 12.0, 0.0, 1.0))
 	vehicle.handbrake_input = want_handbrake
+
+
+## 1 = plenty of room, 0 = the car's corner is about to touch the barrier it is moving towards.
+func _get_wall_ease() -> float:
+	var sample := track_query.sample_at(vehicle.track_progress_m)
+	var road_right := (sample["right"] as Vector3)
+	var outward := vehicle.linear_velocity.dot(road_right) * signf(vehicle.lateral_offset_m)
+	if outward <= 0.0:
+		return 1.0
+	var slip := deg_to_rad(absf(vehicle.slip_angle_deg))
+	var reach := TougeVehicle.BODY_HALF_WIDTH * cos(slip) + TougeVehicle.BODY_HALF_LENGTH * sin(slip)
+	var spare := float(sample["width"]) * 0.5 - absf(vehicle.lateral_offset_m) - outward * WALL_FORESIGHT_S - reach
+	return smoothstep(0.0, WALL_EASE_M, spare)
 
 
 ## Returns true while the trick is on, from the pull on the handbrake to the car being straight.
