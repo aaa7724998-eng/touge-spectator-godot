@@ -9,6 +9,8 @@ extends Node
 ##   res://tools/balance_gate.tscn -- --aggregate --out=build/balance             (judge all shards)
 
 const MAX_MATCH_SEC: float = 1500.0
+const FULL_SAMPLE: int = 12            # below this a road says nothing about a driver
+const MIN_ROAD_WIN_RATE: float = 0.05
 const MIN_WIN_RATE: float = 0.28
 const MAX_WIN_RATE: float = 0.72
 const MIN_LEAD_WIN_RATE: float = 0.25
@@ -248,17 +250,21 @@ func _judge() -> bool:
 		var played := all.filter(func(r: Dictionary) -> bool: return r["a"] == id or r["b"] == id)
 		var won := played.filter(func(r: Dictionary) -> bool: return _winner_of(r) == id)
 		var line := "%-10s" % id
+		var dir_rates: Array[float] = []
 		for direction: String in ["downhill", "uphill"]:
-			var dir_played := played.filter(func(r: Dictionary) -> bool: return String(r["rule"]).ends_with(direction))
-			var dir_won := won.filter(func(r: Dictionary) -> bool: return String(r["rule"]).ends_with(direction))
+			var dir_played := played.filter(func(r: Dictionary) -> bool: return _is_downhill(r) == (direction == "downhill"))
+			var dir_won := won.filter(func(r: Dictionary) -> bool: return _is_downhill(r) == (direction == "downhill"))
+			dir_rates.append(_ratio(dir_won, dir_played))
+			if dir_played.size() >= FULL_SAMPLE:
+				# Strong and weak roads are character, a foregone conclusion is not worth watching.
+				_check(fails, "%s %s: neither certain nor hopeless" % [id, direction], dir_rates[-1], MIN_ROAD_WIN_RATE, 1.0 - MIN_ROAD_WIN_RATE)
 			line += " %s %d/%d" % [direction, dir_won.size(), dir_played.size()]
 		var hits := 0
 		for r in played:
 			hits += int(r["wall_hits"][0 if r["a"] == id else 1])
 		line += "  barrier hits %.1f/match" % (float(hits) / maxf(played.size(), 1.0))
 		if d.drifts_downhill_only and played.size() >= 40:
-			var share := _ratio(won.filter(func(r: Dictionary) -> bool: return String(r["rule"]).ends_with("downhill")), won)
-			_check(fails, "%s: share of wins taken downhill" % id, share, 0.5, 1.0)
+			_check(fails, "%s: downhill minus uphill win rate" % id, dir_rates[0] - dir_rates[1], 0.0, 1.0)
 		_check(fails, "win rate %s" % line, _ratio(won, played), MIN_WIN_RATE, MAX_WIN_RATE)
 
 	for rule in WorldSim.rules:
@@ -328,6 +334,13 @@ func _winner_of(r: Dictionary) -> String:
 
 func _ratio(part: Array, whole: Array) -> float:
 	return float(part.size()) / maxf(float(whole.size()), 1.0)
+
+
+func _is_downhill(result: Dictionary) -> bool:
+	for rule in WorldSim.rules:
+		if String(rule.rule_id) == result["rule"]:
+			return rule.direction == RaceRule.Direction.DOWNHILL
+	return true
 
 
 func _check(fails: Array[String], label: String, value: float, lo: float, hi: float, as_percent: bool = true) -> void:

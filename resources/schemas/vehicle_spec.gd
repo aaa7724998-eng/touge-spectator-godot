@@ -57,7 +57,7 @@ enum Drivetrain { FR, FF, AWD, MR }
 func get_traction_share() -> float:
 	match drivetrain:
 		Drivetrain.AWD:
-			return 0.96
+			return 0.88
 		Drivetrain.MR:
 			return 0.66
 		Drivetrain.FR:

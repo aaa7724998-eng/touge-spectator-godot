@@ -138,7 +138,7 @@ static func share_grip(x: float, y: float, budget: float = 1.0) -> float:
 
 ## The road's grade alone moves weight: climbing sits the car on its rear wheels (the nose goes
 ## light and washes out, the tail cannot be thrown), diving puts it on the front ones.
-const GRADE_LOAD_SHIFT: float = 0.45
+const GRADE_LOAD_SHIFT: float = 0.32
 
 
 ## How much of its usual load an axle carries on this grade (+ = climbing). 1 = as on the flat.

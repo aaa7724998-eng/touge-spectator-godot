@@ -11,6 +11,7 @@ const MIN_CORNER_SPEED_MPS: float = 7.0
 const BRAKE_LOOKAHEAD_M: float = 132.0
 const BRAKE_USE: float = 0.74              # share of the possible deceleration drivers plan with
 
+const NOSE_HEAVY_CLIMB: float = 29.0
 const GUTTER_RAIL_SHARE: float = 0.55      # share of the drain's pull drivers dare to count on
 
 ## Sliding rotates the car early and lets the driver stand on the throttle through a hairpin.
@@ -96,7 +97,10 @@ static func compute_target_state(
 			var mu := corner_mu * SimcadeTireModel.get_corner_multiplier(spec, abs_road) * get_style_grip_share(driver.preferred_style, abs_road)
 			# Every car turns with its front tires; an FF car asks everything of them.
 			var grade := SimcadeTireModel.get_grade_load(query.sample_slope_at(at), true)
-			mu *= grade if spec.drivetrain == VehicleSpec.Drivetrain.FF else lerpf(1.0, grade, 0.5)
+			var felt := 1.0 if spec.drivetrain == VehicleSpec.Drivetrain.FF else 0.5
+			if grade < 1.0:
+				felt += (spec.front_push - 1.0) * NOSE_HEAVY_CLIMB  # a nose-heavy car, gone light, pushes worst
+			mu *= 1.0 + (grade - 1.0) * felt
 			mu += (gutter_bonus + GUTTER_RAIL_SHARE * TougeVehicle.GUTTER_RAIL_ACCEL / GRAVITY) * gutter_weight * tight
 			var v_corner := sqrt(mu * GRAVITY / curv) * pace_mult
 			if active_maneuver == &"late_brake" or active_maneuver == &"final_gamble":
