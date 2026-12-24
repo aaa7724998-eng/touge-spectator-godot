@@ -209,6 +209,53 @@ static func _three_point_curvature(a: Vector2, b: Vector2, c: Vector2) -> float:
 	return 2.0 * ab.cross(bc) / maxf(ab.length() * bc.length() * (c - a).length(), 0.0001)
 
 
+## Registers a line of someone's own (lateral offsets in the active direction, one every step_m) and
+## returns the number the line functions know it by.
+func add_line(lats: PackedFloat32Array, step_m: float) -> int:
+	var n := _positions.size()
+	var is_up := active_direction == RaceRule.Direction.UPHILL
+	var own := PackedFloat32Array()
+	own.resize(n)
+	for i in range(n):
+		var at := i * SAMPLE_STEP_M
+		var f := clampf((total_length_m - at if is_up else at) / step_m, 0.0, lats.size() - 1.0)
+		var k := int(f)
+		var last := lats.size() - 1
+		var lat := cubic_interpolate(lats[k], lats[mini(k + 1, last)], lats[maxi(k - 1, 0)], lats[mini(k + 2, last)], f - k)
+		own[i] = -lat if is_up else lat
+	_line_lats.append(own)
+	_line_curvs.append(_measure_line_curvature(own))
+	return _line_lats.size() - 1
+
+
+## Forget the lines of earlier races.
+func clear_own_lines() -> void:
+	_line_lats.resize(Line.size())
+	_line_curvs.resize(Line.size())
+
+
+## Furthest left (x) and right (y) any part of a car may go here if it keeps clear_m from the
+## barriers and its wheels out of the drain (using that is a decision, not a habit). Active direction.
+func get_room(active_dist_m: float, clear_m: float) -> Vector2:
+	var s := sample_at(active_dist_m)
+	var half := float(s["width"]) * 0.5
+	var room := Vector2(-(half - clear_m), half - clear_m)
+	if int(s["gutter_side"]) == TrackSector.GutterSide.NONE:
+		return room
+	var peak := 0.0
+	for k in range(-7, 8):
+		var c := curvature_at(active_dist_m + k * SAMPLE_STEP_M)
+		if absf(c) > absf(peak):
+			peak = c
+	if absf(peak) > 0.004:
+		var dry := half - maxf(clear_m, KEEP_OFF_GUTTER_M - TougeVehicle.BODY_HALF_WIDTH - 0.06)
+		if peak > 0.0:
+			room.y = minf(room.y, dry)
+		else:
+			room.x = maxf(room.x, -dry)
+	return room
+
+
 func _line_point(i: int, lat: float) -> Vector2:
 	return Vector2(_positions[i].x + _rights[i].x * lat, _positions[i].z + _rights[i].z * lat)
 
@@ -229,12 +276,12 @@ func _measure_line_curvature(lats: PackedFloat32Array) -> PackedFloat32Array:
 
 
 ## Lateral offset (+ = right in the active direction) of a racing line, interpolated.
-func line_lat_at(active_dist_m: float, line: Line) -> float:
+func line_lat_at(active_dist_m: float, line: int) -> float:
 	return _sample_line(_line_lats[line], active_dist_m)
 
 
 ## Signed curvature actually driven on that line (+ = right turn in the active direction).
-func line_curvature_at(active_dist_m: float, line: Line) -> float:
+func line_curvature_at(active_dist_m: float, line: int) -> float:
 	return _sample_line(_line_curvs[line], active_dist_m)
 
 

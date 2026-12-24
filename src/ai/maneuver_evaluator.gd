@@ -88,7 +88,7 @@ func evaluate(
 				newly_triggered = true
 
 		# 1. Gutter Hook (水溝蓋跑法！)
-		if active_maneuver == &"" and sector != null and sector.gutter_side != TrackSector.GutterSide.NONE and abs_curv > GUTTER_MIN_CURVATURE and dist_to_peak > 12.0 and dist_to_peak < 50.0:
+		if active_maneuver == &"" and sector != null and sector.gutter_side != TrackSector.GutterSide.NONE and abs_curv > GUTTER_MIN_CURVATURE and dist_to_peak > 32.0 and dist_to_peak < 70.0:
 			var side_ok := (
 				sector.gutter_side == TrackSector.GutterSide.BOTH
 				or (sector.gutter_side == TrackSector.GutterSide.LEFT and signed_curv < 0.0)
@@ -96,7 +96,7 @@ func evaluate(
 			)
 			if side_ok:
 				var s_gh := driver.gutter_hook_affinity * 1.15 + rng.randf_range(0.0, 0.22)
-				scores.append({"id": &"gutter_hook", "key": "MOVE_GUTTER_HOOK", "score": s_gh, "dur": 4.4})
+				scores.append({"id": &"gutter_hook", "key": "MOVE_GUTTER_HOOK", "score": s_gh, "dur": 5.0})
 
 		# 2. Blind Attack (關燈偷襲！) — chasing closely
 		if attack_allowed and active_maneuver == &"" and opponent_gap_m > 3.5 and opponent_gap_m < 22.0 and (sector == null or sector.has_blind_crest or abs_curv < 0.030):

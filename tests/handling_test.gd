@@ -92,7 +92,7 @@ func _setup(driver: DriverProfile, rule: RaceRule) -> void:
 
 
 func _drive(from_m: float, to_m: float, speed: float, move: StringName) -> Dictionary:
-	_car.place_on_track(from_m, _query.line_lat_at(from_m, RacingLinePlanner.get_base_line(_brain.driver_profile.preferred_style)))
+	_car.place_on_track(from_m, _query.line_lat_at(from_m, _brain._line))
 	_car.race_frozen = false
 	_car.linear_velocity = -_car.global_transform.basis.z * speed
 	_brain.evaluator.active_maneuver = move

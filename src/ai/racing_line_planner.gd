@@ -9,9 +9,12 @@ const GRAVITY: float = 9.81
 const MAX_SPEED_MPS: float = 56.0          # beyond what any car reaches here: power decides, not a cap
 const MIN_CORNER_SPEED_MPS: float = 7.0
 const BRAKE_LOOKAHEAD_M: float = 132.0
-const BRAKE_USE: float = 0.74              # share of the possible deceleration drivers plan with
+const PROFILE_STEP_M: float = 3.0
+const CONTROL_LAG_S: float = 0.10         # from deciding to the car doing it
+const BRAKE_USE: float = 0.86              # share of the possible deceleration drivers plan with
 
 const NOSE_HEAVY_CLIMB: float = 29.0
+const GUTTER_LINE_SHARE: float = 0.35      # only the apex is driven in the drain
 const GUTTER_RAIL_SHARE: float = 0.55      # share of the drain's pull drivers dare to count on
 
 ## Sliding rotates the car early and lets the driver stand on the throttle through a hairpin.
@@ -39,8 +42,32 @@ static func get_style_grip_share(style: DriverProfile.DrivingStyle, abs_curvatur
 			return 1.0
 
 
-static func get_base_line(style: DriverProfile.DrivingStyle) -> TrackQueryService.Line:
+static func get_style_line(style: DriverProfile.DrivingStyle) -> TrackQueryService.Line:
 	return TrackQueryService.Line.GRIP if style == DriverProfile.DrivingStyle.GRIP else TrackQueryService.Line.DRIFT
+
+
+static func _get_brake_accel(spec: VehicleSpec, tires: SimcadeTireModel, surface_mu: float = 1.0) -> float:
+	return minf(spec.max_brake_force_n * tires.get_brake_fade_multiplier() / spec.mass_kg, (spec.front_grip_coeff + spec.rear_grip_coeff) * 0.5 * surface_mu * GRAVITY)
+
+
+## How hard this driver plans to brake in a straight line on the flat, m/s².
+static func get_planned_decel(driver: DriverProfile, spec: VehicleSpec, tires: SimcadeTireModel) -> float:
+	return _get_brake_accel(spec, tires) * (BRAKE_USE + float(STYLE_BRAKE_USE[driver.preferred_style]) * 0.5)
+
+
+## Sideways grip, in g, that this driver counts on at this spot of the road.
+static func get_corner_grip(query: TrackQueryService, at: float, driver: DriverProfile, spec: VehicleSpec, tires: SimcadeTireModel) -> float:
+	var abs_road := absf(query.curvature_at(at))
+	var tire_mu := (spec.front_grip_coeff + spec.rear_grip_coeff) * 0.5
+	var risk_mult := lerpf(0.86, 0.92, driver.risk_tolerance)
+	var mu := tire_mu * tires.get_tire_grip_multiplier() * tires.get_front_wear_grip() * risk_mult / pow(spec.front_push, 1.5)
+	mu *= SimcadeTireModel.get_corner_multiplier(spec, abs_road) * get_style_grip_share(driver.preferred_style, abs_road)
+	# Every car turns with its front tires; an FF car asks everything of them.
+	var grade := SimcadeTireModel.get_grade_load(query.sample_slope_at(at), true)
+	var felt := 1.0 if spec.drivetrain == VehicleSpec.Drivetrain.FF else 0.5
+	if grade < 1.0:
+		felt += (spec.front_push - 1.0) * NOSE_HEAVY_CLIMB  # a nose-heavy car, gone light, pushes worst
+	return mu * (1.0 + (grade - 1.0) * felt)
 
 
 ## gutter_weight: 0 = normal line, 1 = inside wheels in the drain.
@@ -57,18 +84,15 @@ static func compute_target_state(
 	tires: SimcadeTireModel,
 	gutter_weight: float = 0.0,
 	lat_shift_m: float = 0.0,
-	pace_mult: float = 1.0
+	pace_mult: float = 1.0,
+	own_line: int = -1
 ) -> Dictionary:
-	var line := get_base_line(driver.preferred_style)
+	var line := own_line if own_line >= 0 else int(get_style_line(driver.preferred_style))
 	var cur_sample := query.sample_at(progress_m)
 	var sector: TrackSector = cur_sample["sector"]
 	var surface_mu := sector.surface_friction_mult if sector != null else 1.0
 	var gutter_bonus := sector.gutter_hook_grip_bonus if sector != null else 0.0
-	var tire_mu := (spec.front_grip_coeff + spec.rear_grip_coeff) * 0.5 * surface_mu
-	var risk_mult := lerpf(0.86, 0.92, driver.risk_tolerance)
-	var corner_mu := tire_mu * tires.get_tire_grip_multiplier() * tires.get_front_wear_grip() * risk_mult / pow(spec.front_push, 1.5)
-
-	var brake_accel := minf(spec.max_brake_force_n * tires.get_brake_fade_multiplier() / spec.mass_kg, tire_mu * GRAVITY)
+	var brake_accel := _get_brake_accel(spec, tires, surface_mu)
 	var brake_use := BRAKE_USE
 	var style_brake := float(STYLE_BRAKE_USE[driver.preferred_style])
 	if active_maneuver == &"late_brake":
@@ -76,40 +100,46 @@ static func compute_target_state(
 	elif active_maneuver == &"final_gamble":
 		brake_use += 0.12
 
-	# Braking envelope: the slowest corner ahead that we could still not brake for decides.
-	var target_speed := MAX_SPEED_MPS
+	# Speed limit of every few metres ahead, then backwards from the far end: how fast can the car be
+	# here and still be slow enough there? Brakes and cornering share the tires (friction circle), so
+	# a driver brakes hard in a straight line and trails off the brakes while turning in.
 	var off_line := clampf(absf(lat_shift_m) / 2.0, 0.0, 1.0)
-	var reaction_m := 1.5 + speed_mps * 0.10
-	var d := 0.0
-	while d <= BRAKE_LOOKAHEAD_M:
-		var at := progress_m + d
+	var start_m := progress_m + speed_mps * CONTROL_LAG_S
+	var steps := int(BRAKE_LOOKAHEAD_M / PROFILE_STEP_M)
+	var ahead_speed := MAX_SPEED_MPS
+	var target_speed := MAX_SPEED_MPS
+	for i in range(steps, -1, -1):
+		var d := i * PROFILE_STEP_M
+		var at := start_m + d
 		var road_curv := query.curvature_at(at)
+		var abs_road := absf(road_curv)
+		var tight := TrackQueryService.hairpin_factor(abs_road)
 		var curv := absf(query.line_curvature_at(at, line))
 		if gutter_weight > 0.01 and d < 60.0:
-			curv = lerpf(curv, absf(query.line_curvature_at(at, TrackQueryService.Line.GUTTER)), gutter_weight)
+			curv = lerpf(curv, absf(query.line_curvature_at(at, TrackQueryService.Line.GUTTER)), gutter_weight * tight * GUTTER_LINE_SHARE)
 		if off_line > 0.05 and d < 40.0:
 			# Off the racing line the car follows the road's own bend at that offset.
 			var lat := query.line_lat_at(at, line) + lat_shift_m
-			curv = lerpf(curv, maxf(curv, absf(road_curv) / maxf(1.0 - road_curv * lat, 0.45)), off_line)
+			curv = lerpf(curv, maxf(curv, abs_road / maxf(1.0 - road_curv * lat, 0.45)), off_line)
+		var slope := query.sample_slope_at(at)
+		var v_corner := MAX_SPEED_MPS
 		if curv > 0.002:
-			var abs_road := absf(road_curv)
-			var tight := TrackQueryService.hairpin_factor(abs_road)
-			var mu := corner_mu * SimcadeTireModel.get_corner_multiplier(spec, abs_road) * get_style_grip_share(driver.preferred_style, abs_road)
-			# Every car turns with its front tires; an FF car asks everything of them.
-			var grade := SimcadeTireModel.get_grade_load(query.sample_slope_at(at), true)
-			var felt := 1.0 if spec.drivetrain == VehicleSpec.Drivetrain.FF else 0.5
-			if grade < 1.0:
-				felt += (spec.front_push - 1.0) * NOSE_HEAVY_CLIMB  # a nose-heavy car, gone light, pushes worst
-			mu *= 1.0 + (grade - 1.0) * felt
+			var mu := get_corner_grip(query, at, driver, spec, tires) * surface_mu
 			mu += (gutter_bonus + GUTTER_RAIL_SHARE * TougeVehicle.GUTTER_RAIL_ACCEL / GRAVITY) * gutter_weight * tight
-			var v_corner := sqrt(mu * GRAVITY / curv) * pace_mult
+			v_corner = minf(MAX_SPEED_MPS, sqrt(mu * GRAVITY / curv) * pace_mult)
 			if active_maneuver == &"late_brake" or active_maneuver == &"final_gamble":
 				v_corner *= 1.02
-			var slope_accel := query.sample_slope_at(progress_m + d * 0.5) * GRAVITY
-			# Thrown sideways, a car keeps slowing down while it turns: drift drivers brake later there.
-			var decel := maxf(3.0, brake_accel * (brake_use + style_brake * tight) + slope_accel)
-			target_speed = minf(target_speed, sqrt(v_corner * v_corner + 2.0 * decel * maxf(0.0, d - reaction_m)))
-		d += 3.0
+		var cornering := minf(ahead_speed / v_corner, 1.0)
+		var left_over := sqrt(maxf(1.0 - pow(cornering, 4.0), 0.0))
+		# Thrown sideways, a car keeps slowing down while it turns: drift drivers brake later there.
+		var decel := maxf(0.4, brake_accel * (brake_use + style_brake * tight) * left_over + slope * GRAVITY)
+		target_speed = minf(v_corner, sqrt(ahead_speed * ahead_speed + 2.0 * decel * PROFILE_STEP_M))
+		if i == 0:
+			break
+		ahead_speed = target_speed
+	# What the plan does right now: the driver's foot follows it instead of chasing the speed.
+	var planned_accel := (ahead_speed * ahead_speed - target_speed * target_speed) / (2.0 * PROFILE_STEP_M)
+	var brake_feed := clampf((-planned_accel - query.sample_slope_at(progress_m) * GRAVITY) / maxf(brake_accel, 1.0), 0.0, 1.0)
 
 	target_speed = clampf(target_speed, MIN_CORNER_SPEED_MPS, MAX_SPEED_MPS)
 
@@ -122,6 +152,7 @@ static func compute_target_state(
 
 	return {
 		"target_speed_mps": target_speed,
+		"brake_feed": brake_feed,
 		"target_lat": target_lat,
 		"lookahead_m": lookahead_m,
 		"line_curvature": query.line_curvature_at(progress_m + 2.0, line),

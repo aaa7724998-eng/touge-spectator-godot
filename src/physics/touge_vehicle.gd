@@ -11,6 +11,7 @@ var race_frozen: bool = false
 
 # Active simcade stability & drift envelope parameters (written by AIDriverBrain)
 var target_slip_angle_deg: float = 0.0     # signed: + = tail right / nose left (left drift)
+var target_slip_rate_deg: float = 0.0      # deg/s the wanted angle is changing
 var max_slip_envelope_deg: float = 34.0
 var is_grip_mode: bool = false
 var is_gamble_active: bool = false
@@ -45,6 +46,14 @@ const WORN_WARNING: float = 0.75
 ## Weight moves back under power and forward under braking: share of an axle's load per m/s².
 const LOAD_TRANSFER: float = 0.014
 const LOAD_TRANSFER_LAG: float = 7.0
+## Holding a slide: a spring towards the wanted angle AND a damper that stops the car exactly there.
+## (A spring alone swings past the angle and back, which looks like a wagging tail.)
+const SLIDE_HOLD_SPRING: float = 22.0       # 1/s²
+const SLIDE_HOLD_DAMPING: float = 9.4       # 1/s, critical for that spring
+const SLIDE_HOLD_MAX: float = 9.0           # rad/s²
+const SLIDE_HOLD_ASSIST: float = 3.0        # rad/s² of that which may come from anything but the tires
+const SLIDE_REAR_MIN: float = 0.15          # wheels spun up as hard as possible still hold a little
+const YAW_INERTIA_PER_KG: float = 1.55      # solid box, m*(w²+l²)/12
 const BODY_HALF_WIDTH: float = 0.82
 const BODY_HALF_LENGTH: float = 2.01
 
@@ -105,6 +114,10 @@ var rear_slide: float = 0.0         # the same at the back: oversteer
 var left_foot_braking: bool = false # brake and throttle together to set the car sliding
 var road_slope: float = 0.0         # grade in the driving direction, + = climbing
 var corner_grip: float = 1.0        # cornering multiplier in force right now, felt by the driver
+var rail_accel: float = 0.0         # m/s² the drain pulls the car round with, + = right
+var hold_push_now: float = 0.0      # rad/s² the driver is turning the body with to hold the slide
+var hold_assist: float = 0.0        # rad/s² of help holding the slide (telemetry: small is honest)
+var drive_accel: float = 0.0        # m/s² the driven wheels push with right now, along the car
 var drive_room: float = 1.0         # throttle the driven tires can take on top of the cornering
 var grip_use: float = 0.0           # 0..1+, how much of the tires is spoken for (busiest axle)
 var _worn_warned: Array[bool] = [false, false]
@@ -325,6 +338,8 @@ func place_on_track(dist_m: float, lat_offset_m: float) -> void:
 	_prev_forward_mps = 0.0
 	grip_use = 0.0
 	drive_room = 1.0
+	drive_accel = 0.0
+	target_slip_rate_deg = 0.0
 	left_foot_braking = false
 	front_slide = 0.0
 	rear_slide = 0.0
@@ -354,7 +369,7 @@ func _physics_process(delta: float) -> void:
 	track_progress_m = float(proj["distance_m"])
 	lateral_offset_m = float(proj["lateral_offset_m"])
 	var sample: Dictionary = proj["sample"]
-	current_curvature = float(sample["curvature"])
+	current_curvature = track_query.curvature_at(track_progress_m)
 	current_slope = float(sample["slope"])
 	current_sector = sample["sector"]
 	var surface_mult := current_sector.surface_friction_mult if current_sector != null else 1.0
@@ -392,6 +407,7 @@ func _physics_process(delta: float) -> void:
 	# Gutter hook: needs the inside wheels on the drain, and only pays off in tight corners
 	var corner_tightness := TrackQueryService.hairpin_factor(absf(current_curvature))
 	var target_gutter := 0.0
+	rail_accel = 0.0
 	var g_side := int(sample["gutter_side"])
 	if g_side != TrackSector.GutterSide.NONE and absf(current_curvature) > 0.005:
 		var inside := signf(current_curvature)
@@ -408,7 +424,9 @@ func _physics_process(delta: float) -> void:
 				target_gutter = 1.0
 				var outward_mps := -linear_velocity.dot(road_right) * inside
 				var pull := (from_edge - TrackQueryService.GUTTER_LINE_MARGIN_M) * 22.0 + outward_mps * 6.0
-				apply_central_force(road_right * (inside * vehicle_spec.mass_kg * clampf(pull, 0.0, GUTTER_RAIL_ACCEL) * _gutter_blend))
+				# Lets go gradually where the bend opens, so the wheel need not be snatched.
+				rail_accel = inside * clampf(pull, 0.0, GUTTER_RAIL_ACCEL) * _gutter_blend * smoothstep(0.5, 0.95, corner_tightness)
+				apply_central_force(road_right * (rail_accel * vehicle_spec.mass_kg))
 	_gutter_blend = lerpf(_gutter_blend, target_gutter, clampf(delta * 9.0, 0.0, 1.0))
 	is_gutter_hooked = _gutter_blend > 0.35 and corner_tightness > 0.5
 	var gutter_bonus_total := 0.0
@@ -452,9 +470,23 @@ func _physics_process(delta: float) -> void:
 	var scrub_n := 0.0  # how hard the tires hold the car back by going sideways
 	var travel_dir := linear_velocity.normalized() if speed_mps > 3.0 else forward_dir
 	var room := 1.0
+	var pushed_n := 0.0
 	var front_sliding := 0.0
 	var rear_sliding := 0.0
 	var drift_skill := driver_profile.drift_bias if driver_profile != null else 0.5
+
+	# Holding a slide is throttle work: spinning the driven wheels takes sideways grip away from the
+	# tail, so it neither snaps straight nor comes round, and what it gives up pushes the car on.
+	var yaw_now := angular_velocity.dot(up_dir)
+	var slip_now := rad_to_deg(atan2(lateral_speed, maxf(absf(forward_speed), 4.0)))
+	var hold := 0.0 if is_grip_mode or is_gamble_active or speed_mps < 6.0 else smoothstep(1.0, 6.0, absf(target_slip_angle_deg))
+	# The body turns as fast as the path does, plus as fast as the angle itself should change.
+	var spin_error := yaw_now + desired_yaw_rate - deg_to_rad(target_slip_rate_deg)
+	var hold_push := clampf(deg_to_rad(target_slip_angle_deg - slip_now) * SLIDE_HOLD_SPRING - spin_error * SLIDE_HOLD_DAMPING, -SLIDE_HOLD_MAX, SLIDE_HOLD_MAX)
+	hold_push_now = hold_push * hold
+	var hold_torque := hold_push * vehicle_spec.mass_kg * YAW_INERTIA_PER_KG
+	var front_side_n := 0.0
+	var rear_side_n := 0.0
 
 	for i in range(4):
 		var ray := _wheel_rays[i]
@@ -510,6 +542,10 @@ func _physics_process(delta: float) -> void:
 			corner_mult,
 			left_foot_braking
 		)
+		if hold > 0.0 and not is_front:
+			var wanted_n := (front_side_n + hold_torque / WHEEL_BASE_HALF) * 0.5
+			var held := clampf(wanted_n, minf(lat_force * SLIDE_REAR_MIN, lat_force), maxf(lat_force * SLIDE_REAR_MIN, lat_force))
+			lat_force = lerpf(lat_force, held, hold)
 		var long_force := axle_drive + brake_force
 		var long_limit := long_grip_n * axle_brake_share
 		if axle_drive > 0.0:
@@ -530,6 +566,11 @@ func _physics_process(delta: float) -> void:
 		share *= SimcadeTireModel.get_kinetic_grip(front_slide if is_front else rear_slide, is_front, drift_skill)
 		long_force *= share
 		lat_force *= share
+		pushed_n += maxf(long_force, 0.0)
+		if is_front:
+			front_side_n += (wheel_right * lat_force).dot(right_dir)
+		else:
+			rear_side_n += lat_force
 		peak_use = maxf(peak_use, demand)
 		scrub_n -= minf(0.0, (wheel_right * lat_force).dot(travel_dir))
 
@@ -563,6 +604,7 @@ func _physics_process(delta: float) -> void:
 		avg_slip_norm /= float(grounded_count)
 	front_slide = move_toward(front_slide, front_sliding, delta / (SimcadeTireModel.SLIDE_START_S if front_sliding > front_slide else (SimcadeTireModel.FRONT_BITE_HANDBRAKE_S if handbrake_input else SimcadeTireModel.FRONT_BITE_AGAIN_S)))
 	rear_slide = move_toward(rear_slide, rear_sliding, delta / (SimcadeTireModel.SLIDE_START_S if rear_sliding > rear_slide else SimcadeTireModel.REAR_BITE_AGAIN_S))
+	drive_accel = lerpf(drive_accel, pushed_n / vehicle_spec.mass_kg, clampf(delta * 12.0, 0.0, 1.0))
 	drive_room = lerpf(drive_room, room, clampf(delta * 12.0, 0.0, 1.0))
 	grip_use = lerpf(grip_use, peak_use, clampf(delta * 12.0, 0.0, 1.0))
 
@@ -587,7 +629,7 @@ func _physics_process(delta: float) -> void:
 		is_drifting = (absf(slip_angle_deg) > 11.0 and speed_kmh > 30.0)
 
 		# Approximate yaw moment of inertia (solid box ~ m*(w^2 + l^2)/12)
-		var yaw_inertia := vehicle_spec.mass_kg * 1.55
+		var yaw_inertia := vehicle_spec.mass_kg * YAW_INERTIA_PER_KG
 
 		# 1. Speed-scaled yaw-rate damping to kill wobbling and runaway spin momentum
 		var yaw_damp_gain := lerpf(3.2, 4.8, clampf(speed_mps / 35.0, 0.0, 1.0))
@@ -597,13 +639,17 @@ func _physics_process(delta: float) -> void:
 			yaw_damp_gain *= 2.6   # softly set-up drift cars would wag their tail on a lane change
 		elif drift_phase_name == &"RALLY":
 			yaw_damp_gain *= 1.8
-		elif absf(target_slip_angle_deg) > 10.0:
-			yaw_damp_gain *= 0.68
 		# Suppress yaw damping only slightly if gamble intentionally destabilizes
 		if is_gamble_active:
 			yaw_damp_gain *= 0.65
 		# Damps towards the turn the driver asks for, so it steadies the car without fighting corners.
-		apply_torque(-up_dir * ((yaw_rate + desired_yaw_rate) * yaw_inertia * yaw_damp_gain))
+		apply_torque(-up_dir * ((yaw_rate + desired_yaw_rate) * yaw_inertia * yaw_damp_gain * (1.0 - hold)))
+		if hold > 0.0:
+			var missing := hold_push - (rear_side_n - front_side_n) * WHEEL_BASE_HALF / yaw_inertia
+			hold_assist = clampf(missing, -SLIDE_HOLD_ASSIST, SLIDE_HOLD_ASSIST) * hold
+			apply_torque(up_dir * (hold_assist * yaw_inertia))
+		else:
+			hold_assist = 0.0
 
 		# 2. Active Drift Envelope & Target Slip Stabilizer (verified sign convention!):
 		#    slip_angle_deg > 0  => tail out RIGHT, nose LEFT  => restore nose RIGHT via -up_dir torque
@@ -611,10 +657,6 @@ func _physics_process(delta: float) -> void:
 		if speed_mps > 6.0 and not is_gamble_active:
 			var slip_err_deg := 0.0
 			if not is_grip_mode and absf(target_slip_angle_deg) > 2.0:
-				# Controlled Drift Sustain: hold car squarely inside golden slip-angle window (15°-35°)
-				var sustain_err := slip_angle_deg - target_slip_angle_deg
-				var k_sustain := 0.88 * vehicle_spec.drift_assist_damping
-				apply_torque(-up_dir * (clampf(sustain_err, -30.0, 30.0) * k_sustain * yaw_inertia))
 				# Extra runaway guard when drifting past outer envelope
 				if absf(slip_angle_deg) > max_slip_envelope_deg:
 					slip_err_deg = slip_angle_deg - signf(slip_angle_deg) * max_slip_envelope_deg

@@ -186,6 +186,7 @@ func start_race(
 	var spec_a := WorldSim.get_vehicle_by_id(driver_a.default_vehicle_id)
 	var spec_b := WorldSim.get_vehicle_by_id(driver_b.default_vehicle_id)
 	track_query.set_direction(rule.direction)  # before the brains: drivers adapt their style to it
+	track_query.clear_own_lines()
 
 	vehicle_a.setup(0, driver_a, spec_a, track_query, rule.tire_and_brake_wear_mult)
 	vehicle_b.setup(1, driver_b, spec_b, track_query, rule.tire_and_brake_wear_mult)
