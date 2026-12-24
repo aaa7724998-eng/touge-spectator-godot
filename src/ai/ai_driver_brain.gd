@@ -13,6 +13,13 @@ const EDGE_SOFTNESS_M: float = 0.7
 const SETTLE_FAST_S: float = 0.50
 const SHIFT_ACCEL_MAX: float = 6.0
 const SHIFT_RATE_MAX: float = 3.5
+## Close fights: a drift driver keeps the car on the edge between grip and slide with small weight
+## shifts (rally style). The wheel never rests, the car stays on its path and can change lanes at
+## any moment. A grip driver has no such freedom: planted, quick, but slower to change lanes.
+const RALLY_GAP_M: float = 12.0
+const RALLY_SLIP_DEG: float = 10.0
+const RALLY_AGILITY: float = 1.25
+const GRIP_AGILITY: float = 0.75
 const GUTTER_BLOCKED_SHIFT_M: float = 0.9
 const LANE_WIDTH_M: float = 2.15       # car width plus a little daylight
 const ALONGSIDE_GAP_M: float = 6.0
@@ -28,6 +35,7 @@ var track_query: TrackQueryService = null
 var evaluator := ManeuverEvaluator.new()
 var form := RaceForm.new()
 var pass_plan := OvertakePlan.new()
+var pressure := DriverPressure.new()
 var rivalry_tension: float = 0.5
 var _can_stalk: bool = false
 var _opponent_was_dark: bool = false
@@ -45,6 +53,8 @@ var _gutter_weight: float = 0.0
 var _gutter_blocked: bool = false
 var _lat_shift: float = 0.0
 var _lane_side: float = 0.0
+var _rally: float = 0.0         # 0..1, how much of the rally style is in use
+var _rally_lean: float = 0.0    # -1..1, which way the weight is thrown
 var _answered_attack: bool = false
 var _wide_timer: float = 0.0    # braked too late, washing out of the corner
 var _wide_side: float = 0.0
@@ -116,12 +126,16 @@ func _on_round_started(_round_index: int, _is_overtime: bool, _lead_slot: int) -
 
 func _reset_battle() -> void:
 	pass_plan.reset()
+	pressure.reset()
+	_rally = 0.0
+	_rally_lean = 0.0
 	_lane_side = 0.0
 	_answered_attack = false
 	_wide_timer = 0.0
 	_wide_m = 0.0
 	if vehicle != null:
 		vehicle.attack_side = 0.0
+		vehicle.pressure = 0.0
 
 
 ## Racing line in traffic: an attacker takes the side the overtaking plan chose, and cars running
@@ -160,30 +174,41 @@ func _apply_battle_line(line_lat: float, opponent_gap_m: float, opponent_lat: fl
 
 
 ## The leader's answer to an attack into a corner. With a car up the inside they have to brake.
-## Under pressure some brake too late instead, wash wide and open the door; now and then one of
-## them does not stop washing before the barrier.
+## A stressed one may brake too late instead, wash wide and open the door. Once the pressure is
+## full that is certain, and worse. Only drivers going all out ever take it into the barrier.
 func _react_to_attack(delta: float, opponent_gap_m: float, corner_curvature: float, corner_dist_m: float) -> float:
 	_wide_timer = maxf(0.0, _wide_timer - delta)
 	var inside := signf(corner_curvature)
+	var entering := absf(corner_curvature) > 0.02 and corner_dist_m <= 30.0
+	if entering and pressure.is_breaking() and _wide_timer <= 0.0:
+		_wash_wide(-inside, true)
+		return INF
 	if opponent == null or opponent.attack_side == 0.0 or opponent_gap_m > 1.5 or opponent_gap_m < -9.0:
 		_answered_attack = false
 		return INF
-	if absf(corner_curvature) < 0.02 or corner_dist_m > 30.0:
+	if not entering:
 		if corner_dist_m > 45.0:
 			_answered_attack = false
 		return INF
 	if not _answered_attack:
 		_answered_attack = true
-		var nerves := 1.0 - driver_profile.composure_under_pressure
-		var chance := 0.10 + nerves * 0.55 + driver_profile.aggression * 0.12
-		if opponent_gap_m < -2.5 and _rng.randf() < chance:
-			_wide_timer = _rng.randf_range(1.9, 2.4)
-			_wide_side = -inside
-			_wide_crash = _rng.randf() < 0.06 + nerves * 0.35
-			EventBus.maneuver_triggered.emit(vehicle.slot_index, &"understeer", "MOVE_UNDERSTEER")
+		if opponent_gap_m < -2.5 and _rng.randf() < pressure.level * pressure.level * 0.6:
+			_wash_wide(-inside, false)
 	if opponent.attack_side == inside and opponent_gap_m > -4.6 and _wide_timer <= 0.0:
 		return maxf(6.0, opponent.speed_mps - 1.2)
 	return INF
+
+
+func _wash_wide(side: float, cracked: bool) -> void:
+	_wide_timer = _rng.randf_range(2.6, 3.1) if cracked else _rng.randf_range(1.8, 2.2)
+	_wide_side = side
+	var nerves := 1.0 - driver_profile.composure_under_pressure
+	_wide_crash = form.all_out and _rng.randf() < (0.35 if cracked else 0.12) + nerves * 0.4
+	pressure.release()
+	if cracked:
+		EventBus.maneuver_triggered.emit(vehicle.slot_index, &"cracked", "MOVE_CRACKED")
+	else:
+		EventBus.maneuver_triggered.emit(vehicle.slot_index, &"understeer", "MOVE_UNDERSTEER")
 
 
 ## Right behind and in the same tracks: match their speed instead of running into the bumper.
@@ -255,6 +280,12 @@ func _physics_process(delta: float) -> void:
 	form.enter_sector(_rng, driver_profile, vehicle.current_sector)
 	if form.try_commit(progress_ratio, opponent_gap_m, vehicle.current_sector):
 		EventBus.maneuver_triggered.emit(vehicle.slot_index, &"commit", "MOVE_COMMIT")
+	if form.try_all_out(progress_ratio, opponent_gap_m):
+		EventBus.maneuver_triggered.emit(vehicle.slot_index, &"all_out", "MOVE_ALL_OUT")
+	var intensity := (1.3 if form.all_out else 1.0) * (1.25 if opponent_dark else 1.0) * lerpf(1.0, 0.85, _rally)
+	if absf(opponent_gap_m) < 900.0:
+		pressure.update(delta, -opponent_gap_m, driver_profile.composure_under_pressure, rivalry_tension, intensity)
+	vehicle.pressure = pressure.level
 	var curv_ahead := track_query.get_max_abs_curvature_ahead(vehicle.track_progress_m, 8.0, 90.0)
 	var man := evaluator.evaluate(
 		delta,
@@ -322,7 +353,7 @@ func _physics_process(delta: float) -> void:
 	# Too fast for the corner: the nose pushes out, then the speed is gone.
 	var wide_goal := 0.0
 	if _wide_timer > 0.0:
-		wide_goal = _wide_side * (3.4 if _wide_crash else 1.5)
+		wide_goal = _wide_side * (3.4 if _wide_crash else 1.7)
 		target_speed_mps *= 1.10 if _wide_timer > 1.3 else 0.72
 	_wide_m = move_toward(_wide_m, wide_goal, delta * (2.6 if _wide_timer > 0.0 else 1.4))
 
@@ -341,8 +372,8 @@ func _physics_process(delta: float) -> void:
 	if _mistake_timer > 0.0:
 		_mistake_timer -= delta
 	elif _mistake_cooldown <= 0.0 and absf(opponent_gap_m) < 16.0 and abs_curv_now > 0.012:
-		var pressure := 1.0 - driver_profile.composure_under_pressure
-		var mistake_prob := driver_profile.base_mistake_probability * (0.25 + pressure * 1.4) * (0.6 + rivalry_tension * 0.8) * delta
+		var nerves := 1.0 - driver_profile.composure_under_pressure
+		var mistake_prob := driver_profile.base_mistake_probability * (0.25 + nerves * 1.4) * (0.4 + pressure.level * 1.6) * (0.6 + rivalry_tension * 0.8) * delta
 		if _rng.randf() < mistake_prob:
 			_start_mistake()
 
@@ -360,6 +391,10 @@ func _physics_process(delta: float) -> void:
 		max_lat = minf(max_lat, road_half_w - lerpf(TrackQueryService.LINE_MARGIN_M, drift_margin, TrackQueryService.hairpin_factor(abs_curv_now)))
 	if absf(opponent_gap_m) < 14.0:
 		max_lat -= 0.5 * TrackQueryService.hairpin_factor(float(curv_ahead["abs_curvature"]))  # traffic: leave a margin
+		if is_grip_driver:
+			max_lat -= 0.3  # slow to change lanes, so it needs more room to react
+		else:
+			max_lat -= 0.45 * _rally  # leaning, the car sits across the road and takes more of it
 	# The room narrows gradually, or the path would get a kink the driver has to steer around.
 	_room = move_toward(_room if _room > 0.0 else max_lat, max_lat, delta * 0.7)
 	max_lat = minf(_room, road_half_w - TrackQueryService.LINE_MARGIN_M)
@@ -375,9 +410,16 @@ func _physics_process(delta: float) -> void:
 
 	# Only the detour around traffic is smoothed: filtering the line itself would make us miss apexes.
 	# It moves like a car does: sideways speed builds up and bleeds off, quicker when side by side.
-	var urgency := lerpf(5.0, 2.8, smoothstep(ALONGSIDE_GAP_M, ALONGSIDE_GAP_M * 1.8, absf(opponent_gap_m)))
+	var close_fight := 1.0 - smoothstep(RALLY_GAP_M * 0.7, RALLY_GAP_M, absf(opponent_gap_m))
+	_rally = move_toward(_rally, 0.0 if is_grip_driver else close_fight, delta * 1.5)
+	var agility := GRIP_AGILITY if is_grip_driver else lerpf(1.0, RALLY_AGILITY, _rally)
+	var urgency := lerpf(5.0, 2.8, smoothstep(ALONGSIDE_GAP_M, ALONGSIDE_GAP_M * 1.8, absf(opponent_gap_m))) * minf(agility, 1.0)
 	var shift_accel := urgency * urgency * (raw_target_lat - line_lat - _lat_shift) - 2.0 * urgency * _shift_rate
-	_shift_rate = clampf(_shift_rate + clampf(shift_accel, -SHIFT_ACCEL_MAX, SHIFT_ACCEL_MAX) * delta, -SHIFT_RATE_MAX, SHIFT_RATE_MAX)
+	_shift_rate = clampf(
+		_shift_rate + clampf(shift_accel, -SHIFT_ACCEL_MAX * agility, SHIFT_ACCEL_MAX * agility) * delta,
+		-SHIFT_RATE_MAX * agility,
+		SHIFT_RATE_MAX * agility
+	)
 	_lat_shift += _shift_rate * delta
 	_max_lat = max_lat
 
@@ -413,13 +455,25 @@ func _physics_process(delta: float) -> void:
 	elif drift_phase != DriftPhase.NONE:
 		drift_phase = DriftPhase.EXIT if absf(vehicle.slip_angle_deg) > 6.0 else DriftPhase.NONE
 
+	var rallying := _rally > 0.3 and drift_phase == DriftPhase.NONE and vehicle.speed_kmh > 45.0 and vehicle.wall_recovery_s <= 0.0
+	if rallying:
+		# Lean towards the next bend, or towards the lane being taken on a straight.
+		var lean := clampf(curv_next / 0.012 + _shift_rate / 3.0, -1.0, 1.0)
+		_rally_lean = lerpf(_rally_lean, lean, clampf(delta * 3.0, 0.0, 1.0))
+		target_slip_deg = -_rally_lean * RALLY_SLIP_DEG * _rally
+	else:
+		_rally_lean = 0.0
 	vehicle.target_slip_angle_deg = target_slip_deg
 	vehicle.max_slip_envelope_deg = 40.0 if is_drift_driver else (28.0 if driver_profile.preferred_style == DriverProfile.DrivingStyle.HYBRID else 9.5)
 	vehicle.drift_phase_name = [&"NONE", &"ENTRY", &"SUSTAIN", &"EXIT"][int(drift_phase)]
+	if rallying:
+		vehicle.drift_phase_name = &"RALLY"
 
 	# Dynamic style badge
 	if vehicle.is_drifting or drift_phase == DriftPhase.SUSTAIN:
 		active_style_key = "STYLE_DRIFT"
+	elif rallying:
+		active_style_key = "STYLE_RALLY"
 	else:
 		active_style_key = "STYLE_GRIP"
 

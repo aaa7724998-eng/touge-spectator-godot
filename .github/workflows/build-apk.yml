@@ -110,6 +110,10 @@ jobs:
         run: |
           ~/.cache/godot-ci/godot --headless --path . --fixed-fps 120 res://tests/mvp_test_runner.tscn
 
+      - name: Run Handling Checks (road, lines, gutter, barriers, car differences)
+        run: |
+          ~/.cache/godot-ci/godot --headless --path . --fixed-fps 120 res://tests/handling_test.tscn
+
       - name: Run Headless Race Quality Gate (Physics & AI)
         run: |
           GODOT=~/.cache/godot-ci/godot tools/run_race_gate.sh 2

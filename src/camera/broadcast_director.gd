@@ -124,7 +124,7 @@ func _on_maneuver_triggered(slot: int, maneuver_id: StringName, _label_key: Stri
 			_shot_timer = 3.2
 			_cut_snap = true
 		# Commit/mistake calls are commentary beats, not set-piece moves.
-		if maneuver_id not in [&"commit", &"mistake", &"wall_hit", &"understeer", &"outside_pass"]:
+		if maneuver_id not in [&"commit", &"mistake", &"wall_hit", &"understeer", &"outside_pass", &"all_out"]:
 			SimClock.trigger_slowmo(0.38, 0.90)
 
 

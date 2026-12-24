@@ -14,7 +14,11 @@ const MAX_WIN_RATE: float = 0.72
 const MIN_LEAD_WIN_RATE: float = 0.25
 const MAX_LEAD_WIN_RATE: float = 0.75
 const MIN_HAIRPIN_RATE: float = 0.90
-const MIN_OVERTAKE_RATE: float = 0.50
+const MIN_OVERTAKE_RATE: float = 0.20       # the duel is the show, not the number of passes
+const MIN_DUEL_RATE: float = 0.35           # share of race time spent within DUEL_GAP_M
+const DUEL_GAP_M: float = 12.0
+const MIN_PRESSURE_RATE: float = 0.50       # matches in which somebody feels real pressure
+const PRESSURE_FELT: float = 0.6
 const MIN_CLOSE_RATE: float = 0.55
 const CLOSE_GAP_M: float = 20.0
 const SIGNATURE_MOVES: Array[String] = ["gutter_hook", "blind_attack", "late_brake", "defensive_block"]
@@ -37,6 +41,8 @@ var _playing: bool = false
 var _elapsed: float = 0.0
 var _close_sec: float = 0.0
 var _overtakes: int = 0
+var _duel_sec: float = 0.0
+var _peak_pressure: float = 0.0
 var _hairpin: bool = false
 var _moves: Dictionary = {}
 var _wall_hits: Array[int] = [0, 0]
@@ -105,6 +111,9 @@ func _physics_process(delta: float) -> void:
 	_elapsed += delta
 	if absf(va.track_progress_m - vb.track_progress_m) < CLOSE_GAP_M:
 		_close_sec += delta
+	if absf(va.track_progress_m - vb.track_progress_m) < DUEL_GAP_M:
+		_duel_sec += delta
+	_peak_pressure = maxf(_peak_pressure, maxf(va.pressure, vb.pressure))
 	for v: TougeVehicle in [va, vb]:
 		if v.current_sector != null and v.current_sector.curvature_type == TrackSector.CurvatureType.CONSECUTIVE_HAIRPINS:
 			_hairpin = true
@@ -127,6 +136,8 @@ func _physics_process(delta: float) -> void:
 			"hairpin": _hairpin,
 			"moves": _moves.duplicate(),
 			"wall_hits": _wall_hits.duplicate(),
+			"duel_ratio": _duel_sec / maxf(_elapsed, 0.1),
+			"peak_pressure": _peak_pressure,
 		})
 		_start_next()
 
@@ -144,6 +155,8 @@ func _start_next() -> void:
 	_hairpin = false
 	_moves.clear()
 	_wall_hits = [0, 0]
+	_duel_sec = 0.0
+	_peak_pressure = 0.0
 	var rule := WorldSim.rules[int(_job["rule"])].duplicate() as RaceRule
 	rule.enable_dramatic_slowmo = false
 	# Same stakes for every match, whatever was played before in this shard.
@@ -212,6 +225,12 @@ func _judge() -> bool:
 	for r in all:
 		close_sum += float(r["close_ratio"])
 	_check(fails, "race time within %.0f m" % CLOSE_GAP_M, close_sum / all.size(), MIN_CLOSE_RATE, 1.0)
+
+	var duel_sum := 0.0
+	for r in all:
+		duel_sum += float(r["duel_ratio"])
+	_check(fails, "race time within %.0f m" % DUEL_GAP_M, duel_sum / all.size(), MIN_DUEL_RATE, 1.0)
+	_check(fails, "matches with a driver under pressure", _ratio(all.filter(func(r: Dictionary) -> bool: return float(r["peak_pressure"]) >= PRESSURE_FELT), all), MIN_PRESSURE_RATE, 1.0)
 
 	var moves := {}
 	for r in all:

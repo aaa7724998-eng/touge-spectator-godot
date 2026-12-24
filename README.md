@@ -41,13 +41,15 @@
 - `src/camera/` — `BroadcastDirector`
 - `src/ui/` — `GameFlowController`, `HubFeedScreen`, `VSCutInScreen`, `TaleOfTapeScreen`, `SpectatorHUD`, `PostRaceScreen`, `RivalryAlertModal`
 - `tests/run_mvp_tests.gd` — Flow, layout, save and AI-rule checks
+- `tests/handling_test.gd` — Road shape, racing lines, gutter, barriers, car differences, overtaking and pressure rules
 - `tools/run_race_gate.sh` — Does every car drive cleanly? (spins, walls, drift angles)
-- `tools/run_balance_gate.sh` — Is it worth watching? (win rates, overtakes, hairpins reached)
+- `tools/run_balance_gate.sh` — Is it worth watching? (win rates, time spent fighting, pressure, hairpins reached)
 
 ## Local Verification (Godot 4.8-stable)
 ```bash
 godot --headless --path . --import
 godot --headless --fixed-fps 120 --path . res://tests/mvp_test_runner.tscn
+godot --headless --fixed-fps 120 --path . res://tests/handling_test.tscn
 GODOT=godot tools/run_race_gate.sh 2
 GODOT=godot tools/run_balance_gate.sh 2           # all rules
 GODOT=godot tools/run_balance_gate.sh 1 sudden    # quick run while tuning
@@ -55,6 +57,12 @@ GODOT=godot tools/run_balance_gate.sh 1 sudden    # quick run while tuning
 
 ## GitHub Actions Android APK Pipeline
 `.github/workflows/build-apk.yml` automatically builds an `arm64-v8a` **Debug APK** on every push/PR to `main` using pinned **Godot 4.8-stable** and cached export templates on `ubuntu-latest`, and publishes the APK directly to **GitHub Releases** (`latest-debug` rolling pre-release on `main` pushes/manual dispatch, and versioned releases on `v*` tags).
+
+### Fixed debug signature
+Android only updates an installed app when the new APK has the same signature. Store one debug keystore as the
+repository secret `ANDROID_DEBUG_KEYSTORE_BASE64` (`base64 -w0 debug.keystore`; alias `androiddebugkey`,
+password `android`). Without it every build gets a throwaway key, and the old app (with its save) must be
+uninstalled first. Keep a private backup of the keystore and never commit it.
 
 ### Optional Signed Release APK
 To enable signed Release APKs on version tags (`v*`) or manual `workflow_dispatch`, configure these GitHub Repository Secrets:

@@ -30,6 +30,7 @@ func _run() -> void:
 	_check_road()
 	_check_lines()
 	_check_overtake_plan()
+	_check_pressure()
 
 	var rule := WorldSim.rules[3].duplicate() as RaceRule
 	rule.direction = RaceRule.Direction.DOWNHILL
@@ -178,6 +179,22 @@ func _plan_after_chase(better_by: float) -> OvertakePlan:
 		var at := 100.0 + i * 0.2
 		plan.observe(1.0 / 120.0, at, 20.0 + better_by, 20.0 + better_by, false, at + 8.0, 20.0)
 	return plan
+
+
+func _check_pressure() -> void:
+	var calm := DriverPressure.new()
+	var nervous := DriverPressure.new()
+	for i in range(1200):
+		calm.update(0.02, 6.0, 0.95, 0.5, 1.0)
+		nervous.update(0.02, 6.0, 0.48, 0.5, 1.0)
+	_assert(nervous.is_breaking() and not calm.is_breaking(), "A nervous driver cracks first (24 s with a car on the bumper)")
+	var before := calm.level
+	for i in range(250):
+		calm.update(0.02, 30.0, 0.95, 0.5, 1.0)
+	_assert(calm.level < before - 0.1, "Pulling clear relieves the pressure")
+	for i in range(4000):
+		calm.update(0.02, 6.0, 0.95, 0.5, 1.0)
+	_assert(calm.is_breaking(), "Even a calm driver cracks in the end")
 
 
 func _check_overtake_plan() -> void:

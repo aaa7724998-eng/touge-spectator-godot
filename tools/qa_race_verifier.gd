@@ -27,6 +27,8 @@ const STEER_REV_DELTA_MIN: float = 0.08
 const STEER_REV_WINDOW_S: float = 3.0
 # Five corrections in 3 s is pulling out to pass on a 60 m leg between hairpins; six is snaking.
 const STEER_REV_RATE_MAX: float = 1.8
+# Drift drivers balance the car on the wheel in a close fight (rally style): busy hands are the point.
+const STEER_REV_RATE_MAX_RALLY: float = 3.0
 const STEER_MEAN_RATE_MAX: float = 1.8
 
 const CORNER_CURV_MIN: float = 0.016
@@ -566,8 +568,9 @@ func _finalize_active_scenario(total_len: float) -> void:
 			fail_reasons.append("%s hard wall impacts=%d" % [did, int(st["wall_hard_impacts"])])
 		if int(st["wall_minor_brushes"]) > WALL_MINOR_BUDGET:
 			fail_reasons.append("%s wall brushes=%d > %d" % [did, int(st["wall_minor_brushes"]), WALL_MINOR_BUDGET])
-		if is_full and peak_rev_rate > STEER_REV_RATE_MAX:
-			fail_reasons.append("%s steer rev rate=%.2f/s > %.2f at %s" % [did, peak_rev_rate, STEER_REV_RATE_MAX, st["peak_steer_rev_at"]])
+		var rev_max := STEER_REV_RATE_MAX if style == DriverProfile.DrivingStyle.GRIP else STEER_REV_RATE_MAX_RALLY
+		if is_full and peak_rev_rate > rev_max:
+			fail_reasons.append("%s steer rev rate=%.2f/s > %.2f at %s" % [did, peak_rev_rate, rev_max, st["peak_steer_rev_at"]])
 		if is_full and mean_steer_rate > STEER_MEAN_RATE_MAX:
 			fail_reasons.append("%s mean steer rate=%.2f/s > %.2f" % [did, mean_steer_rate, STEER_MEAN_RATE_MAX])
 		if is_full and avg_spd < min_avg_spd:

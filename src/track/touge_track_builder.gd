@@ -11,6 +11,7 @@ var _slope_edges: PackedVector3Array = PackedVector3Array()
 
 const SLOPE_REACH_M: float = 28.0
 const WALL_HEIGHT_M: float = 1.15
+const WALL_COLLISION_HEIGHT_M: float = 5.0   # invisible above the rail: nobody leaves the road
 const WALL_THICKNESS_M: float = 0.45
 const ROAD_SHADER := preload("res://shaders/road_asphalt_touge.gdshader")
 
@@ -170,6 +171,7 @@ func _build_road_and_walls() -> void:
 		st_road.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var st_wall := SurfaceTool.new()
 		st_wall.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var fence := PackedVector3Array()
 		var st_skirt := SurfaceTool.new()
 		st_skirt.begin(Mesh.PRIMITIVE_TRIANGLES)
 
@@ -214,6 +216,11 @@ func _build_road_and_walls() -> void:
 			var wr1t := p1r + up1 * WALL_HEIGHT_M
 			_add_quad(st_wall, wr1b, wr1t, wr0t, wr0b, -s0["right"])
 
+			for edge: Array in [[p0l, p1l], [p0r, p1r]]:
+				var top0: Vector3 = edge[0] + up0 * WALL_COLLISION_HEIGHT_M
+				var top1: Vector3 = edge[1] + up1 * WALL_COLLISION_HEIGHT_M
+				fence.append_array([edge[0], top0, top1, edge[0], top1, edge[1]])
+
 			# Hillside on both edges; between two switchback legs it meets halfway (CW facing +Y)
 			_add_quad(st_skirt, _slope_edge(i, -1.0), _slope_edge(i + 1, -1.0), p1l, p0l, Vector3.UP)
 			_add_quad(st_skirt, p0r, p1r, _slope_edge(i + 1, 1.0), _slope_edge(i, 1.0), Vector3.UP)
@@ -246,7 +253,8 @@ func _build_road_and_walls() -> void:
 		wall_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		chunk_body.add_child(wall_mi)
 
-		var wall_shape := wall_mesh.create_trimesh_shape()
+		var wall_shape := ConcavePolygonShape3D.new()
+		wall_shape.set_faces(fence)
 		wall_shape.backface_collision = true
 		var wall_col := CollisionShape3D.new()
 		wall_col.shape = wall_shape

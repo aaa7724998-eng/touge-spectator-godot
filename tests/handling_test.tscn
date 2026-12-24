@@ -2,5 +2,5 @@
 
 [ext_resource type="Script" path="res://tests/handling_test.gd" id="1_test"]
 
-[node name="MVPTestRunner" type="Node"]
+[node name="HandlingTest" type="Node"]
 script = ExtResource("1_test")

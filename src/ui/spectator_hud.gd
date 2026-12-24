@@ -332,6 +332,19 @@ func _build_driver_telemetry_card(slot: int, accent: Color) -> Dictionary:
 	TougeUIStyle.style_progress_bar(bar_brake, TougeUIStyle.ACCENT_RED, 10, 4)
 	therm_row.add_child(bar_brake)
 
+	# The pressure is what the fight is about, so it gets the full width of the card.
+	var stress_row := HBoxContainer.new()
+	stress_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stress_row.add_theme_constant_override("separation", 8)
+	vb.add_child(stress_row)
+	stress_row.add_child(TougeUIStyle.make_label(LocaleManager.tr_key("HUD_PRESSURE_SHORT"), 22, TougeUIStyle.TEXT_SECONDARY, true))
+	var bar_pressure := ProgressBar.new()
+	bar_pressure.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar_pressure.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar_pressure.max_value = 100.0
+	TougeUIStyle.style_progress_bar(bar_pressure, TougeUIStyle.ACCENT_GOLD, 16, 6)
+	stress_row.add_child(bar_pressure)
+
 	var foot := HBoxContainer.new()
 	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(foot)
@@ -351,6 +364,7 @@ func _build_driver_telemetry_card(slot: int, accent: Color) -> Dictionary:
 		"rpm": bar_rpm,
 		"tire": bar_tire,
 		"brake": bar_brake,
+		"pressure": bar_pressure,
 		"slip": lbl_slip,
 		"lights": lbl_lights,
 	}
@@ -376,6 +390,9 @@ func _update_driver_card(card: Dictionary, v: TougeVehicle, brain: AIDriverBrain
 	(card["rpm"] as ProgressBar).value = clampf((float(t["rpm"]) / maxf(float(t["redline_rpm"]), 1.0)) * 100.0, 0.0, 100.0)
 	(card["tire"] as ProgressBar).value = float(t["tire_temp"]) * 100.0
 	(card["brake"] as ProgressBar).value = float(t["brake_temp"]) * 100.0
+	var bar_pressure := card["pressure"] as ProgressBar
+	bar_pressure.value = v.pressure * 100.0
+	bar_pressure.modulate = Color(1.6, 0.45, 0.4) if v.pressure > 0.75 else Color.WHITE
 	(card["slip"] as Label).text = "%s %.0f°" % [LocaleManager.tr_key("HUD_SLIP_SHORT"), absf(float(t["slip_angle_deg"]))]
 	(card["lights"] as Label).text = LocaleManager.tr_key("HUD_LIGHTS_ON_SHORT" if bool(t["headlights_on"]) else "HUD_LIGHTS_OFF_SHORT")
 
@@ -469,7 +486,7 @@ func _on_playback_speed_changed(speed_scale: float) -> void:
 
 
 func _on_maneuver_triggered(slot: int, maneuver_id: StringName, label_key: String) -> void:
-	var col := TougeUIStyle.ACCENT_RED if maneuver_id in [&"final_gamble", &"mistake", &"wall_hit", &"understeer"] else TougeUIStyle.ACCENT_GOLD
+	var col := TougeUIStyle.ACCENT_RED if maneuver_id in [&"final_gamble", &"mistake", &"wall_hit", &"understeer", &"cracked"] else TougeUIStyle.ACCENT_GOLD
 	var car := vehicle_a if slot == 0 else vehicle_b
 	var who := LocaleManager.tr_key(car.driver_profile.name_key) if (car != null and car.driver_profile != null) else ""
 	_show_callout("%s　%s" % [who, LocaleManager.tr_key(label_key)], col, 2.0)

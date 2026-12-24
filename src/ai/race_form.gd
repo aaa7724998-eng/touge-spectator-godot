@@ -18,11 +18,17 @@ const CHASER_PUSH_MAX: float = 0.045
 ## Extra commitment of a chaser who has studied the leader and is now attacking.
 const ATTACK_BONUS: float = 0.036
 const SHOWDOWN_PROGRESS: float = 0.66
+## Good drivers keep something in hand. Only a close finish makes them use all of it.
+const CRUISE_EFFORT: float = 0.95
+const ALL_OUT_EFFORT: float = 1.015
+const ALL_OUT_PROGRESS: float = 0.80
+const ALL_OUT_GAP_M: float = 22.0
 
 var match_form: float = 0.0
 var sector_form: float = 0.0
 var commit_progress: float = 0.5
 var committed: bool = false
+var all_out: bool = false
 var _attacking: bool = false  # committed after stalking, i.e. a real chase
 
 var _sector_index: int = -1
@@ -39,6 +45,7 @@ func begin_round(rng: RandomNumberGenerator, driver: DriverProfile, tension: flo
 	sector_form = 0.0
 	committed = not can_stalk
 	_attacking = false
+	all_out = false
 	# Hot-headed drivers and bitter rivals attack sooner.
 	var impatience := driver.overtaking_appetite * 0.10 + driver.aggression * 0.08 + tension * 0.06
 	commit_progress = clampf(rng.randf_range(0.46, 0.74) - impatience, 0.28, 0.66)
@@ -66,9 +73,17 @@ func try_commit(progress_ratio: float, opponent_gap_m: float, sector: TrackSecto
 	return true
 
 
+## True on the tick a close fight reaches the final stretch and both drivers stop holding back.
+func try_all_out(progress_ratio: float, opponent_gap_m: float) -> bool:
+	if all_out or progress_ratio < ALL_OUT_PROGRESS or absf(opponent_gap_m) > ALL_OUT_GAP_M:
+		return false
+	all_out = true
+	return true
+
+
 ## Speed multiplier from form and from the current gap (+ = opponent ahead).
 func get_pace_multiplier(opponent_gap_m: float, progress_ratio: float) -> float:
-	var pace := 1.0 + match_form + sector_form
+	var pace := (ALL_OUT_EFFORT if all_out else CRUISE_EFFORT) + match_form + sector_form
 	var gap_weight := smoothstep(EASE_GAP_START_M, EASE_GAP_FULL_M, absf(opponent_gap_m))
 	if absf(opponent_gap_m) > 200.0:
 		return pace  # no opponent to race against

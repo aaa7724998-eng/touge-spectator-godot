@@ -16,6 +16,7 @@ var is_grip_mode: bool = false
 var is_gamble_active: bool = false
 var drift_phase_name: StringName = &"NONE"
 var attack_side: float = 0.0               # side of the leader this car is passing on, 0 = not attacking
+var pressure: float = 0.0                  # 0..1, stress from the car behind (for the HUD)
 var slipstream: float = 0.0                # 0..1, tucked in behind the car ahead
 var desired_yaw_rate: float = 0.0          # + = turning right, rad/s the driver is asking for
 
@@ -296,6 +297,7 @@ func place_on_track(dist_m: float, lat_offset_m: float) -> void:
 	desired_yaw_rate = 0.0
 	slipstream = 0.0
 	attack_side = 0.0
+	pressure = 0.0
 	_gutter_blend = 0.0
 	wall_recovery_s = 0.0
 	wall_hits = 0
@@ -475,6 +477,10 @@ func _physics_process(delta: float) -> void:
 		apply_central_force(-road_up * (speed_mps * speed_mps * 0.72))
 		avg_slip_norm /= float(grounded_count)
 
+	# Cars must shove each other, not climb each other: anything lifted off the road is pulled down.
+	if (global_position - (sample["pos"] as Vector3)).dot(road_up) > 0.85:
+		apply_central_force(-road_up * vehicle_spec.mass_kg * 18.0)
+
 	# Grates in a fast bend shake the speed out of the car
 	if _gutter_blend > 0.05 and speed_mps > 8.0:
 		apply_central_force(-linear_velocity.normalized() * (vehicle_spec.mass_kg * GUTTER_FAST_DRAG * _gutter_blend * (1.0 - corner_tightness)))
@@ -500,6 +506,8 @@ func _physics_process(delta: float) -> void:
 			yaw_damp_gain *= 2.2
 		elif drift_phase_name == &"NONE" or drift_phase_name == &"EXIT":
 			yaw_damp_gain *= 2.6   # softly set-up drift cars would wag their tail on a lane change
+		elif drift_phase_name == &"RALLY":
+			yaw_damp_gain *= 1.8
 		elif absf(target_slip_angle_deg) > 10.0:
 			yaw_damp_gain *= 0.68
 		# Suppress yaw damping only slightly if gamble intentionally destabilizes
