@@ -469,7 +469,7 @@ func _on_playback_speed_changed(speed_scale: float) -> void:
 
 
 func _on_maneuver_triggered(slot: int, maneuver_id: StringName, label_key: String) -> void:
-	var col := TougeUIStyle.ACCENT_RED if maneuver_id in [&"final_gamble", &"mistake", &"wall_hit"] else TougeUIStyle.ACCENT_GOLD
+	var col := TougeUIStyle.ACCENT_RED if maneuver_id in [&"final_gamble", &"mistake", &"wall_hit", &"understeer"] else TougeUIStyle.ACCENT_GOLD
 	var car := vehicle_a if slot == 0 else vehicle_b
 	var who := LocaleManager.tr_key(car.driver_profile.name_key) if (car != null and car.driver_profile != null) else ""
 	_show_callout("%s　%s" % [who, LocaleManager.tr_key(label_key)], col, 2.0)

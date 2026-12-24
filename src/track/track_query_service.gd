@@ -11,7 +11,7 @@ const LINE_MARGIN_M: float = 1.35          # car centre to barrier: half a car p
 const DRIFT_OUTER_MARGIN_M: float = 2.45   # a car at 30 degrees sticks out 1.7 m
 const DRIFT_INNER_MARGIN_M: float = 2.25   # ... and its nose points at the inside barrier
 const KEEP_OFF_GUTTER_M: float = 1.85      # inside wheels stay out of the drain in fast bends
-const GUTTER_LINE_MARGIN_M: float = 1.15
+const GUTTER_LINE_MARGIN_M: float = 1.42
 
 var track_data: TougeTrackData = null
 var total_length_m: float = 0.0

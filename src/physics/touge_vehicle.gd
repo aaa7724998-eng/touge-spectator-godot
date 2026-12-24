@@ -15,6 +15,7 @@ var max_slip_envelope_deg: float = 34.0
 var is_grip_mode: bool = false
 var is_gamble_active: bool = false
 var drift_phase_name: StringName = &"NONE"
+var attack_side: float = 0.0               # side of the leader this car is passing on, 0 = not attacking
 var slipstream: float = 0.0                # 0..1, tucked in behind the car ahead
 var desired_yaw_rate: float = 0.0          # + = turning right, rad/s the driver is asking for
 
@@ -294,6 +295,7 @@ func place_on_track(dist_m: float, lat_offset_m: float) -> void:
 	drift_phase_name = &"NONE"
 	desired_yaw_rate = 0.0
 	slipstream = 0.0
+	attack_side = 0.0
 	_gutter_blend = 0.0
 	wall_recovery_s = 0.0
 	wall_hits = 0

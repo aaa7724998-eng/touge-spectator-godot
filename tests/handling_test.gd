@@ -29,6 +29,7 @@ func _run() -> void:
 	_query = _stage.track_query
 	_check_road()
 	_check_lines()
+	_check_overtake_plan()
 
 	var rule := WorldSim.rules[3].duplicate() as RaceRule
 	rule.direction = RaceRule.Direction.DOWNHILL
@@ -48,6 +49,7 @@ func _run() -> void:
 			_assert(float(plain["max_slip"]) > 22.0 and float(plain["max_slip"]) < 42.0, "%s drifts the hairpin (%.0f deg)" % [id, plain["max_slip"]])
 		var hooked := await _drive(HAIRPIN_START_M, HAIRPIN_END_M, 19.0, &"gutter_hook")
 		_assert(float(hooked["time"]) < float(plain["time"]) * 0.985, "%s: gutter hook is faster in a hairpin (%.2f vs %.2f s)" % [id, hooked["time"], plain["time"]])
+		_assert(int(hooked["hits"]) == 0, "%s drops into the gutter without hitting the barrier" % id)
 		var fast := await _drive(260.0, 560.0, 26.0, &"")
 		_assert(float(fast["max_slip"]) < 13.0, "%s does not drift fast bends (%.0f deg)" % [id, fast["max_slip"]])
 		var launch := await _drive(40.0, 200.0, 0.0, &"")
@@ -167,6 +169,30 @@ func _check_lines() -> void:
 			if _query.line_lat_at(at, line) * signf(c) < 1.0 or _query.line_lat_at(at - 34.0, line) * signf(c) > 0.0:
 				bad += 1
 		_assert(bad == 0, "Line %d runs out-in-out through every hairpin (%d bad)" % [line, bad])
+
+
+## A chaser 8 m behind, on the way to a right-hander (+), who did better_by m/s more at the same spot.
+func _plan_after_chase(better_by: float) -> OvertakePlan:
+	var plan := OvertakePlan.new()
+	for i in range(600):
+		var at := 100.0 + i * 0.2
+		plan.observe(1.0 / 120.0, at, 20.0 + better_by, 20.0 + better_by, false, at + 8.0, 20.0)
+	return plan
+
+
+func _check_overtake_plan() -> void:
+	var dt := 1.0 / 120.0
+	var plan := _plan_after_chase(-1.0)
+	_assert(not plan.decide(dt, true, 8.0, 0.0, 0.05, false, 0.0), "No pass is tried on a faster car")
+	plan = _plan_after_chase(1.5)
+	_assert(plan.decide(dt, true, 8.0, -1.5, 0.05, false, 0.0) and plan.phase == OvertakePlan.Phase.INSIDE and plan.side == 1.0, "Leader on the outside: go up the inside")
+	plan = _plan_after_chase(1.5)
+	_assert(plan.decide(dt, true, 8.0, 1.5, 0.05, false, 0.0) and plan.phase == OvertakePlan.Phase.OUTSIDE and plan.side == -1.0, "Leader covers the inside: go round the outside")
+	var carried := OvertakePlan.new()
+	carried.phase = plan.phase
+	carried.side = plan.side
+	_assert(plan.decide(dt, true, 4.0, 0.5, 0.05, true, 1.2) and plan.phase == OvertakePlan.Phase.SWITCHBACK and plan.side == 1.0, "Leader washes wide: switch back to the inside")
+	_assert(carried.decide(dt, true, 1.0, 0.0, -0.05, false, 0.0) and carried.phase == OvertakePlan.Phase.INSIDE and carried.side == -1.0, "The outside becomes the inside of the next corner")
 
 
 func _assert(ok: bool, label: String) -> void:

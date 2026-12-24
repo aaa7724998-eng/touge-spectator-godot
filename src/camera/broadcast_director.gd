@@ -119,12 +119,12 @@ func _on_maneuver_triggered(slot: int, maneuver_id: StringName, _label_key: Stri
 			current_shot = CameraMode.BUMPER_WHEEL
 			_shot_timer = 2.4
 			_cut_snap = true
-		elif maneuver_id == &"blind_attack" or maneuver_id == &"final_gamble":
+		elif maneuver_id in [&"blind_attack", &"final_gamble", &"outside_pass", &"inside_pass", &"switchback"]:
 			current_shot = CameraMode.CHASE
 			_shot_timer = 3.2
 			_cut_snap = true
 		# Commit/mistake calls are commentary beats, not set-piece moves.
-		if maneuver_id not in [&"commit", &"mistake", &"wall_hit"]:
+		if maneuver_id not in [&"commit", &"mistake", &"wall_hit", &"understeer", &"outside_pass"]:
 			SimClock.trigger_slowmo(0.38, 0.90)
 
 

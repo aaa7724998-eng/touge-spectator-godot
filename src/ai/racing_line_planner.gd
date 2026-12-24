@@ -109,10 +109,6 @@ static func compute_target_state(
 		# Defensive blocking: cover the attacker's side before the corner
 		if active_maneuver == &"defensive_block" and opponent_gap_m > -18.0 and opponent_gap_m < 0.0:
 			target_lat = lerpf(target_lat, clampf(opponent_lat_offset_m, -usable_half_w * 0.8, usable_half_w * 0.8), 0.45)
-		# Blind attack: pull out of the slipstream in the dark
-		elif active_maneuver == &"blind_attack" and opponent_gap_m > 0.0 and opponent_gap_m < 20.0:
-			var pass_side := -1.0 if opponent_lat_offset_m >= 0.0 else 1.0
-			target_lat = clampf(opponent_lat_offset_m + pass_side * 2.45, -usable_half_w, usable_half_w)
 
 	return {
 		"target_speed_mps": target_speed,
