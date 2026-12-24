@@ -1,7 +1,7 @@
 extends Node
 
 signal race_started(rule: RaceRule, track: TougeTrackData, driver_a: DriverProfile, driver_b: DriverProfile)
-signal round_started(round_index: int, is_overtime: bool, lead_slot: int)
+signal round_started(round_index: int, lead_slot: int)
 signal round_finished(round_index: int, winner_slot: int, reason_key: String)
 signal race_finished(winner_slot: int, winner_name_key: String, reason_key: String)
 

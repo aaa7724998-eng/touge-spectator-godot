@@ -13,7 +13,7 @@ var vehicle_b: TougeVehicle = null
 
 var state: State = State.IDLE
 var round_index: int = 1
-var is_overtime: bool = false
+var chase_gap_m: Array[float] = [0.0, 0.0]  # average distance behind in each driver's last run as chaser
 var lead_slot: int = 0          # 0 = vehicle_a leads, 1 = vehicle_b leads
 var scores: Array[int] = [0, 0]
 var winner_slot: int = -1
@@ -26,7 +26,7 @@ var _line_winner: int = -1
 var _line_reason: String = ""
 var _current_leader_slot: int = 0
 var _round_elapsed: float = 0.0
-var _overtime_rounds_played: int = 0
+var _chase_gap_sum: float = 0.0  # metres x seconds, this run
 var _auto_next_round_timer: float = 0.0
 
 
@@ -36,12 +36,11 @@ func start_match(p_rule: RaceRule, p_query: TrackQueryService, va: TougeVehicle,
 	vehicle_a = va
 	vehicle_b = vb
 	round_index = 1
-	is_overtime = false
+	chase_gap_m = [0.0, 0.0]
 	lead_slot = 0
 	scores = [0, 0]
 	winner_slot = -1
 	finish_reason_key = ""
-	_overtime_rounds_played = 0
 	SimClock.min_cooldown_sec = rule.slowmo_min_cooldown_sec
 	SimClock.set_enabled(rule.enable_dramatic_slowmo)
 	track_query.set_direction(rule.direction)
@@ -68,8 +67,9 @@ func _setup_round_positions() -> void:
 	_countdown_timer = 3.0
 	line_crossed = false
 	_round_elapsed = 0.0
+	_chase_gap_sum = 0.0
 	state = State.COUNTDOWN
-	EventBus.round_started.emit(round_index, is_overtime, lead_slot)
+	EventBus.round_started.emit(round_index, lead_slot)
 
 
 func begin_race_immediately() -> void:
@@ -109,6 +109,7 @@ func _physics_process(delta: float) -> void:
 			if line_crossed:
 				_wait_for_second_car(delta)
 			else:
+				_track_chase_gap(delta)
 				_evaluate_race_progress()
 		State.ROUND_COMPLETE:
 			_auto_next_round_timer -= delta
@@ -116,6 +117,14 @@ func _physics_process(delta: float) -> void:
 				advance_to_next_round()
 		_:
 			pass
+
+
+## How closely the chaser follows, averaged over the run. Being past the leader counts as zero.
+func _track_chase_gap(delta: float) -> void:
+	var lead := vehicle_a if lead_slot == 0 else vehicle_b
+	var chase := vehicle_b if lead_slot == 0 else vehicle_a
+	_chase_gap_sum += maxf(0.0, lead.track_progress_m - chase.track_progress_m) * delta
+	chase_gap_m[1 - lead_slot] = _chase_gap_sum / _round_elapsed
 
 
 func _evaluate_race_progress() -> void:
@@ -154,9 +163,8 @@ func _cross_line(first_slot: int, gap_m: float) -> void:
 	else:
 		# Lead-chase: a chaser who hangs on until the line has earned a draw.
 		_line_winner = -1
-		_line_reason = "HUD_DRAW_OVERTIME"
-	if _line_winner >= 0:
-		EventBus.maneuver_triggered.emit(_line_winner, &"finish", _line_reason)
+		_line_reason = "HUD_DRAW_HELD_ON"
+	EventBus.maneuver_triggered.emit(_line_winner if _line_winner >= 0 else 1 - lead_slot, &"finish", _line_reason)
 
 
 func _wait_for_second_car(delta: float) -> void:
@@ -187,14 +195,9 @@ func _resolve_round(round_winner: int, reason_key: String) -> void:
 	if scores[0] != scores[1]:
 		var w := 0 if scores[0] > scores[1] else 1
 		_finish_match(w, "HUD_WIN_BY_POINTS")
-	elif rule.allow_overtime and _overtime_rounds_played < rule.max_overtime_rounds:
-		is_overtime = true
-		_overtime_rounds_played += 1
-		state = State.ROUND_COMPLETE
-		_auto_next_round_timer = 2.6
 	else:
-		var tie_winner := 0 if vehicle_a.track_progress_m >= vehicle_b.track_progress_m else 1
-		_finish_match(tie_winner, "HUD_WIN_BY_POINTS")
+		# Level on points: whoever stuck closer to the other as chaser wins.
+		_finish_match(0 if chase_gap_m[0] <= chase_gap_m[1] else 1, "HUD_WIN_BY_CLOSER")
 
 
 func _finish_match(w_slot: int, reason_key: String) -> void:
@@ -218,7 +221,6 @@ func get_hud_snapshot() -> Dictionary:
 	return {
 		"state": state,
 		"round_index": round_index,
-		"is_overtime": is_overtime,
 		"lead_slot": lead_slot,
 		"front_slot": _current_leader_slot,
 		"scores": scores,

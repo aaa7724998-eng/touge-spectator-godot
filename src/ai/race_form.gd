@@ -14,7 +14,7 @@ const TURF_BONUS: float = 0.004
 const EASE_GAP_START_M: float = 16.0
 const EASE_GAP_FULL_M: float = 42.0
 const LEADER_EASE_MAX: float = 0.075
-const CHASER_PUSH_MAX: float = 0.045
+const CHASER_PUSH_MAX: float = 0.025   # on top of what the pressure of falling behind adds
 ## Extra commitment of a chaser who has studied the leader and is now attacking.
 const ATTACK_BONUS: float = 0.036
 const SHOWDOWN_PROGRESS: float = 0.66

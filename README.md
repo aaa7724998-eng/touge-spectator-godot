@@ -17,7 +17,7 @@
   - Full **下坡賽 (Downhill)** and **上坡賽 (Uphill)** physics & spline reversal.
 - **Multi-Format Race Rules (`RaceRuleController`)**:
   - **一次性追走** (Cat & Mouse Sudden Death)
-  - **輪流領跑追走** (Alternating Lead-Chase with automatic **延長回合** Overtime)
+  - **輪流領跑追走** (Alternating Lead-Chase; a tie goes to whoever followed closer as chaser)
   - **並排起跑比賽** (Side-by-Side Standing Start)
 - **Emergent Rivalry World Loop (`WorldSim`)**: Rivalry Matrix, Home Turf ownership (taken only by beating the owner on a streak), win streaks, head-to-head records, and live `山道戰帖` challenge prompts. Saved to `user://world_state.json`. Tension feeds back into races as impatience and mistakes.
 - **100% Traditional Chinese (`zh_TW`) Localization**:

@@ -420,7 +420,7 @@ func _process(delta: float) -> void:
 	var r := rule_controller.rule
 	var trk_name := LocaleManager.tr_key(WorldSim.track_data.name_key) if WorldSim.track_data != null else ""
 	var dir_title := LocaleManager.tr_key(r.get_direction_key()) if r != null else ""
-	var round_str := LocaleManager.format_round(int(snap["round_index"]), bool(snap["is_overtime"]))
+	var round_str := LocaleManager.format_round(int(snap["round_index"]))
 	_lbl_track_dir.text = "%s · %s · %s" % [trk_name, dir_title, round_str]
 	var focus_car := broadcast_director.get_focus_vehicle() if broadcast_director != null else vehicle_a
 	_smoothed_grade = lerpf(_smoothed_grade, focus_car.current_slope * 100.0, clampf(real_dt * 4.0, 0.0, 1.0))

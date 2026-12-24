@@ -137,6 +137,9 @@ func show_results(da: DriverProfile, db: DriverProfile, stats: Dictionary) -> vo
 
 	_lbl_winner.text = LocaleManager.tr_key(winner.name_key)
 	_lbl_reason.text = LocaleManager.tr_key(reason_key)
+	if reason_key == "HUD_WIN_BY_CLOSER":
+		var gaps: Array = stats["chase_gap_m"]
+		_lbl_reason.text += "\n" + LocaleManager.tr_key("POST_CHASE_GAP_FMT") % [gaps[w_slot], gaps[1 - w_slot]]
 	var streak := int(WorldSim.win_streaks.get(winner.driver_id, 1))
 	var tension := int(roundf(WorldSim.get_rivalry(da.driver_id, db.driver_id) * 100.0))
 	_lbl_rivalry.text = "%s  ·  %s" % [

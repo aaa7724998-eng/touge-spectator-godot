@@ -156,7 +156,7 @@ func _run_static_checks() -> void:
 
 	var keys := [
 		"APP_TITLE", "STYLE_DRIFT", "STYLE_GRIP", "RULE_SUDDEN_DEATH",
-		"RULE_ALTERNATING", "RULE_STANDING", "HUD_OVERTIME",
+		"RULE_ALTERNATING", "RULE_STANDING", "HUD_WIN_BY_CLOSER",
 		"MOVE_GUTTER_HOOK", "MOVE_BLIND_ATTACK", "MOVE_LATE_BRAKE", "MOVE_BLOCKING", "MOVE_FINAL_GAMBLE",
 		"DIR_DOWNHILL", "DIR_UPHILL", "WARN_BRAKE_FADE", "RIVALRY_CHALLENGE_TITLE",
 		"HUB_TITLE", "HUB_ACCEPT_CHALLENGE", "VS_CHALLENGER", "VS_DEFENDER",
@@ -367,8 +367,19 @@ func _run_rule_and_system_checks() -> void:
 	_assert(rc.state == RaceRuleController.State.ROUND_COMPLETE, "Alternating R1 transitions to ROUND_COMPLETE")
 	rc.advance_to_next_round()
 	_assert(rc.round_index == 2 and rc.lead_slot == 1, "Alternating R2 swaps lead/chase roles")
+	for run: Array in [[1, 0, 5.0], [0, 1, 9.0]]:  # [chaser, leader, metres behind]: B follows closer than A
+		rc.lead_slot = int(run[1])
+		rc.begin_race_immediately()
+		var cars := [_stage.vehicle_a, _stage.vehicle_b]
+		cars[run[1]].track_progress_m = 500.0
+		cars[run[0]].track_progress_m = 500.0 - float(run[2])
+		rc._round_elapsed = 0.0
+		rc._chase_gap_sum = 0.0
+		for i in range(10):
+			rc._physics_process(0.1)
+	_assert(absf(rc.chase_gap_m[1] - 5.0) < 0.1 and absf(rc.chase_gap_m[0] - 9.0) < 0.1, "The chaser's average gap is measured")
 	rc._resolve_round(1, "HUD_WIN_BY_OVERTAKE")
-	_assert(rc.is_overtime and rc.state == RaceRuleController.State.ROUND_COMPLETE, "Alternating tie enters Overtime (延長回合)")
+	_assert(rc.state == RaceRuleController.State.RACE_FINISHED and rc.winner_slot == 1 and rc.finish_reason_key == "HUD_WIN_BY_CLOSER", "Alternating tie goes to the closer chaser")
 
 	_check_finish_line_decides(da, db)
 

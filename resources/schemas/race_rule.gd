@@ -15,10 +15,8 @@ enum Direction { DOWNHILL, UPHILL }
 @export var format_type: FormatType = FormatType.SUDDEN_DEATH_CAT_MOUSE
 @export var direction: Direction = Direction.DOWNHILL
 
-@export_group("Start & Overtime")
+@export_group("Start")
 @export var stagger_gap_m: float = 14.0
-@export var allow_overtime: bool = true
-@export var max_overtime_rounds: int = 4
 
 @export_group("Simulation & Broadcast Modifiers")
 @export var tire_and_brake_wear_mult: float = 1.0

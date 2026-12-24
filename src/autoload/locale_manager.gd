@@ -28,7 +28,5 @@ func format_gap_meters(gap_m: float) -> String:
 	return "%s%.1f %s" % [sign_str, absf(gap_m), tr_key("HUD_GAP_UNIT_M")]
 
 
-func format_round(round_num: int, is_overtime: bool) -> String:
-	if is_overtime:
-		return "%s %d" % [tr_key("HUD_OVERTIME"), round_num]
+func format_round(round_num: int) -> String:
 	return tr_key("HUD_ROUND_NUM") % round_num

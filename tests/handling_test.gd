@@ -184,10 +184,10 @@ func _plan_after_chase(better_by: float) -> OvertakePlan:
 func _check_pressure() -> void:
 	var calm := DriverPressure.new()
 	var nervous := DriverPressure.new()
-	for i in range(1200):
+	for i in range(850):
 		calm.update(0.02, 6.0, 0.95, 0.5, 1.0)
 		nervous.update(0.02, 6.0, 0.48, 0.5, 1.0)
-	_assert(nervous.is_breaking() and not calm.is_breaking(), "A nervous driver cracks first (24 s with a car on the bumper)")
+	_assert(nervous.is_breaking() and not calm.is_breaking(), "A nervous driver cracks first (17 s with a car on the bumper)")
 	var before := calm.level
 	for i in range(250):
 		calm.update(0.02, 30.0, 0.95, 0.5, 1.0)
@@ -195,6 +195,19 @@ func _check_pressure() -> void:
 	for i in range(4000):
 		calm.update(0.02, 6.0, 0.95, 0.5, 1.0)
 	_assert(calm.is_breaking(), "Even a calm driver cracks in the end")
+	_assert(calm.get_pace_bonus() > nervous.get_pace_bonus() * 0.99 and calm.get_pace_bonus() > 0.02, "Pressure makes a driver faster")
+	calm.release_after_big_mistake()
+	_assert(calm.level < 0.2, "A big mistake lets the pressure out")
+	var chaser := DriverPressure.new()
+	for i in range(500):
+		chaser.update(0.02, -8.0, 0.8, 0.5, 1.0)
+	_assert(chaser.level == 0.0, "A chaser on the bumper feels no pressure")
+	for i in range(500):
+		chaser.update(0.02, -35.0, 0.8, 0.5, 1.0)
+	_assert(chaser.level > 0.3, "A chaser who is losing the leader does")
+	before = chaser.level
+	chaser.release_after_small_mistake()
+	_assert(chaser.level < before, "A small mistake lets some pressure out")
 
 
 func _check_overtake_plan() -> void:

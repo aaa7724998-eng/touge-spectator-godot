@@ -14,8 +14,6 @@ HUD_ROLE_CHASE,後追,CHASE
 HUD_ROLE_SIDE,並排,SIDE
 HUD_ROUND_LEAD,領跑回合,LEAD RUN
 HUD_ROUND_CHASE,後追回合,CHASE RUN
-HUD_OVERTIME,延長回合,OVERTIME
-HUD_OVERTIME_SHORT,延長,OT
 HUD_ROUND_NUM,第 %d 回合,ROUND %d
 HUD_COUNTDOWN_READY,準備起跑,READY
 HUD_COUNTDOWN_GO,開戰！,GO!
@@ -25,7 +23,9 @@ HUD_WIN_BY_PULLAWAY,甩開致勝！,PULL-AWAY WIN!
 HUD_WIN_BY_HOLD,守住領先！衝線獲勝！,HELD THE LEAD TO THE LINE!
 HUD_WIN_BY_FINISH,衝線獲勝！,FINISH LINE WIN!
 HUD_WIN_BY_POINTS,綜合評分勝出,POINTS WIN
-HUD_DRAW_OVERTIME,平手！進入延長回合,TIE! OVERTIME
+HUD_DRAW_HELD_ON,緊咬到終點！平手！,HUNG ON TO THE LINE! DRAW
+HUD_WIN_BY_CLOSER,平手比緊咬！後追時咬得更近,TIE-BREAK: CLOSER AS CHASER
+POST_CHASE_GAP_FMT,後追平均差距　%.1f 公尺：%.1f 公尺,Average gap as chaser  %.1f m : %.1f m
 HUD_SWAP_ROLES,攻守互換,ROLE SWAP
 HUD_THERMAL_TIRE,輪胎,TIRE
 HUD_THERMAL_BRAKE,煞車,BRAKE
@@ -42,7 +42,7 @@ DIR_UPHILL,上坡賽,UPHILL
 RULE_SUDDEN_DEATH,一次性追走,Cat & Mouse Sudden Death
 RULE_SUDDEN_DEATH_DESC,前後追走一趟，先過終點線者勝,One run; first across the finish line wins
 RULE_ALTERNATING,輪流領跑追走,Alternating Lead-Chase
-RULE_ALTERNATING_DESC,輪流領跑，每趟過終點線才計分，平手進入延長,Swap roles; each run scored at the line; ties go to overtime
+RULE_ALTERNATING_DESC,輪流領跑各一趟，平手比誰後追時咬得更近,Each leads once; a tie goes to the closer chaser
 RULE_STANDING,並排起跑比賽,Side-by-Side Standing Start
 RULE_STANDING_DESC,同時起跑比拚起步循跡、首彎搶位與衝線,Simultaneous start to the finish line
 STYLE_DRIFT,甩尾跑法,DRIFT

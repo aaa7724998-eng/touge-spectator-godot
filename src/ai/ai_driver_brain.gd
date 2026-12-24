@@ -19,7 +19,7 @@ const SHIFT_RATE_MAX: float = 3.5
 const RALLY_GAP_M: float = 12.0
 const RALLY_SLIP_DEG: float = 10.0
 const RALLY_AGILITY: float = 1.25
-const GRIP_AGILITY: float = 0.75
+const GRIP_AGILITY: float = 0.65
 const GUTTER_BLOCKED_SHIFT_M: float = 0.9
 const LANE_WIDTH_M: float = 2.15       # car width plus a little daylight
 const ALONGSIDE_GAP_M: float = 6.0
@@ -113,7 +113,7 @@ func set_match_context(tension: float, is_turf_owner: bool, can_stalk: bool) -> 
 	form.begin_match(_rng, is_turf_owner)
 
 
-func _on_round_started(_round_index: int, _is_overtime: bool, _lead_slot: int) -> void:
+func _on_round_started(_round_index: int, _lead_slot: int) -> void:
 	if driver_profile == null:
 		return
 	evaluator.begin_round()
@@ -204,10 +204,11 @@ func _wash_wide(side: float, cracked: bool) -> void:
 	_wide_side = side
 	var nerves := 1.0 - driver_profile.composure_under_pressure
 	_wide_crash = form.all_out and _rng.randf() < (0.35 if cracked else 0.12) + nerves * 0.4
-	pressure.release()
 	if cracked:
+		pressure.release_after_big_mistake()
 		EventBus.maneuver_triggered.emit(vehicle.slot_index, &"cracked", "MOVE_CRACKED")
 	else:
+		pressure.release_after_small_mistake()
 		EventBus.maneuver_triggered.emit(vehicle.slot_index, &"understeer", "MOVE_UNDERSTEER")
 
 
@@ -243,7 +244,8 @@ func _plan_overtake(delta: float, possible_mps: float, opponent_gap_m: float, op
 
 func _start_mistake() -> void:
 	_mistake_timer = _rng.randf_range(0.8, 1.3)
-	_mistake_cooldown = 16.0
+	_mistake_cooldown = 12.0
+	pressure.release_after_small_mistake()
 	_mistake_side = -signf(vehicle.current_curvature) if absf(vehicle.current_curvature) > 0.005 else 1.0
 	EventBus.maneuver_triggered.emit(vehicle.slot_index, &"mistake", "MOVE_MISTAKE")
 
@@ -340,7 +342,7 @@ func _physics_process(delta: float) -> void:
 		vehicle.tires,
 		_gutter_weight,
 		_lat_shift,
-		form.get_pace_multiplier(opponent_gap_m, progress_ratio)
+		(form.get_pace_multiplier(opponent_gap_m, progress_ratio) + pressure.get_pace_bonus())
 	)
 
 	var raw_target_lat := float(plan["target_lat"])
@@ -371,9 +373,9 @@ func _physics_process(delta: float) -> void:
 	_mistake_cooldown = maxf(0.0, _mistake_cooldown - delta)
 	if _mistake_timer > 0.0:
 		_mistake_timer -= delta
-	elif _mistake_cooldown <= 0.0 and absf(opponent_gap_m) < 16.0 and abs_curv_now > 0.012:
+	elif _mistake_cooldown <= 0.0 and (absf(opponent_gap_m) < 16.0 or pressure.level > 0.4) and abs_curv_now > 0.012:
 		var nerves := 1.0 - driver_profile.composure_under_pressure
-		var mistake_prob := driver_profile.base_mistake_probability * (0.25 + nerves * 1.4) * (0.4 + pressure.level * 1.6) * (0.6 + rivalry_tension * 0.8) * delta
+		var mistake_prob := driver_profile.base_mistake_probability * (0.25 + nerves * 1.4) * (0.4 + pressure.level * pressure.level * 3.6) * (0.6 + rivalry_tension * 0.8) * delta
 		if _rng.randf() < mistake_prob:
 			_start_mistake()
 

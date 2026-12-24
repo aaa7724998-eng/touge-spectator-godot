@@ -21,7 +21,8 @@ the hairpins, a world that remembers. "All cars finish" is necessary, not suffic
 
 ## Where balance lives
 - `src/ai/race_form.gd`: form spread, stalking, easing/pushing, attack bonus, cruise vs all-out effort
-- `src/ai/driver_pressure.gd`: a chaser close behind fills it, a gap drains it, full means a big mistake
+- `src/ai/driver_pressure.gd`: fills for a leader with a car behind and for a chaser losing touch; it adds
+  speed and mistakes, any mistake releases it, full means a big one
 - `src/ai/overtake_plan.gd`: attack only when faster; outside if the inside is covered, inside otherwise, switch back
   when the leader washes wide
 - `AIDriverBrain` `RALLY_*` / `GRIP_AGILITY`: drift cars dance on the wheel in close fights, grip cars are planted but

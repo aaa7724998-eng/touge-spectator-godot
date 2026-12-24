@@ -102,6 +102,7 @@ func get_summary() -> Dictionary:
 		"overtake_count": overtake_count,
 		"gamble_count": gamble_count,
 		"final_gap_m": final_gap_m,
+		"chase_gap_m": rule_controller.chase_gap_m.duplicate(),
 		"winner_slot": winner_slot,
 		"finish_reason_key": finish_reason_key,
 	}
