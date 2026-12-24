@@ -63,8 +63,8 @@ const PLAN_EVERY_TICKS: int = 4
 var _plan: Dictionary = {}
 var _plan_age: int = 0
 var _plan_style: StringName = &""
-const WALL_FORESIGHT_S: float = 0.35
-const WALL_EASE_M: float = 0.5
+const WALL_FORESIGHT_S: float = 0.45
+const WALL_EASE_M: float = 0.7
 var _line: int = TrackQueryService.Line.GRIP   # this driver's own line
 var _drain_line: int = TrackQueryService.Line.GUTTER
 var pass_plan := OvertakePlan.new()
@@ -330,7 +330,7 @@ func _get_follow_speed_cap(opponent_gap_m: float, opponent_lat: float) -> float:
 	if absf(beside) > CLEAR_LATERAL_M:
 		return INF
 	if pass_plan.is_active():
-		return maxf(5.0, opponent.speed_mps + (opponent_gap_m - 4.7) * 2.4)
+		return maxf(5.0, opponent.speed_mps + (opponent_gap_m - 5.0) * 2.4)
 	return maxf(5.0, opponent.speed_mps + (opponent_gap_m - 5.4) * 1.6)
 
 
@@ -746,7 +746,9 @@ func _get_wall_ease() -> float:
 	var slip := deg_to_rad(absf(vehicle.slip_angle_deg))
 	var reach := TougeVehicle.BODY_HALF_WIDTH * cos(slip) + TougeVehicle.BODY_HALF_LENGTH * sin(slip)
 	var spare := float(sample["width"]) * 0.5 - absf(vehicle.lateral_offset_m) - outward * WALL_FORESIGHT_S - reach
-	return smoothstep(0.0, WALL_EASE_M, spare)
+	# Alone on their own practised line they know it fits.
+	var disturbed := maxf(smoothstep(0.0, 0.8, absf(_lat_shift)), _rally)
+	return lerpf(1.0, smoothstep(0.0, WALL_EASE_M, spare), disturbed)
 
 
 ## Returns true while the trick is on, from the pull on the handbrake to the car being straight.

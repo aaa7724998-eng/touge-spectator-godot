@@ -16,10 +16,11 @@ const BRAKE_USE: float = 0.86              # share of the possible deceleration 
 const NOSE_HEAVY_CLIMB: float = 29.0
 const GUTTER_RAIL_SHARE: float = 0.45      # share of the drain's pull drivers dare to count on
 
+const OFF_LINE_COURAGE: float = 0.86       # sliding off the line they practised, drivers keep more in hand
 ## Sliding rotates the car early and lets the driver stand on the throttle through a hairpin.
 ## (Only downhill: uphill the one drift driver there is drives on grip.)
-const DRIFT_HAIRPIN_BONUS: float = 1.27
-const DRIFT_SWEEPER_BONUS: float = 1.13     # and they keep the car flowing through the fast ones
+const DRIFT_HAIRPIN_BONUS: float = 1.3
+const DRIFT_SWEEPER_BONUS: float = 1.2     # and they keep the car flowing through the fast ones
 const HYBRID_HAIRPIN_BONUS: float = 1.11
 
 
@@ -130,6 +131,8 @@ static func compute_target_state(
 		if curv > 0.002:
 			var mu := get_corner_grip(query, at, driver, spec, tires) * surface_mu
 			mu /= lerpf(1.0, get_style_grip_share(driver.preferred_style, abs_road), gutter_weight)  # no slide in the drain
+			if driver.preferred_style != DriverProfile.DrivingStyle.GRIP:
+				mu *= lerpf(1.0, OFF_LINE_COURAGE, off_line * (1.0 - gutter_weight))
 			mu += get_rail_grip(sector) * gutter_weight * tight
 			v_corner = minf(MAX_SPEED_MPS, sqrt(mu * GRAVITY / curv) * pace_mult)
 			if active_maneuver == &"late_brake" or active_maneuver == &"final_gamble":
