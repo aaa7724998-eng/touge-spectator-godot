@@ -37,6 +37,10 @@ enum Drivetrain { FR, FF, AWD, MR }
 ## Cornering character: grip multiplier in tight hairpins and in fast bends.
 @export_range(0.6, 1.5) var hairpin_grip_mult: float = 1.0
 @export_range(0.7, 1.3) var sweeper_grip_mult: float = 1.0
+## Above 1 the nose washes out sooner: the car must be slowed down more before a bend.
+@export_range(0.8, 1.5) var front_push: float = 1.0
+## How little a knock upsets the car. FF cars pull themselves straight and drive on.
+@export_range(0.0, 1.0) var knock_resistance: float = 0.0
 @export var optimal_drift_slip_deg: float = 24.0
 @export var drift_assist_damping: float = 0.72
 @export var tire_thermal_gain_rate: float = 0.14

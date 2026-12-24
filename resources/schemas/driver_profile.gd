@@ -23,10 +23,28 @@ enum DrivingStyle { DRIFT, GRIP, HYBRID }
 @export_group("Driving Style & Signature Affinities")
 @export var preferred_style: DrivingStyle = DrivingStyle.DRIFT
 @export_range(0.0, 1.0) var drift_bias: float = 0.75
+## Drifts downhill only: there gravity hides the missing power. Uphill this driver grips.
+@export var drifts_downhill_only: bool = false
+## Starts slides with the left foot on the brake and the right one still on the throttle: the weight
+## goes forward, the tail goes light, the revs stay up. Everyone else needs the handbrake.
+@export var left_foot_braking: bool = false
+## Extra cornering grip while holding a slide: the skill is the driver's, not the car's.
+@export_range(0.0, 0.3) var slide_cornering: float = 0.0
+## Share of the speed a slide normally scrubs off that this driver keeps.
+@export_range(0.0, 1.0) var slide_speed_keep: float = 0.0
 @export_range(0.0, 1.0) var gutter_hook_affinity: float = 0.8
 @export_range(0.0, 1.0) var blind_attack_affinity: float = 0.5
 @export_range(0.0, 1.0) var late_brake_affinity: float = 0.7
 @export_range(0.0, 1.0) var defensive_block_affinity: float = 0.5
+
+
+## The driver as they drive in this direction. Same person and skills, maybe another style.
+func for_direction(downhill: bool) -> DriverProfile:
+	if downhill or not drifts_downhill_only:
+		return self
+	var uphill := duplicate() as DriverProfile
+	uphill.preferred_style = DrivingStyle.GRIP
+	return uphill
 
 
 func get_style_key() -> String:

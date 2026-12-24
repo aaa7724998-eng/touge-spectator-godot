@@ -66,6 +66,9 @@ func _run() -> void:
 	_assert(float(times["fujiwara"]) < float(times["nakazato"]) - 0.25, "The light AE86 beats the heavy GT-R through a hairpin")
 	_assert(float(straights["nakazato"]) < float(straights["fujiwara"]) - 0.4, "The GT-R out-accelerates the AE86")
 
+	await _check_grades()
+	await _check_grip_budget()
+	_check_ff_handbrake()
 	await _check_fast_gutter()
 	await _check_barriers()
 
@@ -104,6 +107,93 @@ func _drive(from_m: float, to_m: float, speed: float, move: StringName) -> Dicti
 			out["min_kmh"] = minf(out["min_kmh"], _car.speed_kmh)
 	out["hits"] = _car.wall_hits
 	return out
+
+
+## An FF driver answers understeer with the handbrake, then lets the front wheels pull it straight.
+func _check_ff_handbrake() -> void:
+	for id: StringName in [&"shingo", &"nakazato"]:
+		var driver: DriverProfile = WorldSim.get_driver_by_id(id)
+		_car.setup(0, driver, WorldSim.get_vehicle_by_id(driver.default_vehicle_id), _query, 0.0)
+		_brain.setup(_car, null, driver, _query, 7, false)
+		_car.speed_kmh = 50.0
+		_car.front_slide = 1.0
+		_car.road_slope = 0.08
+		_assert(not _brain._use_ff_handbrake(0.01, 0.06), "Climbing, the handbrake cannot swing the tail out (%s)" % id)
+		_car.road_slope = -0.08
+		var pulls := _brain._use_ff_handbrake(0.01, 0.06) and _brain._handbrake_s > 0.0
+		_assert(pulls == (id == &"shingo"), "Only the FF driver cures understeer with the handbrake (%s)" % id)
+		if pulls:
+			for i in range(40):
+				_brain._use_ff_handbrake(0.01, 0.06)
+			_assert(_brain._handbrake_s <= 0.0 and _brain._pull_straight_s > 0.0, "After the handbrake comes the throttle")
+
+
+## Climbing eats acceleration and diving gives it back, and a weak engine feels that the most.
+func _check_grades() -> void:
+	var at := 0.0
+	var steepest := 0.0
+	var d := 60.0
+	_query.set_direction(RaceRule.Direction.DOWNHILL)
+	while d < _query.total_length_m - 160.0:
+		# a straight stretch: the two directions then differ in nothing but the grade
+		if float(_query.get_max_abs_curvature_ahead(d, 0.0, 70.0)["abs_curvature"]) < 0.004 and _query.sample_slope_at(d + 30.0) < steepest:
+			steepest = _query.sample_slope_at(d + 30.0)
+			at = d
+		d += 5.0
+	var gained := {}
+	for id: StringName in [&"fujiwara", &"nakazato", &"shingo", &"kogashiwa"]:
+		var driver: DriverProfile = WorldSim.get_driver_by_id(id)
+		var both: Array[float] = []
+		for direction: RaceRule.Direction in [RaceRule.Direction.DOWNHILL, RaceRule.Direction.UPHILL]:
+			_query.set_direction(direction)
+			_brain.vehicle = null
+			_car.setup(0, driver, WorldSim.get_vehicle_by_id(driver.default_vehicle_id), _query, 0.0)
+			_car.place_on_track(at if direction == RaceRule.Direction.DOWNHILL else _query.total_length_m - at - 70.0, 0.0)
+			_car.race_frozen = false
+			_car.linear_velocity = -_car.global_transform.basis.z * 15.0
+			_car.steer_input = 0.0
+			_car.throttle_input = 1.0
+			for i in range(300):
+				await get_tree().physics_frame
+			both.append(_car.speed_mps - 15.0)
+		gained[id] = both
+	_query.set_direction(RaceRule.Direction.DOWNHILL)
+	print("INFO: speed gained in 2.5 s [down, up] at %.0f%% grade: %s" % [steepest * 100.0, gained])
+	for id: StringName in gained:
+		_assert(gained[id][0] > gained[id][1] + 2.0, "%s: gains more speed downhill than up" % id)
+	_assert(gained[&"fujiwara"][1] / gained[&"nakazato"][1] < gained[&"fujiwara"][0] / gained[&"nakazato"][0], "Downhill hides the AE86's missing power")
+
+
+## One budget of grip per tire: steering is paid for with speed.
+func _check_grip_budget() -> void:
+	var straight := await _full_throttle(0.0)
+	var weaving := await _full_throttle(0.22)
+	_assert(weaving < straight - 0.8, "Weaving costs speed (%.1f vs %.1f m/s)" % [weaving, straight])
+	_assert(SimcadeTireModel.share_grip(0.5, 0.5) == 1.0 and SimcadeTireModel.share_grip(1.0, 1.0) < 0.75, "Braking or power takes grip from cornering")
+
+	_assert(SimcadeTireModel.get_slide_amount(0.95, 0.9) == 0.0 and SimcadeTireModel.get_slide_amount(1.6, 0.9) == 1.0, "A tire slides only when more is asked than it has")
+	var front := SimcadeTireModel.get_kinetic_grip(1.0, true, 0.9)
+	var tail_master := SimcadeTireModel.get_kinetic_grip(1.0, false, 0.9)
+	var tail_novice := SimcadeTireModel.get_kinetic_grip(1.0, false, 0.16)
+	_assert(SimcadeTireModel.get_grade_load(0.1, true) < 0.97 and SimcadeTireModel.get_grade_load(-0.1, true) > 1.03, "Climbing lightens the nose, diving loads it")
+	_assert(front < tail_novice and tail_novice < tail_master and tail_master < 1.0, "Understeer costs most; a drifter holds oversteer nearly for free")
+
+
+func _full_throttle(weave: float) -> float:
+	_brain.vehicle = null
+	_car.place_on_track(60.0, 0.0)
+	_car.race_frozen = false
+	_car.linear_velocity = -_car.global_transform.basis.z * 14.0
+	_car.throttle_input = 1.0
+	for i in range(300):
+		_car.steer_input = weave * signf(sin(i * TAU / 100.0))
+		_car.desired_yaw_rate = _car.steer_input * 2.0
+		await get_tree().physics_frame
+	var speed := _car.speed_mps
+	_car.steer_input = 0.0
+	_car.throttle_input = 0.0
+	_car.desired_yaw_rate = 0.0
+	return speed
 
 
 ## Coasting along a fast bend: with the inside wheels in the drain the car must lose more speed.

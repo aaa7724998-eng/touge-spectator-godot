@@ -28,8 +28,21 @@ the hairpins, a world that remembers. "All cars finish" is necessary, not suffic
 - `AIDriverBrain` `RALLY_*` / `GRIP_AGILITY`: drift cars dance on the wheel in close fights, grip cars are planted but
   slow to change lanes. The race gate allows drift cars busier steering for this reason.
 - `SimcadeTireModel` `WEAR_*` / `WORN_*`: rubber per axle. Front = cornering speed, driven wheels = drive out of bends.
-  Drifting is quicker into and out of hairpins early on (`DRIFT_HAIRPIN_BONUS`, `SLIDE_*`) but eats the rear tires;
+  Drifting is quicker through hairpins early on (`DRIFT_HAIRPIN_BONUS`, `SLIDE_*`) but eats the rear tires;
   grip driving and following closely eat the front ones
+- `SimcadeTireModel.share_grip()` / `get_slide_amount()` / `get_kinetic_grip()`: the base everything rests on. A tire
+  has one budget for driving, braking and cornering, so every lane change costs speed. Over the limit it slides:
+  static becomes kinetic friction. A sliding rear (oversteer) is nearly free for a drifter (`drift_bias`); a sliding
+  front (understeer) costs everyone, and only slowing down and unwinding the wheel ends it
+- The four, on purpose: Takumi drifts downhill only (`drifts_downhill_only`), starts slides by left-foot braking, is slow to
+  gain speed but keeps it (`slide_speed_keep`: average speed, never extra engine power). Nakazato's GT-R washes out unless
+  slowed (`front_push`) and wins it back on the straights. Shingo's FF shrugs off knocks (`knock_resistance`) and cures
+  understeer with the handbrake, then throttle; climbing, neither works (`GRADE_LOAD_SHIFT`), so he is weak uphill.
+  Kogashiwa slides or grips as needed, at big angles without losing speed
+- `AIDriverBrain._shut_the_door()`: one block per corner, over once the chaser's nose reaches the leader's rear wheel;
+  drift drivers shut hairpins by going sideways
+- Judge passing by the side-by-side numbers in the balance gate (measured from positions), not by move counts:
+  those are only intentions
 - `TougeVehicle` `WALL_*` and `GUTTER_*`: a rub is cheap, a hit is not; the drain helps in slow hairpins only
 - `TougeTrackBuilder` / `resources/tracks/*.tres`: hairpins, crests and grades
 - `RacingLinePlanner.get_style_grip_share()`: drift vs grip, sweepers vs hairpins

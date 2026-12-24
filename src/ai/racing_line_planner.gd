@@ -14,9 +14,10 @@ const BRAKE_USE: float = 0.74              # share of the possible deceleration 
 const GUTTER_RAIL_SHARE: float = 0.55      # share of the drain's pull drivers dare to count on
 
 ## Sliding rotates the car early and lets the driver stand on the throttle through a hairpin.
-## In anything faster it only scrubs speed, so drift drivers grip there like everyone else.
-const DRIFT_HAIRPIN_BONUS: float = 1.15
-const HYBRID_HAIRPIN_BONUS: float = 1.04
+## (Only downhill: uphill the one drift driver there is drives on grip.)
+const DRIFT_HAIRPIN_BONUS: float = 1.23
+const DRIFT_SWEEPER_BONUS: float = 1.04     # and they keep the car flowing through the fast ones
+const HYBRID_HAIRPIN_BONUS: float = 1.11
 
 
 const STYLE_BRAKE_USE: Dictionary = {
@@ -30,7 +31,7 @@ static func get_style_grip_share(style: DriverProfile.DrivingStyle, abs_curvatur
 	var tight := TrackQueryService.hairpin_factor(abs_curvature)
 	match style:
 		DriverProfile.DrivingStyle.DRIFT:
-			return lerpf(1.0, DRIFT_HAIRPIN_BONUS, tight)
+			return lerpf(DRIFT_SWEEPER_BONUS, DRIFT_HAIRPIN_BONUS, tight)
 		DriverProfile.DrivingStyle.HYBRID:
 			return lerpf(1.0, HYBRID_HAIRPIN_BONUS, tight)
 		_:
@@ -64,7 +65,7 @@ static func compute_target_state(
 	var gutter_bonus := sector.gutter_hook_grip_bonus if sector != null else 0.0
 	var tire_mu := (spec.front_grip_coeff + spec.rear_grip_coeff) * 0.5 * surface_mu
 	var risk_mult := lerpf(0.86, 0.92, driver.risk_tolerance)
-	var corner_mu := tire_mu * tires.get_tire_grip_multiplier() * tires.get_front_wear_grip() * risk_mult
+	var corner_mu := tire_mu * tires.get_tire_grip_multiplier() * tires.get_front_wear_grip() * risk_mult / pow(spec.front_push, 1.5)
 
 	var brake_accel := minf(spec.max_brake_force_n * tires.get_brake_fade_multiplier() / spec.mass_kg, tire_mu * GRAVITY)
 	var brake_use := BRAKE_USE
@@ -93,6 +94,9 @@ static func compute_target_state(
 			var abs_road := absf(road_curv)
 			var tight := TrackQueryService.hairpin_factor(abs_road)
 			var mu := corner_mu * SimcadeTireModel.get_corner_multiplier(spec, abs_road) * get_style_grip_share(driver.preferred_style, abs_road)
+			# Every car turns with its front tires; an FF car asks everything of them.
+			var grade := SimcadeTireModel.get_grade_load(query.sample_slope_at(at), true)
+			mu *= grade if spec.drivetrain == VehicleSpec.Drivetrain.FF else lerpf(1.0, grade, 0.5)
 			mu += (gutter_bonus + GUTTER_RAIL_SHARE * TougeVehicle.GUTTER_RAIL_ACCEL / GRAVITY) * gutter_weight * tight
 			var v_corner := sqrt(mu * GRAVITY / curv) * pace_mult
 			if active_maneuver == &"late_brake" or active_maneuver == &"final_gamble":
@@ -111,13 +115,6 @@ static func compute_target_state(
 	var target_lat := query.line_lat_at(aim_dist, line)
 	if gutter_weight > 0.01:
 		target_lat = lerpf(target_lat, query.line_lat_at(aim_dist, TrackQueryService.Line.GUTTER), gutter_weight)
-
-	var usable_half_w := maxf(1.6, float(cur_sample["width"]) * 0.5 - TrackQueryService.LINE_MARGIN_M)
-	var road_ahead := query.curvature_at(aim_dist)
-	if absf(road_ahead) < 0.016:
-		# Defensive blocking: cover the attacker's side before the corner
-		if active_maneuver == &"defensive_block" and opponent_gap_m > -18.0 and opponent_gap_m < 0.0:
-			target_lat = lerpf(target_lat, clampf(opponent_lat_offset_m, -usable_half_w * 0.8, usable_half_w * 0.8), 0.45)
 
 	return {
 		"target_speed_mps": target_speed,

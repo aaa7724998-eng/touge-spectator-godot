@@ -99,8 +99,8 @@ func compute_lateral_force(
 	surface_mult: float,
 	handbrake_active: bool,
 	gutter_bonus: float,
-	throttle_on_axle: float,
-	corner_mult: float = 1.0
+	corner_mult: float = 1.0,
+	left_foot_braking: bool = false
 ) -> float:
 	var base_grip := (spec.front_grip_coeff if is_front else spec.rear_grip_coeff)
 	var tire_mult := get_tire_grip_multiplier()
@@ -109,22 +109,65 @@ func compute_lateral_force(
 	# Smooth handbrake rear breakaway (initiates drift without causing snap-spin)
 	if handbrake_active and not is_front:
 		effective_mu *= 0.58
-
-	# Progressive drivetrain signature balance under throttle:
-	# - FR/MR: mild rear slip trim for controllable power oversteer
-	# - FF: mild front slip trim for authentic torque understeer
-	# - AWD: planted traction out of apexes
-	if is_front and spec.drivetrain == VehicleSpec.Drivetrain.FF:
-		effective_mu *= lerpf(1.0, 0.90, clampf(throttle_on_axle, 0.0, 1.0))
-	elif (not is_front) and (spec.drivetrain == VehicleSpec.Drivetrain.FR or spec.drivetrain == VehicleSpec.Drivetrain.MR):
-		effective_mu *= lerpf(1.0, 0.85, clampf(throttle_on_axle, 0.0, 1.0))
+	elif left_foot_braking and not is_front:
+		effective_mu *= 0.62
 
 	var ref_speed := maxf(absf(longitudinal_speed_mps), 5.0)
 	var slip_angle_rad := atan2(lateral_speed_mps, ref_speed)
-	var peak_slip_rad := deg_to_rad(10.5 if is_front else maxf(10.0, spec.optimal_drift_slip_deg * 0.52))
+	var peak_slip_rad := get_peak_slip_rad(is_front, spec)
 
 	# Broad, progressive Pacejka-lite curve with generous high-slip plateau
 	var x := slip_angle_rad / maxf(peak_slip_rad, 0.08)
 	var norm_force := sin(1.28 * atan(1.35 * x))
 	var max_force := normal_load_n * effective_mu
 	return -norm_force * max_force
+
+
+## The most this axle could push sideways: what compute_lateral_force approaches at its peak.
+func get_cornering_limit(load_n: float, is_front: bool, spec: VehicleSpec, surface_mult: float, corner_mult: float, gutter_bonus: float) -> float:
+	var grip := spec.front_grip_coeff if is_front else spec.rear_grip_coeff
+	return maxf(1.0, load_n * (grip * corner_mult * get_tire_grip_multiplier() * surface_mult * (get_front_wear_grip() if is_front else get_rear_wear_grip()) + gutter_bonus))
+
+
+## One tire has one budget of grip. x = share asked for driving or braking, y = share asked for
+## cornering (1 = everything that direction could give). Asking for more than there is takes from
+## both: power in a bend lets the tail go, braking in a bend makes the nose run wide.
+static func share_grip(x: float, y: float, budget: float = 1.0) -> float:
+	return budget / maxf(budget, sqrt(x * x + y * y))
+
+
+## The road's grade alone moves weight: climbing sits the car on its rear wheels (the nose goes
+## light and washes out, the tail cannot be thrown), diving puts it on the front ones.
+const GRADE_LOAD_SHIFT: float = 0.45
+
+
+## How much of its usual load an axle carries on this grade (+ = climbing). 1 = as on the flat.
+static func get_grade_load(slope: float, is_front: bool) -> float:
+	return 1.0 + clampf(slope, -0.2, 0.2) * GRADE_LOAD_SHIFT * (-1.0 if is_front else 1.0)
+
+
+## Rolling tires hold with static friction, sliding ones only with the weaker kinetic friction.
+## A sliding rear (oversteer) can be held by a driver who knows how; a sliding front (understeer)
+## answers to nobody until the car is slower and the wheel is straighter.
+const FRONT_SLIDE_LOSS: float = 0.24
+const REAR_SLIDE_LOSS: float = 0.16
+const REAR_SLIDE_LOSS_HELD: float = 0.03   # for a master of the drift
+const SLIDE_START_S: float = 0.12
+const FRONT_BITE_AGAIN_S: float = 0.45
+const FRONT_BITE_HANDBRAKE_S: float = 0.15 # the car turns in by its tail, the front is relieved
+const REAR_BITE_AGAIN_S: float = 0.25
+
+
+## 0 = the tire rolls, 1 = it slides. demand: share of its grip asked for in all directions
+## together, slip: slip angle compared with the angle of best grip.
+static func get_slide_amount(demand: float, slip: float) -> float:
+	return maxf(smoothstep(1.15, 1.50, demand), smoothstep(1.35, 2.0, slip))
+
+
+static func get_kinetic_grip(slide: float, is_front: bool, drift_skill: float) -> float:
+	var loss := FRONT_SLIDE_LOSS if is_front else lerpf(REAR_SLIDE_LOSS, REAR_SLIDE_LOSS_HELD, smoothstep(0.2, 0.85, drift_skill))
+	return 1.0 - loss * slide
+
+
+func get_peak_slip_rad(is_front: bool, spec: VehicleSpec) -> float:
+	return deg_to_rad(10.5 if is_front else maxf(10.0, spec.optimal_drift_slip_deg * 0.52))

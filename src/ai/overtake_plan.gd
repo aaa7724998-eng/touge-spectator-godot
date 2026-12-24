@@ -20,13 +20,15 @@ const COVERS_INSIDE_M: float = 0.3
 const CAR_ROOM_M: float = 1.75            # a lane narrower than this has no room for a car
 const DOOR_SHUT_S: float = 0.3            # shut for this long: try the other side
 const BESIDE_M: float = 3.6
-const COMMIT_S: float = 1.6               # a chosen side gets this long to work
+const COMMIT_S: float = 2.4               # a chosen side gets this long to work
+const COMMIT_GRIP_S: float = 5.0          # a planted car cannot dart about: choose once, stick to it
 const WASHED_WIDE_M: float = 0.7
 const CORNER_MIN_CURVATURE: float = 0.012
 const TRACE_STEP_M: float = 4.0
 const TRACE_SMOOTHING_S: float = 1.6
 
 var phase: Phase = Phase.NONE
+var commit_s: float = COMMIT_S
 var side: float = 0.0                     # which side of the leader we are taking (+ = right)
 var advantage_mps: float = 0.0            # smoothed: how much faster we are at the same spot
 
@@ -85,7 +87,7 @@ func decide(delta: float, allowed: bool, gap_m: float, leader_lat: float, corner
 	if phase != Phase.NONE and gap_m > BESIDE_M:
 		# Not alongside yet and the leader sits where we want to go: take the side they left open.
 		_shut_s = _shut_s + delta if lane_limit_m - leader_lat * side < CAR_ROOM_M else 0.0
-		if _shut_s > DOOR_SHUT_S and _on_side_s > COMMIT_S and lane_limit_m + leader_lat * side > CAR_ROOM_M:
+		if _shut_s > DOOR_SHUT_S and _on_side_s > commit_s and lane_limit_m + leader_lat * side > CAR_ROOM_M:
 			_shut_s = 0.0
 			_on_side_s = 0.0
 			side = -side
@@ -107,7 +109,7 @@ func decide(delta: float, allowed: bool, gap_m: float, leader_lat: float, corner
 				side = inside
 			return true
 		Phase.OUTSIDE:
-			if in_corner and leader_wide_m > WASHED_WIDE_M and gap_m > 2.5 and side == -inside and _on_side_s > COMMIT_S * 0.5 and lane_limit_m - leader_lat * inside > CAR_ROOM_M + 0.4:
+			if in_corner and leader_wide_m > WASHED_WIDE_M and gap_m > 2.5 and side == -inside and lane_limit_m - leader_lat * inside > CAR_ROOM_M + 0.4:
 				_on_side_s = 0.0
 				phase = Phase.SWITCHBACK
 				side = inside

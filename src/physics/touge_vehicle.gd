@@ -39,10 +39,12 @@ const GRAVITY: float = 9.81
 const SLIPSTREAM_ACCEL: float = 1.6
 ## A drift driver stays on the throttle through a hairpin: the revs never drop and the car is
 ## already pushing when a grip driver only starts to accelerate.
+const SLIDE_GRIP_BUDGET: float = 1.32       # a tail held at its angle can push and hold at once
 const SLIDE_WHEELSPIN: float = 0.28
-const SLIDE_EXIT_DRIVE: float = 0.24
-const SLIDE_EXIT_FADE_S: float = 3.0
 const WORN_WARNING: float = 0.75
+## Weight moves back under power and forward under braking: share of an axle's load per m/s².
+const LOAD_TRANSFER: float = 0.014
+const LOAD_TRANSFER_LAG: float = 7.0
 const BODY_HALF_WIDTH: float = 0.82
 const BODY_HALF_LENGTH: float = 2.01
 
@@ -96,7 +98,15 @@ var _sim_time: float = 0.0
 var _current_trails: Array[Node3D] = []
 var brake_lamps_on: bool = false
 var _gutter_blend: float = 0.0
-var _slide_drive: float = 0.0       # 0..1, drive carried out of a drifted hairpin
+var _long_accel: float = 0.0        # smoothed, + = speeding up
+var _prev_forward_mps: float = 0.0
+var front_slide: float = 0.0        # 0 = front tires roll, 1 = they slide: understeer
+var rear_slide: float = 0.0         # the same at the back: oversteer
+var left_foot_braking: bool = false # brake and throttle together to set the car sliding
+var road_slope: float = 0.0         # grade in the driving direction, + = climbing
+var corner_grip: float = 1.0        # cornering multiplier in force right now, felt by the driver
+var drive_room: float = 1.0         # throttle the driven tires can take on top of the cornering
+var grip_use: float = 0.0           # 0..1+, how much of the tires is spoken for (busiest axle)
 var _worn_warned: Array[bool] = [false, false]
 var wall_recovery_s: float = 0.0     # > 0 while the driver gathers the car up after a hit
 var wall_hits: int = 0
@@ -311,7 +321,13 @@ func place_on_track(dist_m: float, lat_offset_m: float) -> void:
 	attack_side = 0.0
 	pressure = 0.0
 	following = 0.0
-	_slide_drive = 0.0
+	_long_accel = 0.0
+	_prev_forward_mps = 0.0
+	grip_use = 0.0
+	drive_room = 1.0
+	left_foot_braking = false
+	front_slide = 0.0
+	rear_slide = 0.0
 	_gutter_blend = 0.0
 	wall_recovery_s = 0.0
 	wall_hits = 0
@@ -368,6 +384,9 @@ func _physics_process(delta: float) -> void:
 	speed_mps = linear_velocity.length()
 	speed_kmh = speed_mps * 3.6
 
+	_long_accel = lerpf(_long_accel, clampf((forward_speed - _prev_forward_mps) / maxf(delta, 0.001), -11.0, 9.0), clampf(delta * LOAD_TRANSFER_LAG, 0.0, 1.0))
+	_prev_forward_mps = forward_speed
+
 	var steer_angle_rad := -steer_input * deg_to_rad(MAX_STEER_DEG)
 
 	# Gutter hook: needs the inside wheels on the drain, and only pays off in tight corners
@@ -397,9 +416,16 @@ func _physics_process(delta: float) -> void:
 		gutter_bonus_total = _gutter_blend * lerpf(-GUTTER_FAST_GRIP_LOSS, current_sector.gutter_hook_grip_bonus, corner_tightness)
 	var corner_mult := SimcadeTireModel.get_corner_multiplier(vehicle_spec, absf(current_curvature))
 
+	road_slope = track_query.sample_slope_at(track_progress_m) if track_query != null else 0.0
+
 	# Drivetrain step
 	var sliding := is_drifting and drift_phase_name == &"SUSTAIN"
-	_slide_drive = 1.0 if sliding else maxf(0.0, _slide_drive - delta / SLIDE_EXIT_FADE_S)
+	if driver_profile != null:
+		if sliding:
+			corner_mult *= 1.0 + driver_profile.slide_cornering
+		elif drift_phase_name == &"RALLY":
+			corner_mult *= 1.0 + driver_profile.slide_cornering * 0.3
+	corner_grip = corner_mult
 	var dt_out := drivetrain.step(vehicle_spec, forward_speed, throttle_input, delta, SLIDE_WHEELSPIN if sliding else 0.0)
 	var total_drive_force: float = float(dt_out["total_drive_force_n"])
 	var front_torque_ratio: float = float(dt_out["front_ratio"])
@@ -413,14 +439,22 @@ func _physics_process(delta: float) -> void:
 	# Tires can only push or stop the car so hard, whatever the engine and brakes could do.
 	var long_grip_n := (vehicle_spec.front_grip_coeff + vehicle_spec.rear_grip_coeff) * 0.5 * surface_mult * vehicle_spec.mass_kg * GRAVITY
 	var max_traction_n := long_grip_n * vehicle_spec.get_traction_share()
+	max_traction_n *= lerpf(SimcadeTireModel.get_grade_load(road_slope, false), SimcadeTireModel.get_grade_load(road_slope, true), front_torque_ratio)
 	total_drive_force = minf(total_drive_force, max_traction_n)
-	total_drive_force *= tires.get_drive_wear_mult(front_torque_ratio) * (1.0 + SLIDE_EXIT_DRIVE * _slide_drive)
+	total_drive_force *= tires.get_drive_wear_mult(front_torque_ratio)
 	var brake_capacity_n := minf(vehicle_spec.max_brake_force_n * brake_fade_mult, long_grip_n)
 
 	var grounded_count := 0
 	var avg_slip_norm := 0.0
 	var front_slip := 0.0
 	var rear_slip := 0.0
+	var peak_use := 0.0
+	var scrub_n := 0.0  # how hard the tires hold the car back by going sideways
+	var travel_dir := linear_velocity.normalized() if speed_mps > 3.0 else forward_dir
+	var room := 1.0
+	var front_sliding := 0.0
+	var rear_sliding := 0.0
+	var drift_skill := driver_profile.drift_bias if driver_profile != null else 0.5
 
 	for i in range(4):
 		var ray := _wheel_rays[i]
@@ -461,8 +495,9 @@ func _physics_process(delta: float) -> void:
 		elif handbrake_input and (not is_front) and absf(v_long) > 0.5:
 			brake_force = -signf(v_long) * vehicle_spec.max_brake_force_n * 0.34
 
-		var throttle_on_axle := throttle_input * (front_torque_ratio if is_front else (1.0 - front_torque_ratio))
 		var effective_load := maxf(normal_force, vehicle_spec.mass_kg * GRAVITY * 0.25)
+		effective_load *= 1.0 + LOAD_TRANSFER * _long_accel * (-1.0 if is_front else 1.0)
+		effective_load *= SimcadeTireModel.get_grade_load(road_slope, is_front)
 		var lat_force := tires.compute_lateral_force(
 			effective_load,
 			v_lat,
@@ -472,13 +507,35 @@ func _physics_process(delta: float) -> void:
 			surface_mult,
 			handbrake_input,
 			gutter_bonus_total,
-			throttle_on_axle,
-			corner_mult
+			corner_mult,
+			left_foot_braking
 		)
+		var long_force := axle_drive + brake_force
+		var long_limit := long_grip_n * axle_brake_share
+		if axle_drive > 0.0:
+			long_limit = max_traction_n * (front_torque_ratio if is_front else (1.0 - front_torque_ratio)) * 0.5
+		var budget := SLIDE_GRIP_BUDGET if sliding and not is_front else 1.0
+		var ask_long := absf(long_force) / maxf(long_limit, 1.0)
+		var ask_side := absf(lat_force) / tires.get_cornering_limit(effective_load, is_front, vehicle_spec, surface_mult, corner_mult, gutter_bonus_total)
+		var share := SimcadeTireModel.share_grip(ask_long, ask_side, budget)
+		if axle_drive > 0.0 and throttle_input > 0.05:
+			room = minf(room, sqrt(maxf(budget * budget - ask_side * ask_side, 0.02)) * throttle_input / maxf(ask_long, 0.01))
+		var demand := sqrt(ask_long * ask_long + ask_side * ask_side)
+		var slip_ratio := absf(atan2(v_lat, maxf(absf(v_long), 5.0))) / tires.get_peak_slip_rad(is_front, vehicle_spec)
+		var slide_now := SimcadeTireModel.get_slide_amount(demand / budget * (vehicle_spec.front_push if is_front else 1.0), slip_ratio) if speed_mps > 5.0 else 0.0
+		if is_front:
+			front_sliding += slide_now * 0.5
+		else:
+			rear_sliding += slide_now * 0.5
+		share *= SimcadeTireModel.get_kinetic_grip(front_slide if is_front else rear_slide, is_front, drift_skill)
+		long_force *= share
+		lat_force *= share
+		peak_use = maxf(peak_use, demand)
+		scrub_n -= minf(0.0, (wheel_right * lat_force).dot(travel_dir))
 
 		# Apply horizontal forces in the CoM vertical plane so yaw moments are accurate
 		# while anime body roll/pitch stays purely on _visual_chassis (zero inside-wheel lift!)
-		var combined := wheel_fwd * (axle_drive + brake_force) + wheel_right * lat_force
+		var combined := wheel_fwd * long_force + wheel_right * lat_force
 		var yaw_lever := com_world + planar_offset - global_position
 		apply_force(combined, yaw_lever)
 
@@ -492,6 +549,10 @@ func _physics_process(delta: float) -> void:
 		if i < _wheel_pivots.size():
 			_wheel_pivots[i].position.y = clampf(-(dist - WHEEL_RADIUS) + 0.12, -0.22, 0.26)
 
+	# A master of the drift lets the car slide along its path instead of against it.
+	if is_drifting and brake_input < 0.1 and driver_profile != null:
+		apply_central_force(travel_dir * (scrub_n * driver_profile.slide_speed_keep))
+
 	# Aerodynamic drag & mild downforce
 	var drag_force := -linear_velocity * speed_mps * 0.42
 	apply_central_force(drag_force)
@@ -500,6 +561,10 @@ func _physics_process(delta: float) -> void:
 	if grounded_count > 0:
 		apply_central_force(-road_up * (speed_mps * speed_mps * 0.72))
 		avg_slip_norm /= float(grounded_count)
+	front_slide = move_toward(front_slide, front_sliding, delta / (SimcadeTireModel.SLIDE_START_S if front_sliding > front_slide else (SimcadeTireModel.FRONT_BITE_HANDBRAKE_S if handbrake_input else SimcadeTireModel.FRONT_BITE_AGAIN_S)))
+	rear_slide = move_toward(rear_slide, rear_sliding, delta / (SimcadeTireModel.SLIDE_START_S if rear_sliding > rear_slide else SimcadeTireModel.REAR_BITE_AGAIN_S))
+	drive_room = lerpf(drive_room, room, clampf(delta * 12.0, 0.0, 1.0))
+	grip_use = lerpf(grip_use, peak_use, clampf(delta * 12.0, 0.0, 1.0))
 
 	# Cars must shove each other, not climb each other: anything lifted off the road is pulled down.
 	if (global_position - (sample["pos"] as Vector3)).dot(road_up) > 0.85:
@@ -527,7 +592,7 @@ func _physics_process(delta: float) -> void:
 		# 1. Speed-scaled yaw-rate damping to kill wobbling and runaway spin momentum
 		var yaw_damp_gain := lerpf(3.2, 4.8, clampf(speed_mps / 35.0, 0.0, 1.0))
 		if is_grip_mode:
-			yaw_damp_gain *= 2.2
+			yaw_damp_gain *= 0.9 if handbrake_input else 2.2
 		elif drift_phase_name == &"NONE" or drift_phase_name == &"EXIT":
 			yaw_damp_gain *= 2.6   # softly set-up drift cars would wag their tail on a lane change
 		elif drift_phase_name == &"RALLY":
@@ -553,13 +618,13 @@ func _physics_process(delta: float) -> void:
 				# Extra runaway guard when drifting past outer envelope
 				if absf(slip_angle_deg) > max_slip_envelope_deg:
 					slip_err_deg = slip_angle_deg - signf(slip_angle_deg) * max_slip_envelope_deg
-					apply_torque(-up_dir * (slip_err_deg * 1.35 * yaw_inertia))
+					apply_torque(-up_dir * (slip_err_deg * 2.2 * yaw_inertia))
 			else:
 				# Straight-line & Grip Mode: strictly keep slip inside tight clean envelope
 				var env := 6.5 if is_grip_mode else 10.0
 				if absf(slip_angle_deg) > env:
 					slip_err_deg = slip_angle_deg - signf(slip_angle_deg) * env
-					var k_restore := 0.90 if is_grip_mode else 0.78
+					var k_restore := 1.5 if is_grip_mode else 0.78
 					apply_torque(-up_dir * (clampf(slip_err_deg, -35.0, 35.0) * k_restore * yaw_inertia))
 
 			# Smooth lateral velocity alignment if somehow approaching excessive slide
@@ -625,7 +690,7 @@ func _apply_wall_contact(delta: float, road_half_w: float, road_right: Vector3) 
 	var corner := global_transform.basis.x * (BODY_HALF_WIDTH * signf(side_reach)) + global_transform.basis.z * (BODY_HALF_LENGTH * signf(long_reach))
 	var impact := (linear_velocity + angular_velocity.cross(corner)).dot(out_dir)
 	if impact > WALL_RUB_SPEED_MPS and _wall_cooldown <= 0.0:
-		var loss := clampf((impact - WALL_RUB_SPEED_MPS) * WALL_LOSS_PER_MPS + 0.06, 0.0, WALL_LOSS_MAX)
+		var loss := clampf((impact - WALL_RUB_SPEED_MPS) * WALL_LOSS_PER_MPS + 0.06, 0.0, WALL_LOSS_MAX) * (1.0 - vehicle_spec.knock_resistance * 0.6)
 		linear_velocity *= 1.0 - loss
 		wall_hits += 1
 		last_wall_impact_mps = impact

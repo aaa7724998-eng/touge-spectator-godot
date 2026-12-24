@@ -46,6 +46,9 @@ var _elapsed: float = 0.0
 var _close_sec: float = 0.0
 var _overtakes: int = 0
 var _duel_sec: float = 0.0
+const MIN_BESIDE_CORNERS: float = 0.2
+const MIN_BESIDE_S: float = 2.0
+const MAX_BUMP_S: float = 3.0
 var _beside_sec: float = 0.0        # really side by side, not just planning to be
 var _beside_corners: int = 0        # corners entered side by side
 var _in_corner: bool = false
@@ -253,6 +256,9 @@ func _judge() -> bool:
 		for r in played:
 			hits += int(r["wall_hits"][0 if r["a"] == id else 1])
 		line += "  barrier hits %.1f/match" % (float(hits) / maxf(played.size(), 1.0))
+		if d.drifts_downhill_only and played.size() >= 40:
+			var share := _ratio(won.filter(func(r: Dictionary) -> bool: return String(r["rule"]).ends_with("downhill")), won)
+			_check(fails, "%s: share of wins taken downhill" % id, share, 0.5, 1.0)
 		_check(fails, "win rate %s" % line, _ratio(won, played), MIN_WIN_RATE, MAX_WIN_RATE)
 
 	for rule in WorldSim.rules:
@@ -300,6 +306,10 @@ func _judge() -> bool:
 			var sum: Array = tally.get_or_add(id, [0, 0, 0])
 			for k in range(3):
 				sum[k] += int(r["attacks"][id][k])
+	# Measured from where the cars are, never from what the drivers say they are trying.
+	_check(fails, "corners entered side by side per match", float(beside_corners) / all.size(), MIN_BESIDE_CORNERS, 9.0, false)
+	_check(fails, "seconds side by side per match", beside_s / all.size(), MIN_BESIDE_S, 30.0, false)
+	_check(fails, "seconds nose to tail per match", bump_s / all.size(), 0.0, MAX_BUMP_S, false)
 	print("       per match: side by side %.1f s, corners entered side by side %.1f, nose to tail contact %.1f s" % [beside_s / all.size(), float(beside_corners) / all.size(), bump_s / all.size()])
 	print("       attacks [tried, got alongside, got past] %s" % tally)
 	for id in SIGNATURE_MOVES:
@@ -320,8 +330,9 @@ func _ratio(part: Array, whole: Array) -> float:
 	return float(part.size()) / maxf(float(whole.size()), 1.0)
 
 
-func _check(fails: Array[String], label: String, value: float, lo: float, hi: float) -> void:
+func _check(fails: Array[String], label: String, value: float, lo: float, hi: float, as_percent: bool = true) -> void:
 	var ok := value >= lo and value <= hi
-	print("[%s] %-62s %3.0f%%  (allowed %.0f-%.0f%%)" % ["ok" if ok else "!!", label, value * 100.0, lo * 100.0, hi * 100.0])
+	var number := "%3.0f%%  (allowed %.0f-%.0f%%)" % [value * 100.0, lo * 100.0, hi * 100.0] if as_percent else "%4.1f  (allowed %.1f-%.1f)" % [value, lo, hi]
+	print("[%s] %-62s %s" % ["ok" if ok else "!!", label, number])
 	if not ok:
-		fails.append("%s = %.0f%%" % [label.strip_edges(), value * 100.0])
+		fails.append("%s = %s" % [label.strip_edges(), number])

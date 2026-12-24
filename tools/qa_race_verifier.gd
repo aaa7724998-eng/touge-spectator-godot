@@ -304,6 +304,7 @@ func _make_car_stat(driver: Resource) -> Dictionary:
 	return {
 		"driver_id": String(driver.get("driver_id")),
 		"preferred_style": int(driver.get("preferred_style")),
+		"drifts_downhill_only": bool(driver.get("drifts_downhill_only")),
 		"finished": false,
 		"finish_time_s": -1.0,
 		"final_progress_m": 0.0,
@@ -552,6 +553,8 @@ func _finalize_active_scenario(total_len: float) -> void:
 		var mean_steer_rate := float(st["straight_steer_rate_sum"]) / maxf(float(straight_samples), 1.0) if straight_samples > 0 else 0.0
 		var peak_rev_rate := float(st["peak_steer_rev_rate"])
 		var style := int(st["preferred_style"])
+		if is_uh and bool(st["drifts_downhill_only"]):
+			style = 1  # drives uphill on grip, and is judged as such
 		var did := String(st["driver_id"])
 
 		if is_full and not bool(st["finished"]):
