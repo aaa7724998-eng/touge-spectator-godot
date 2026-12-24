@@ -19,6 +19,7 @@ var world_env: WorldEnvironment = null
 var _current_driver_a: DriverProfile
 var _current_driver_b: DriverProfile
 var _current_rule: RaceRule
+var _built_tracks: Dictionary = {}  # track_id -> TougeTrackBuilder
 
 
 func _ready() -> void:
@@ -62,10 +63,34 @@ func _setup_environment() -> void:
 
 
 func _setup_track() -> void:
-	track_builder = TougeTrackBuilder.new()
-	track_builder.name = "TrackRoot"
-	add_child(track_builder)
-	track_query = track_builder.build_track(WorldSim.track_data)
+	use_track(WorldSim.track_data)
+
+
+## Swaps the mountain. Roads already built are kept, so coming back to one is instant.
+func use_track(track: TougeTrackData) -> void:
+	if track == null or (track_builder != null and track_builder.track_data == track):
+		return
+	if track_builder != null:
+		remove_child(track_builder)
+	WorldSim.track_data = track
+	track_builder = _built_tracks.get(track.track_id)
+	if track_builder == null:
+		track_builder = TougeTrackBuilder.new()
+		track_builder.name = "TrackRoot"
+		add_child(track_builder)
+		track_builder.build_track(track)
+		_built_tracks[track.track_id] = track_builder
+	else:
+		add_child(track_builder)
+	track_query = track_builder.query_service
+	if rule_controller != null:
+		rule_controller.track_query = track_query
+
+
+func _exit_tree() -> void:
+	for builder: TougeTrackBuilder in _built_tracks.values():
+		if not builder.is_inside_tree():
+			builder.queue_free()
 
 
 func _setup_entities() -> void:
@@ -140,13 +165,14 @@ func stage_matchup_preview(driver_a: DriverProfile, driver_b: DriverProfile, rul
 	_current_driver_a = driver_a
 	_current_driver_b = driver_b
 	_current_rule = rule
+	use_track(rule.track)
 
 	var spec_a := WorldSim.get_vehicle_by_id(driver_a.default_vehicle_id)
 	var spec_b := WorldSim.get_vehicle_by_id(driver_b.default_vehicle_id)
 	track_query.set_direction(rule.direction)
 
-	vehicle_a.setup(0, driver_a, spec_a, track_query, rule.tire_and_brake_wear_mult)
-	vehicle_b.setup(1, driver_b, spec_b, track_query, rule.tire_and_brake_wear_mult)
+	vehicle_a.setup(0, driver_a, spec_a, track_query, rule.tire_and_brake_wear_mult * WorldSim.track_data.tire_wear_mult)
+	vehicle_b.setup(1, driver_b, spec_b, track_query, rule.tire_and_brake_wear_mult * WorldSim.track_data.tire_wear_mult)
 	vehicle_a.place_on_track(28.0, -1.95)
 	vehicle_b.place_on_track(28.0, 1.95)
 	vehicle_a.race_frozen = true
@@ -182,14 +208,15 @@ func start_race(
 	_current_driver_a = driver_a
 	_current_driver_b = driver_b
 	_current_rule = rule
+	use_track(rule.track)
 
 	var spec_a := WorldSim.get_vehicle_by_id(driver_a.default_vehicle_id)
 	var spec_b := WorldSim.get_vehicle_by_id(driver_b.default_vehicle_id)
 	track_query.set_direction(rule.direction)  # before the brains: drivers adapt their style to it
 	track_query.clear_own_lines()
 
-	vehicle_a.setup(0, driver_a, spec_a, track_query, rule.tire_and_brake_wear_mult)
-	vehicle_b.setup(1, driver_b, spec_b, track_query, rule.tire_and_brake_wear_mult)
+	vehicle_a.setup(0, driver_a, spec_a, track_query, rule.tire_and_brake_wear_mult * WorldSim.track_data.tire_wear_mult)
+	vehicle_b.setup(1, driver_b, spec_b, track_query, rule.tire_and_brake_wear_mult * WorldSim.track_data.tire_wear_mult)
 
 	var seed_a := (seed_value * 31 + 1) if seed_value >= 0 else -1
 	var seed_b := (seed_value * 31 + 2) if seed_value >= 0 else -1

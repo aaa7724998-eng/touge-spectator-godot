@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://resources/schemas/touge_track_data.gd" id="1_track"]
 [ext_resource type="Script" path="res://resources/schemas/track_sector.gd" id="2_sector"]
+[ext_resource type="Resource" path="res://resources/tracks/akina_practiced.tres" id="3_lines"]
 
 [sub_resource type="Resource" id="Sector_0"]
 script = ExtResource("2_sector")
@@ -127,9 +128,11 @@ script = ExtResource("1_track")
 track_id = &"akina"
 name_key = "TRACK_AKINA"
 region_key = "TRACK_AKINA_REGION"
-scene_path = "res://scenes/tracks/akina_pass.tscn"
+tactic_key = "TRACK_AKINA_TACTIC"
 total_length_m = 2055.0
 default_owner_driver_id = &"fujiwara"
 sectors = Array[ExtResource("2_sector")]([SubResource("Sector_0"), SubResource("Sector_1"), SubResource("Sector_2"), SubResource("Sector_3"), SubResource("Sector_4"), SubResource("Sector_5"), SubResource("Sector_6")])
 supports_downhill = true
 supports_uphill = true
+segments = PackedVector4Array(0, 110, 0, -0.02, 0, 130, 0, -0.11, 1, 120, 135, -0.09, 1, 50, 0, -0.1, 1, 130, -115, 0.05, 1, 60, 0, -0.03, 2, 60, 62, -0.12, 2, 24, 0, -0.12, 2, 62, -50, -0.1, 2, 24, 0, -0.09, 2, 52, 42, -0.07, 2, 78, 0, -0.1, 3, 37, -13.5, -0.05, 3, 78, 0, -0.13, 3, 38, 14, -0.05, 3, 72, 0, -0.12, 4, 36, -13, -0.05, 4, 84, 0, -0.13, 4, 35, 12.5, -0.04, 4, 74, 0, -0.12, 4, 37, -13.5, -0.05, 4, 60, 0, -0.08, 5, 80, 0, 0.07, 5, 70, 0, -0.13, 5, 74, 48, -0.11, 5, 40, 0, -0.06, 6, 110, 0, -0.05, 6, 80, -210, -0.02, 6, 150, 0, -0.01)
+practiced = ExtResource("3_lines")

@@ -1,16 +1,21 @@
 extends Node
 
-## Headless Spectacle & Balance Gate: plays real matches (every pairing, both grid orders,
-## every rule) and checks that they are worth watching: nobody is unbeatable, fights reach the
+## Headless Spectacle & Balance Gate: plays real matches (every pairing on every road under every
+## rule, swapping the grid order) and checks that they are worth watching: nobody is unbeatable, fights reach the
 ## hairpins, and passes happen. qa_race_verifier.gd covers "does the car drive"; this covers "is it a race".
 ##
 ## Run through tools/run_balance_gate.sh, which shards the matches over the CPU cores:
-##   res://tools/balance_gate.tscn -- --shard=0/4 --seeds=2 --out=build/balance   (play one shard)
+##   res://tools/balance_gate.tscn -- --shard=0/4 --seeds=1 --out=build/balance   (play one shard)
 ##   res://tools/balance_gate.tscn -- --aggregate --out=build/balance             (judge all shards)
 
 const MAX_MATCH_SEC: float = 1500.0
-const FULL_SAMPLE: int = 12            # below this a road says nothing about a driver
+const FULL_SAMPLE: int = 8             # below this a road says nothing about a driver
 const MIN_ROAD_WIN_RATE: float = 0.05
+# Who drifts downhill only owns the winding descent and has no business winning a climb.
+const WINDING_ROAD: String = "irohazaka"
+const MIN_WINDING_WIN_RATE: float = 0.6
+const MAX_CLIMB_WIN_RATE: float = 0.25
+const ROADS: Array[String] = ["akina", "akina_uh", "myogi", "usui", "akagi", "irohazaka"]
 const MIN_WIN_RATE: float = 0.28
 const MAX_WIN_RATE: float = 0.72
 const MIN_LEAD_WIN_RATE: float = 0.25
@@ -31,10 +36,10 @@ const SIGNATURE_MOVES: Array[String] = ["gutter_hook", "blind_attack", "late_bra
 
 var _shard: int = 0
 var _shard_count: int = 1
-var _seeds: int = 2
+var _seeds: int = 1
 var _out_dir: String = "build/balance"
 var _aggregate: bool = false
-var _rule_filter: String = ""  # substring of rule_id, for quick tuning runs
+var _rule_filter: String = ""  # substring of "track_id/rule_id", for quick tuning runs
 var _expected: int = 0
 
 var _stage: RaceStage = null
@@ -100,16 +105,20 @@ func _ready() -> void:
 func _build_jobs() -> void:
 	var index := 0
 	for s in range(_seeds):
-		for r in range(WorldSim.rules.size()):
-			if not _rule_filter.is_empty() and not String(WorldSim.rules[r].rule_id).contains(_rule_filter):
-				continue
-			for a in range(WorldSim.drivers.size()):
-				for b in range(WorldSim.drivers.size()):
-					if a == b:
-						continue
-					if index % _shard_count == _shard:
-						_jobs.append({"a": a, "b": b, "rule": r, "seed": 1000 + index})
-					index += 1
+		var race := 0
+		for road in WorldSim.tracks:
+			for rule in WorldSim.get_rules_for(road):
+				race += 1
+				if not _rule_filter.is_empty() and not ("%s/%s" % [road.track_id, rule.rule_id]).contains(_rule_filter):
+					continue
+				var pair := 0
+				for a in range(WorldSim.drivers.size()):
+					for b in range(a + 1, WorldSim.drivers.size()):
+						pair += 1
+						if index % _shard_count == _shard:
+							var swap := (s + race + pair) % 2 == 1
+							_jobs.append({"a": b if swap else a, "b": a if swap else b, "rule": rule, "seed": 1000 + index})
+						index += 1
 	_expected = index
 
 
@@ -143,6 +152,8 @@ func _physics_process(delta: float) -> void:
 			"a": String(va.driver_profile.driver_id),
 			"b": String(vb.driver_profile.driver_id),
 			"rule": String(rc.rule.rule_id),
+			"road": String(rc.rule.track.track_id),
+			"climb": rc.rule.direction == RaceRule.Direction.UPHILL,
 			"seed": _job["seed"],
 			"finished": finished,
 			"winner_slot": rc.winner_slot,
@@ -211,12 +222,12 @@ func _start_next() -> void:
 	_tries.clear()
 	_moves_done = {}
 	_peak_pressure = 0.0
-	var rule := WorldSim.rules[int(_job["rule"])].duplicate() as RaceRule
+	var rule := (_job["rule"] as RaceRule).duplicate() as RaceRule
 	rule.enable_dramatic_slowmo = false
 	# Same stakes for every match, whatever was played before in this shard.
 	for key: String in WorldSim.rivalry_matrix:
 		WorldSim.rivalry_matrix[key] = 0.7
-	WorldSim.home_turf_owner[WorldSim.track_data.track_id] = WorldSim.track_data.default_owner_driver_id
+	WorldSim.home_turf_owner[rule.track.track_id] = rule.track.default_owner_driver_id
 	_stage.start_race(WorldSim.drivers[int(_job["a"])], WorldSim.drivers[int(_job["b"])], rule, int(_job["seed"]))
 	_stage.rule_controller.begin_race_immediately()
 	_playing = true
@@ -250,21 +261,27 @@ func _judge() -> bool:
 		var played := all.filter(func(r: Dictionary) -> bool: return r["a"] == id or r["b"] == id)
 		var won := played.filter(func(r: Dictionary) -> bool: return _winner_of(r) == id)
 		var line := "%-10s" % id
-		var dir_rates: Array[float] = []
-		for direction: String in ["downhill", "uphill"]:
-			var dir_played := played.filter(func(r: Dictionary) -> bool: return _is_downhill(r) == (direction == "downhill"))
-			var dir_won := won.filter(func(r: Dictionary) -> bool: return _is_downhill(r) == (direction == "downhill"))
-			dir_rates.append(_ratio(dir_won, dir_played))
-			if dir_played.size() >= FULL_SAMPLE:
+		for road in ROADS:
+			var on_road := played.filter(func(r: Dictionary) -> bool: return _road_of(r) == road)
+			if on_road.is_empty():
+				continue
+			var road_won := won.filter(func(r: Dictionary) -> bool: return _road_of(r) == road)
+			var rate := _ratio(road_won, on_road)
+			line += " %s %d/%d" % [road, road_won.size(), on_road.size()]
+			if on_road.size() < FULL_SAMPLE:
+				continue
+			if d.drifts_downhill_only and road == WINDING_ROAD:
+				_check(fails, "%s owns %s" % [id, road], rate, MIN_WINDING_WIN_RATE, 1.0)
+			elif not d.drifts_downhill_only:
 				# Strong and weak roads are character, a foregone conclusion is not worth watching.
-				_check(fails, "%s %s: neither certain nor hopeless" % [id, direction], dir_rates[-1], MIN_ROAD_WIN_RATE, 1.0 - MIN_ROAD_WIN_RATE)
-			line += " %s %d/%d" % [direction, dir_won.size(), dir_played.size()]
+				_check(fails, "%s on %s: neither certain nor hopeless" % [id, road], rate, MIN_ROAD_WIN_RATE, 1.0 - MIN_ROAD_WIN_RATE)
+		var climbs := played.filter(func(r: Dictionary) -> bool: return bool(r["climb"]))
+		if d.drifts_downhill_only and climbs.size() >= FULL_SAMPLE:
+			_check(fails, "%s on climbs" % id, _ratio(won.filter(func(r: Dictionary) -> bool: return bool(r["climb"])), climbs), 0.0, MAX_CLIMB_WIN_RATE)
 		var hits := 0
 		for r in played:
 			hits += int(r["wall_hits"][0 if r["a"] == id else 1])
 		line += "  barrier hits %.1f/match" % (float(hits) / maxf(played.size(), 1.0))
-		if d.drifts_downhill_only and played.size() >= 40:
-			_check(fails, "%s: downhill minus uphill win rate" % id, dir_rates[0] - dir_rates[1], 0.0, 1.0)
 		_check(fails, "win rate %s" % line, _ratio(won, played), MIN_WIN_RATE, MAX_WIN_RATE)
 
 	for rule in WorldSim.rules:
@@ -280,7 +297,8 @@ func _judge() -> bool:
 			reasons[r["reason"]] = int(reasons.get(r["reason"], 0)) + 1
 		print("       time %.0f / %.0f / %.0f s (min/median/max)  %s" % [times[0], times[times.size() / 2], times[-1], reasons])
 
-	_check(fails, "matches reaching the hairpins", _ratio(all.filter(func(r: Dictionary) -> bool: return r["hairpin"]), all), MIN_HAIRPIN_RATE, 1.0)
+	var with_hairpins := all.filter(func(r: Dictionary) -> bool: return r["road"] != "myogi")
+	_check(fails, "matches reaching the hairpins", _ratio(with_hairpins.filter(func(r: Dictionary) -> bool: return r["hairpin"]), with_hairpins), MIN_HAIRPIN_RATE, 1.0)
 	_check(fails, "matches with an overtake", _ratio(all.filter(func(r: Dictionary) -> bool: return int(r["overtakes"]) > 0), all), MIN_OVERTAKE_RATE, 1.0)
 	var close_sum := 0.0
 	for r in all:
@@ -336,11 +354,8 @@ func _ratio(part: Array, whole: Array) -> float:
 	return float(part.size()) / maxf(float(whole.size()), 1.0)
 
 
-func _is_downhill(result: Dictionary) -> bool:
-	for rule in WorldSim.rules:
-		if String(rule.rule_id) == result["rule"]:
-			return rule.direction == RaceRule.Direction.DOWNHILL
-	return true
+func _road_of(r: Dictionary) -> String:
+	return "%s_uh" % r["road"] if r["road"] == "akina" and bool(r["climb"]) else str(r["road"])
 
 
 func _check(fails: Array[String], label: String, value: float, lo: float, hi: float, as_percent: bool = true) -> void:

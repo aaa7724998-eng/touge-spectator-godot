@@ -7,7 +7,6 @@ extends Node
 ## - Drifts only where it pays (hairpins): initiated before turn-in, angle follows the corner
 ## - Bounded, believable mistake model (minor execution loss only; rare explicit final-stretch gamble)
 
-const PRACTICED: PracticedLines = preload("res://resources/tracks/akina_practiced.tres")
 
 enum DriftPhase { NONE, ENTRY, SUSTAIN, EXIT }
 
@@ -140,10 +139,11 @@ func setup(
 		_line = RacingLinePlanner.get_style_line(driver_profile.preferred_style)
 		_drain_line = TrackQueryService.Line.GUTTER
 		var id := driver_profile.driver_id
-		var own := PRACTICED.get_line(id, query.active_direction, query.total_length_m)
+		var practiced := query.track_data.practiced if query.track_data != null else null
+		var own := practiced.get_line(id, query.active_direction, query.total_length_m) if practiced != null else PackedFloat32Array()
 		if not own.is_empty():
 			_line = query.add_line(own, PracticedLines.STEP_M)
-			_drain_line = query.add_line(PRACTICED.get_line(id, query.active_direction, query.total_length_m, true), PracticedLines.STEP_M)
+			_drain_line = query.add_line(practiced.get_line(id, query.active_direction, query.total_length_m, true), PracticedLines.STEP_M)
 		drift_plan = DriftPlan.for_driver(query, driver_profile, v.vehicle_spec, _line)
 	evaluator.reset()
 	pass_plan.commit_s = OvertakePlan.COMMIT_GRIP_S if driver_profile != null and driver_profile.preferred_style == DriverProfile.DrivingStyle.GRIP else OvertakePlan.COMMIT_S
@@ -748,8 +748,9 @@ func _get_wall_ease() -> float:
 	var slip := deg_to_rad(absf(vehicle.slip_angle_deg))
 	var reach := TougeVehicle.BODY_HALF_WIDTH * cos(slip) + TougeVehicle.BODY_HALF_LENGTH * sin(slip)
 	var spare := float(sample["width"]) * 0.5 - absf(vehicle.lateral_offset_m) - outward * WALL_FORESIGHT_S - reach
-	# Alone on their own practised line they know it fits.
-	var disturbed := maxf(smoothstep(0.0, 0.8, absf(_lat_shift)), _rally)
+	# Alone on their own practised line they know it fits; on worn tires the car drifts wide of it.
+	var wide := (vehicle.lateral_offset_m - _planned_lat(vehicle.track_progress_m)) * signf(vehicle.lateral_offset_m)
+	var disturbed := maxf(maxf(smoothstep(0.0, 0.8, absf(_lat_shift)), _rally), smoothstep(0.25, 0.55, wide))
 	return lerpf(1.0, smoothstep(0.0, WALL_EASE_M, spare), disturbed)
 
 

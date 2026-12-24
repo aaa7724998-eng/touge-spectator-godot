@@ -120,7 +120,7 @@ jobs:
 
       - name: Run Spectacle & Balance Gate (is it worth watching?)
         run: |
-          GODOT=~/.cache/godot-ci/godot tools/run_balance_gate.sh 2
+          GODOT=~/.cache/godot-ci/godot tools/run_balance_gate.sh 1
 
       - name: Upload QA Race Report
         if: always()

@@ -26,7 +26,7 @@ func build_track(data: TougeTrackData) -> TrackQueryService:
 
 	centerline_path = Path3D.new()
 	centerline_path.name = "CenterlinePath"
-	centerline_path.curve = _generate_akina_curve()
+	centerline_path.curve = _generate_curve()
 	add_child(centerline_path)
 
 	query_service = TrackQueryService.new()
@@ -43,79 +43,35 @@ func build_track(data: TougeTrackData) -> TrackQueryService:
 	return query_service
 
 
-## Akina, top to bottom: [sector_index, length_m, radius_m (+ right, - left, 0 straight), grade].
-## Real switchbacks (R 12-15 m, 35-50 km/h) next to genuinely fast bends, and a road that
-## dives, flattens and climbs instead of falling at one constant rate.
-## Sector start/end distances in akina_pass.tres must match these lengths (checked by the tests).
-const AKINA_SEGMENTS: Array = [
-	# Opening straight: flat grid, then the road tips over the edge
-	[0, 110.0, 0.0, -0.02],
-	[0, 130.0, 0.0, -0.11],
-	# Fast sweepers with a dip and a climb in the middle
-	[1, 120.0, 135.0, -0.09],
-	[1, 50.0, 0.0, -0.10],
-	[1, 130.0, -115.0, 0.05],
-	[1, 60.0, 0.0, -0.03],
-	# Cliffside S-bends, tightening
-	[2, 60.0, 62.0, -0.12],
-	[2, 24.0, 0.0, -0.12],
-	[2, 62.0, -50.0, -0.10],
-	[2, 24.0, 0.0, -0.09],
-	[2, 52.0, 42.0, -0.07],
-	[2, 78.0, 0.0, -0.10],
-	# Five consecutive hairpins joined by steep legs
-	[3, 37.0, -13.5, -0.05],
-	[3, 78.0, 0.0, -0.13],
-	[3, 38.0, 14.0, -0.05],
-	[3, 72.0, 0.0, -0.12],
-	[4, 36.0, -13.0, -0.05],
-	[4, 84.0, 0.0, -0.13],
-	[4, 35.0, 12.5, -0.04],
-	[4, 74.0, 0.0, -0.12],
-	[4, 37.0, -13.5, -0.05],
-	[4, 60.0, 0.0, -0.08],
-	# Blind crest: climb, then the road drops away into a medium right
-	[5, 80.0, 0.0, 0.07],
-	[5, 70.0, 0.0, -0.13],
-	[5, 74.0, 48.0, -0.11],
-	[5, 40.0, 0.0, -0.06],
-	# Finish sprint through a flat-out kink
-	[6, 110.0, 0.0, -0.05],
-	[6, 80.0, -210.0, -0.02],
-	[6, 150.0, 0.0, -0.01],
-]
 const CURVE_STEP_M: float = 4.0
 const CORNER_EASE_M: float = 12.0   # length over which steering is wound on
 const GRADE_EASE_M: float = 36.0    # crests and dips are rounded over this length
 const VALLEY_FLOOR_Y: float = 0.0
+const LOWEST_ROAD_Y: float = 36.0
 
 
-static func get_akina_sector_lengths() -> PackedFloat32Array:
-	var lengths := PackedFloat32Array()
-	for seg: Array in AKINA_SEGMENTS:
-		if int(seg[0]) >= lengths.size():
-			lengths.append(0.0)
-		lengths[int(seg[0])] += float(seg[1])
-	return lengths
-
-
-func _generate_akina_curve() -> Curve3D:
+func _generate_curve() -> Curve3D:
 	var curve := Curve3D.new()
 	curve.bake_interval = 1.0
 
 	# 1 m profile of curvature and grade, box-filtered so both change progressively.
 	var curvature := PackedFloat32Array()
 	var grade := PackedFloat32Array()
-	for seg: Array in AKINA_SEGMENTS:
-		for _i in range(int(seg[1])):
-			curvature.append(0.0 if is_zero_approx(float(seg[2])) else 1.0 / float(seg[2]))
-			grade.append(float(seg[3]))
+	for seg in track_data.segments:
+		for _i in range(int(seg.y)):
+			curvature.append(0.0 if is_zero_approx(seg.z) else 1.0 / seg.z)
+			grade.append(seg.w)
 	curvature = _box_filter(curvature, int(CORNER_EASE_M))
 	grade = _box_filter(_box_filter(grade, int(GRADE_EASE_M)), int(GRADE_EASE_M * 0.5))
 
 	var pts: Array[Vector3] = []
 	var tangents: Array[Vector3] = []
-	var pos := Vector3(0.0, 178.0, 0.0)
+	var height := 0.0
+	var lowest := 0.0
+	for g in grade:
+		height += g
+		lowest = minf(lowest, height)
+	var pos := Vector3(0.0, LOWEST_ROAD_Y - lowest, 0.0)
 	var heading := 0.0  # 0 = -Z, + = right
 	for i in range(curvature.size()):
 		var dir := Vector3(sin(heading), grade[i], -cos(heading))

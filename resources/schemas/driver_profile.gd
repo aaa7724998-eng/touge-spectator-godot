@@ -29,9 +29,10 @@ enum DrivingStyle { DRIFT, GRIP, HYBRID }
 ## goes forward, the tail goes light, the revs stay up. Everyone else needs the handbrake.
 @export var left_foot_braking: bool = false
 ## Extra cornering grip while holding a slide: the skill is the driver's, not the car's.
-@export_range(0.0, 0.3) var slide_cornering: float = 0.0
+@export_range(0.0, 0.8) var slide_cornering: float = 0.0
 ## Share of the speed a slide normally scrubs off that this driver keeps.
 @export_range(0.0, 1.0) var slide_speed_keep: float = 0.0
+## How often they hook the drain, and how much grip they find in it.
 @export_range(0.0, 1.0) var gutter_hook_affinity: float = 0.8
 @export_range(0.0, 1.0) var blind_attack_affinity: float = 0.5
 @export_range(0.0, 1.0) var late_brake_affinity: float = 0.7
@@ -55,3 +56,7 @@ func get_style_key() -> String:
 			return "STYLE_GRIP"
 		_:
 			return "STYLE_HYBRID"
+
+
+func get_gutter_skill() -> float:
+	return lerpf(0.7, 2.8, gutter_hook_affinity)

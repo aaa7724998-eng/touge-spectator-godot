@@ -17,6 +17,7 @@ var _primary_cta: Button
 
 var _opt_driver_a: OptionButton
 var _opt_driver_b: OptionButton
+var _opt_track: OptionButton
 var _opt_rule: OptionButton
 var _opt_fps: OptionButton
 var _fps_values: Array[int] = [60, 90, 120]
@@ -74,6 +75,7 @@ func _build_ui() -> void:
 	hvb.add_child(sub)
 
 	_lbl_turf = TougeUIStyle.make_label("", 24, TougeUIStyle.TEXT_SECONDARY, false)
+	_lbl_turf.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hvb.add_child(_lbl_turf)
 
 	# --- SEGMENTED TABS ---
@@ -145,6 +147,7 @@ func _build_ui() -> void:
 
 	_opt_driver_a = _add_picker(cvb, LocaleManager.tr_key("SETUP_CHALLENGER_A"))
 	_opt_driver_b = _add_picker(cvb, LocaleManager.tr_key("SETUP_CHALLENGER_B"))
+	_opt_track = _add_picker(cvb, LocaleManager.tr_key("SETUP_TRACK"))
 	_opt_rule = _add_picker(cvb, LocaleManager.tr_key("SETUP_RULE"))
 	_opt_fps = _add_picker(cvb, LocaleManager.tr_key("SETUP_FPS_CAP"))
 
@@ -161,10 +164,11 @@ func _build_ui() -> void:
 		_opt_driver_a.select(0)
 		_opt_driver_b.select(1)
 
-	for r in WorldSim.rules:
-		_opt_rule.add_item("%s（%s）" % [LocaleManager.tr_key(r.name_key), LocaleManager.tr_key(r.get_direction_key())])
-	if not WorldSim.rules.is_empty():
-		_opt_rule.select(0)
+	for t in WorldSim.tracks:
+		_opt_track.add_item(LocaleManager.tr_key(t.name_key))
+	_opt_track.select(0)
+	_opt_track.item_selected.connect(_fill_rules)
+	_fill_rules(0)
 
 	for fps in _fps_values:
 		_opt_fps.add_item("%d FPS" % fps)
@@ -195,6 +199,14 @@ func _add_picker(parent: VBoxContainer, label_text: String) -> OptionButton:
 	return opt
 
 
+## Which races a road offers depends on the road: nobody goes down Akagi here, or up Irohazaka.
+func _fill_rules(track_index: int) -> void:
+	_opt_rule.clear()
+	for r in WorldSim.get_rules_for(WorldSim.tracks[track_index]):
+		_opt_rule.add_item("%s（%s）" % [LocaleManager.tr_key(r.name_key), LocaleManager.tr_key(r.get_direction_key())])
+	_opt_rule.select(0)
+
+
 func _set_tab(show_custom: bool) -> void:
 	_showing_custom = show_custom
 	_feed_view.visible = not show_custom
@@ -207,12 +219,13 @@ func _set_tab(show_custom: bool) -> void:
 
 
 func refresh_feed() -> void:
-	if _lbl_turf != null and WorldSim.track_data != null:
-		var owner_id: StringName = WorldSim.home_turf_owner.get(WorldSim.track_data.track_id, &"fujiwara")
-		var owner := WorldSim.get_driver_by_id(owner_id)
-		var owner_name := LocaleManager.tr_key(owner.name_key) if owner != null else ""
-		var trk_name := LocaleManager.tr_key(WorldSim.track_data.name_key)
-		_lbl_turf.text = LocaleManager.tr_key("HUB_TURF_BANNER") % [owner_name, trk_name]
+	if _lbl_turf != null:
+		var parts := PackedStringArray()
+		for t in WorldSim.tracks:
+			var owner_id := WorldSim.get_turf_owner_id(t)
+			var owner_key := WorldSim.get_driver_by_id(owner_id).name_key if owner_id != &"" else "HUB_TURF_NOBODY"
+			parts.append(LocaleManager.tr_key("HUB_TURF_ITEM") % [LocaleManager.tr_key(t.name_key), LocaleManager.tr_key(owner_key)])
+		_lbl_turf.text = LocaleManager.tr_key("HUB_TURF_BANNER") % "  ".join(parts)
 
 	if _feed_list == null:
 		return
@@ -277,7 +290,7 @@ func _build_challenge_card(item: Dictionary) -> Control:
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 14)
 	box.add_child(foot)
-	var rule_lbl := TougeUIStyle.make_label(LocaleManager.tr_key(r.name_key), 23, TougeUIStyle.TEXT_MUTED, true)
+	var rule_lbl := TougeUIStyle.make_label("%s · %s" % [LocaleManager.tr_key((item["track"] as TougeTrackData).name_key), LocaleManager.tr_key(r.name_key)], 23, TougeUIStyle.TEXT_MUTED, true)
 	rule_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rule_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot.add_child(rule_lbl)
@@ -300,7 +313,8 @@ func _on_primary_cta() -> void:
 			ib = (ia + 1) % WorldSim.drivers.size()
 		var da := WorldSim.drivers[clampi(ia, 0, WorldSim.drivers.size() - 1)]
 		var db := WorldSim.drivers[clampi(ib, 0, WorldSim.drivers.size() - 1)]
-		var r := WorldSim.rules[clampi(_opt_rule.selected, 0, WorldSim.rules.size() - 1)]
+		var road_rules := WorldSim.get_rules_for(WorldSim.tracks[maxi(_opt_track.selected, 0)])
+		var r := road_rules[clampi(_opt_rule.selected, 0, road_rules.size() - 1)]
 		ThermalGovernor.set_preferred_fps_cap(_fps_values[clampi(_opt_fps.selected, 0, _fps_values.size() - 1)])
 		WorldSim.save_state()
 		challenge_selected.emit(da, db, r, "RIVALRY_REASON_REVENGE")

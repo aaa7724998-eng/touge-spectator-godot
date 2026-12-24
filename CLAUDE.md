@@ -11,6 +11,10 @@ A chase is settled at the finish line only: passes and big gaps on the way never
 A change is good if it makes races more worth watching: distinct drivers, uncertain results, fights that reach
 the hairpins, a world that remembers. "All cars finish" is necessary, not sufficient.
 
+Who is strong is decided by the road, never by a buff. Five passes in the spirit of the arcade game: Akina (both ways),
+Myogi (long straights: the GT-R), Usui (up and down), Akagi (climb only), Irohazaka (hairpins down: Takumi). Takumi loses
+on climbs and on long straights, and must: keep his advantages in the downhill slide, not in the AE86.
+
 One car first: every driver must be beautiful and fast alone (out-in-out, one clean slide per bend, no wagging, no wall)
 before anything about two cars is tuned. Never balance win rates by making a car crawl through bends.
 
@@ -18,16 +22,19 @@ before anything about two cars is tuned. Never balance win rates by making a car
 - `godot --headless --path . --fixed-fps 120 res://tests/mvp_test_runner.tscn`: flow, layout, save, AI rules
 - `godot --headless --path . --fixed-fps 120 res://tests/handling_test.tscn`: road, racing lines, gutter, barriers, car differences
 - `GODOT=godot tools/run_race_gate.sh 2`: driving quality. Run after touching physics or AI.
-- `GODOT=godot tools/run_balance_gate.sh 2`: win rates and drama. Run after touching AI, rules, drivers or vehicles.
-  Add a rule substring (`1 sudden`) for a quick tuning run.
-- `tools/solo_lab.tscn -- --cars=0,1 --direction=0` then `python3 tools/solo_lab.py build/solo` (`--plot` for pictures):
+- `GODOT=godot tools/run_balance_gate.sh 1`: win rates and drama. Run after touching AI, rules, drivers or vehicles.
+  Prints wins per driver and road. Add a `track/rule` substring (`2 irohazaka/sudden`) for a quick tuning run.
+- `tools/solo_lab.tscn -- --track=myogi --cars=0,1 --direction=0` then `python3 tools/solo_lab.py build/solo` (`--plot` for pictures):
   how each driver takes each bend alone. `--gutter` hooks every hairpin. Run before the gates; it takes seconds.
-- `GODOT=godot tools/run_practice.sh` (numpy, numba): each driver relearns their own fastest line. Re-run after changing
-  the road, a car's grip/power/brakes or a style, and commit `akina_practiced.tres`.
+- `GODOT=godot tools/run_practice.sh` (numpy, numba): each driver relearns their own fastest line on every road
+  (3 minutes; add a driver id for one of them). Re-run after changing a road, a car's grip/power/brakes or a style, and
+  commit the `*_practiced.tres`.
 - Headless cannot see rendering: for UI or visual work, also take a real screenshot.
 
 ## Where balance lives
-- `PracticedLines` / `akina_practiced.tres` (generated): per driver and direction, one line for normal driving and one for
+- `resources/tracks/<id>.tres`: a road is data: `segments` (sector, length, radius, grade), direction(s), tactic, tires,
+  owner. `RaceRule.on_track()` puts a rule on a road; the rule then carries the road through every signal and rematch.
+- `PracticedLines` / `*_practiced.tres` (generated): per driver and direction, one line for normal driving and one for
   hooking the drain. Never patch a line together at runtime: a kink shows up as a snatched wheel.
 - `DriftPlan`: the slide angle over distance, planned per bend, so a slide is one movement. The car holds it with damping
   and by trading rear side grip (`SLIDE_HOLD_*`), as a driver does with the throttle. No sliding while hooked in the drain.
@@ -48,7 +55,8 @@ before anything about two cars is tuned. Never balance win rates by making a car
   has one budget for driving, braking and cornering, so every lane change costs speed. Over the limit it slides:
   static becomes kinetic friction. A sliding rear (oversteer) is nearly free for a drifter (`drift_bias`); a sliding
   front (understeer) costs everyone, and only slowing down and unwinding the wheel ends it
-- The four, on purpose: Takumi drifts downhill only (`drifts_downhill_only`), starts slides by left-foot braking, is slow to
+- The four, on purpose: Takumi drifts downhill only (`drifts_downhill_only`, by the slope under
+  the car on mixed roads: `get_slide_will()`), starts slides by left-foot braking, is slow to
   gain speed but keeps it (`slide_speed_keep`: average speed, never extra engine power). Nakazato's GT-R washes out unless
   slowed (`front_push`) and wins it back on the straights. Shingo's FF shrugs off knocks (`knock_resistance`) and cures
   understeer with the handbrake, then throttle; climbing, neither works (`GRADE_LOAD_SHIFT`), so he is weak uphill.
@@ -57,8 +65,10 @@ before anything about two cars is tuned. Never balance win rates by making a car
   drift drivers shut hairpins by going sideways
 - Judge passing by the side-by-side numbers in the balance gate (measured from positions), not by move counts:
   those are only intentions
+- `TougeVehicle.ROLLING_LOSS` is the only linear damping (mode REPLACE): Godot otherwise adds its own 0.1 and the cars
+  hunt between two gears on every straight. Tune engines against this value
 - `TougeVehicle` `WALL_*` and `GUTTER_*`: a rub is cheap, a hit is not; the drain helps in slow hairpins only
-- `TougeTrackBuilder` / `resources/tracks/*.tres`: hairpins, crests and grades
+- `TougeTrackBuilder`: turns `segments` into a road and its mountain
 - `RacingLinePlanner.get_style_grip_share()`: drift vs grip, sweepers vs hairpins
 - `resources/vehicles/*.tres`: power, grip, hairpin and sweeper multipliers. `resources/drivers/*.tres`: personality
 

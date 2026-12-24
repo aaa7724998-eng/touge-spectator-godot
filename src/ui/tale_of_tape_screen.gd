@@ -234,7 +234,7 @@ func show_tape(da: DriverProfile, db: DriverProfile, rule: RaceRule, auto_countd
 			(row["val_a"] as Label).text = "%d" % int(roundf(sa[i]))
 			(row["val_b"] as Label).text = "%d" % int(roundf(sb[i]))
 
-	var tac_key := "TAPE_TACTIC_DH" if rule.direction == RaceRule.Direction.DOWNHILL else "TAPE_TACTIC_UH"
+	var tac_key := "TAPE_TACTIC_UH" if rule.direction == RaceRule.Direction.UPHILL and WorldSim.track_data.supports_downhill else WorldSim.track_data.tactic_key
 	_lbl_tactic.text = LocaleManager.tr_key(tac_key)
 
 	_auto_enabled = auto_countdown

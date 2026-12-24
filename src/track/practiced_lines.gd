@@ -1,9 +1,10 @@
 class_name PracticedLines
 extends Resource
 
-## The fastest line each driver found for their own car, one lateral offset (+ = right) every STEP_M
-## of the way they drive it, and another one for hooking the inside wheels in the drain. Made by tools/run_practice.sh; practise again after changing the road
-## or a car. A road of another length makes them worthless, so they are only used where they fit.
+## The fastest line each driver found for their own car on one road, one lateral offset (+ = right)
+## every STEP_M of the way they drive it, and another one for hooking the inside wheels in the drain.
+## Made by tools/run_practice.sh; practise again after changing the road or a car. A road of another
+## length makes them worthless, so they are only used where they fit.
 
 const STEP_M: float = 4.0
 

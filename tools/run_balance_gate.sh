@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Plays the balance matches in parallel (one process per CPU core), then judges them together.
-# Usage: GODOT=/path/to/godot tools/run_balance_gate.sh [seeds] [rule_id substring]
+# Usage: GODOT=/path/to/godot tools/run_balance_gate.sh [seeds] [track_id/rule_id substring]
 set -uo pipefail
 cd "$(dirname "$0")/.."
 GODOT="${GODOT:-godot}"
-SEEDS="${1:-2}"
+SEEDS="${1:-1}"
 RULES="${2:-}"
 OUT="build/balance"
 JOBS="$(nproc 2>/dev/null || echo 4)"

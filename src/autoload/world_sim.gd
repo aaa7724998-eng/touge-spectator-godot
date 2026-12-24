@@ -14,6 +14,14 @@ const VEHICLE_PATHS: Array[String] = [
 	"res://resources/vehicles/sw20_mr.tres",
 ]
 
+const TRACK_PATHS: Array[String] = [
+	"res://resources/tracks/akina_pass.tres",
+	"res://resources/tracks/myogi_pass.tres",
+	"res://resources/tracks/usui_pass.tres",
+	"res://resources/tracks/akagi_pass.tres",
+	"res://resources/tracks/irohazaka.tres",
+]
+
 const SAVE_VERSION: int = 1
 
 const RULE_PATHS: Array[String] = [
@@ -26,7 +34,8 @@ const RULE_PATHS: Array[String] = [
 var drivers: Array[DriverProfile] = []
 var vehicles: Array[VehicleSpec] = []
 var rules: Array[RaceRule] = []
-var track_data: TougeTrackData = null
+var tracks: Array[TougeTrackData] = []
+var track_data: TougeTrackData = null  # the road being raced (or shown) now
 
 # Rivalry matrix: key "id_a|id_b" -> tension [0.0..1.0]
 var rivalry_matrix: Dictionary = {}
@@ -35,6 +44,7 @@ var home_turf_owner: Dictionary = {}
 var head_to_head: Dictionary = {}  # "winner>loser" -> count
 var autoplay_enabled: bool = true
 var _last_pair_key: String = ""
+var _last_track: TougeTrackData = null
 
 # Headless runs (tests, QA, CI) must never touch the player's real save.
 var persistence_enabled: bool = DisplayServer.get_name() != "headless"
@@ -82,14 +92,19 @@ func _load_catalog() -> void:
 		if r != null:
 			rules.append(r)
 
-	track_data = load("res://resources/tracks/akina_pass.tres") as TougeTrackData
+	tracks.clear()
+	for p in TRACK_PATHS:
+		var t := load(p) as TougeTrackData
+		if t != null:
+			tracks.append(t)
+	track_data = tracks[0]
 
 
 func _init_world_state() -> void:
 	for d in drivers:
 		win_streaks[d.driver_id] = 0
-	if track_data != null:
-		home_turf_owner[track_data.track_id] = track_data.default_owner_driver_id
+	for t in tracks:
+		home_turf_owner[t.track_id] = t.default_owner_driver_id
 
 	# Seed initial rivalry tension
 	set_rivalry(&"fujiwara", &"nakazato", 0.78)
@@ -128,10 +143,30 @@ func get_vehicle_by_id(id: StringName) -> VehicleSpec:
 	return vehicles[0] if not vehicles.is_empty() else null
 
 
-func get_turf_owner_id() -> StringName:
-	if track_data == null:
-		return &""
-	return StringName(home_turf_owner.get(track_data.track_id, &""))
+## Whose road it is (the current one if none is given); empty if nobody rules there yet.
+func get_turf_owner_id(track: TougeTrackData = null) -> StringName:
+	var road := track if track != null else track_data
+	return StringName(home_turf_owner.get(road.track_id, &"")) if road != null else &""
+
+
+func get_track_by_id(id: StringName) -> TougeTrackData:
+	for t in tracks:
+		if t.track_id == id:
+			return t
+	return tracks[0]
+
+
+## Every way to race on this road, without doubles.
+func get_rules_for(track: TougeTrackData) -> Array[RaceRule]:
+	var out: Array[RaceRule] = []
+	for native: bool in [true, false]:
+		for r in rules:
+			if track.supports(r.direction) != native:
+				continue
+			var raced := r.on_track(track)
+			if not out.any(func(o: RaceRule) -> bool: return o.format_type == raced.format_type and o.direction == raced.direction):
+				out.append(raced)
+	return out
 
 
 ## Creates a challenge and announces it (live banner during a race).
@@ -154,9 +189,12 @@ func generate_challenge_feed(count: int = 3) -> Array[Dictionary]:
 		return feed
 
 	var candidates: Array[Dictionary] = []
-	var turf_owner := get_turf_owner_id()
+	var roads := tracks.filter(func(t: TougeTrackData) -> bool: return tracks.size() < 2 or t != _last_track)
 	for i in range(drivers.size()):
 		for j in range(i + 1, drivers.size()):
+			var road: TougeTrackData = roads[_rng.randi_range(0, roads.size() - 1)]
+			var road_rules := get_rules_for(road)
+			var turf_owner := get_turf_owner_id(road)
 			var da := drivers[i]
 			var db := drivers[j]
 			var tension := get_rivalry(da.driver_id, db.driver_id)
@@ -185,8 +223,8 @@ func generate_challenge_feed(count: int = 3) -> Array[Dictionary]:
 				"driver_b": defender,
 				"vehicle_a": get_vehicle_by_id(challenger.default_vehicle_id),
 				"vehicle_b": get_vehicle_by_id(defender.default_vehicle_id),
-				"rule": rules[_rng.randi_range(0, rules.size() - 1)],
-				"track": track_data,
+				"rule": road_rules[_rng.randi_range(0, road_rules.size() - 1)],
+				"track": road,
 				"reason_key": reason_key,
 				"tension": tension,
 			})
@@ -209,13 +247,16 @@ func record_race_result(winner_id: StringName, loser_id: StringName) -> void:
 
 	# This pair heats up while the others cool off, so tension never saturates everywhere.
 	_last_pair_key = get_pair_key(winner_id, loser_id)
+	_last_track = track_data
 	for key: String in rivalry_matrix.keys():
 		if key != _last_pair_key:
 			rivalry_matrix[key] = maxf(0.35, float(rivalry_matrix[key]) - 0.025)
 	set_rivalry(winner_id, loser_id, get_rivalry(winner_id, loser_id) + 0.10)
 
-	# The pass changes hands only by beating its owner while on a streak.
-	if track_data != null and loser_id == get_turf_owner_id() and int(win_streaks[winner_id]) >= 2:
+	# A road changes hands only by beating its owner while on a streak; one nobody rules goes to
+	# the first driver to win there on a streak.
+	var owner_id := get_turf_owner_id()
+	if track_data != null and (loser_id == owner_id or owner_id == &"") and int(win_streaks[winner_id]) >= 2:
 		home_turf_owner[track_data.track_id] = winner_id
 	save_state()
 
@@ -280,11 +321,11 @@ func load_state() -> bool:
 	var streaks := _dict_of(data, "streaks")
 	for d in drivers:
 		win_streaks[d.driver_id] = maxi(0, int(streaks.get(String(d.driver_id), 0)))
-	if track_data != null:
-		var owner_id := str(_dict_of(data, "turf").get(String(track_data.track_id), ""))
+	for t in tracks:
+		var owner_id := str(_dict_of(data, "turf").get(String(t.track_id), ""))
 		for d in drivers:
 			if String(d.driver_id) == owner_id:
-				home_turf_owner[track_data.track_id] = d.driver_id
+				home_turf_owner[t.track_id] = d.driver_id
 	head_to_head.clear()
 	var h2h := _dict_of(data, "head_to_head")
 	for key: String in h2h:

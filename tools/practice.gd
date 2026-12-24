@@ -5,10 +5,10 @@ extends Node
 ## thousands of imaginary laps with it. See tools/run_practice.sh.
 
 const STEP_M: float = 2.0
-const SLIDE_CLEARANCE_M: float = 0.20  # lively cars: nobody places them to the hand
+const SLIDE_CLEARANCE_M: float = 0.38  # lively cars: nobody places them to the hand
 const ENGINE_STEPS: int = 60
 const POWER_USED: float = 0.88         # gear changes, and feeding the power in
-const ROLLING_LOSS: float = 0.03       # the body's linear_damp
+const DRAIN_ROOM_M: float = 0.74        # the lip pulls a car further in than it steers
 const CLEARANCE_M: float = 0.45        # daylight between bodywork and barrier
 
 
@@ -18,16 +18,21 @@ func _ready() -> void:
 	var stage := (load("res://scenes/main.tscn") as PackedScene).instantiate() as RaceStage
 	add_child(stage)
 	await get_tree().process_frame
-	var out := {"road_length": stage.track_query.total_length_m, "step": STEP_M, "cars": {}}
-	for direction: RaceRule.Direction in [RaceRule.Direction.DOWNHILL, RaceRule.Direction.UPHILL]:
-		stage.track_query.set_direction(direction)
-		for base in WorldSim.drivers:
-			var driver := base.for_direction(direction == RaceRule.Direction.DOWNHILL)
-			for in_drain: bool in [false, true]:
-				out["cars"][PracticedLines.get_key(base.driver_id, direction, in_drain)] = _describe(stage.track_query, driver, in_drain)
-	var file := FileAccess.open("res://build/practice.json", FileAccess.WRITE)
-	file.store_string(JSON.stringify(out))
-	file.close()
+	for track in WorldSim.tracks:
+		stage.use_track(track)
+		var query := stage.track_query
+		var out := {"road_length": query.total_length_m, "step": STEP_M, "cars": {}}
+		for direction: RaceRule.Direction in [RaceRule.Direction.DOWNHILL, RaceRule.Direction.UPHILL]:
+			if not track.supports(direction):
+				continue
+			query.set_direction(direction)
+			for base in WorldSim.drivers:
+				var driver := base.for_direction(direction == RaceRule.Direction.DOWNHILL)
+				for in_drain: bool in [false, true]:
+					out["cars"][PracticedLines.get_key(base.driver_id, direction, in_drain)] = _describe(query, driver, in_drain)
+		var file := FileAccess.open("res://build/practice_%s.json" % track.track_id, FileAccess.WRITE)
+		file.store_string(JSON.stringify(out))
+		file.close()
 	get_tree().quit()
 
 
@@ -58,11 +63,11 @@ func _describe(query: TrackQueryService, driver: DriverProfile, in_drain: bool) 
 		var sample := query.sample_at(at)
 		var rail := 0.0
 		if in_drain:
-			mu /= RacingLinePlanner.get_style_grip_share(driver.preferred_style, absf(curvature))
+			mu /= RacingLinePlanner.get_driver_grip_share(driver, absf(curvature), query.sample_slope_at(at))
 			if tight > 0.5 and int(sample["gutter_side"]) != TrackSector.GutterSide.NONE:
-				rail = RacingLinePlanner.get_rail_grip(sample["sector"]) * tight
+				rail = RacingLinePlanner.get_rail_grip(sample["sector"], driver) * tight
 				var side := int(curvature > 0.0)
-				car["hi" if side == 1 else "lo"][-1] = signf(curvature) * (float(sample["width"]) * 0.5 - clearance)
+				car["hi" if side == 1 else "lo"][-1] = signf(curvature) * (float(sample["width"]) * 0.5 - DRAIN_ROOM_M)
 		car["drain"].append(signf(curvature) * (float(sample["width"]) * 0.5 - TrackQueryService.GUTTER_LINE_MARGIN_M))
 		car["rail"].append(rail)
 		car["mu"].append(mu * RaceForm.CRUISE_EFFORT * RaceForm.CRUISE_EFFORT)
@@ -80,6 +85,6 @@ func _describe(query: TrackQueryService, driver: DriverProfile, in_drain: bool) 
 		engine.turbo_boost = 0.0
 		for _k in range(ENGINE_STEPS):  # then the first second and a bit of full throttle, turbo lag included
 			force += float(engine.step(spec, float(v), 1.0, 0.02)["total_drive_force_n"]) / ENGINE_STEPS
-		car["accel"].append(force / spec.mass_kg * POWER_USED - ROLLING_LOSS * v)
+		car["accel"].append(force / spec.mass_kg * POWER_USED - TougeVehicle.ROLLING_LOSS * v)
 	return car
 

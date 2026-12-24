@@ -12,7 +12,8 @@
   - Utility AI + `RacingLinePlanner` + `ManeuverEvaluator` driven by `DriverProfile` resources.
   - Situational maneuvers: **水溝蓋跑法 (Gutter Hook)**, **關燈偷襲 (Blind Attack)**, **晚煞車切內線 (Late-Braking Dive)**, and **路線封鎖 (Defensive Blocking)**. Going dark is real: the leader cannot cover a line it cannot see, and may flinch when the lights come back.
   - `RaceForm` decides how a night unfolds: per-match and per-sector form, a chaser that studies the leader before committing (`看穿了！開始進攻！`), and a leader that eases off until the showdown.
-- **Bidirectional Mountain Pass (`Akina Pass`)**:
+- **Five Mountain Passes**, in the spirit of the arcade game, each with a character of its own (Akina both ways, the others one way):
+  - **秋名 Akina** — descent with five hairpins; **妙義 Myogi** — long straights and fast bends; **碓氷 Usui** — up and down through medium bends; **赤城 Akagi** — a climb all the way; **伊呂波坂 Irohazaka** — eleven hairpins downhill.
   - Procedural `Path3D` → chunked `ArrayMesh` road, smooth guardrails, vertex-colored gutter zones, and batched `MultiMeshInstance3D` scenery.
   - Full **下坡賽 (Downhill)** and **上坡賽 (Uphill)** physics & spline reversal.
 - **Multi-Format Race Rules (`RaceRuleController`)**:
@@ -22,7 +23,7 @@
 - **Emergent Rivalry World Loop (`WorldSim`)**: Rivalry Matrix, Home Turf ownership (taken only by beating the owner on a streak), win streaks, head-to-head records, and live `山道戰帖` challenge prompts. Saved to `user://world_state.json`. Tension feeds back into races as impatience and mistakes.
 - **100% Traditional Chinese (`zh_TW`) Localization**:
   - `TranslationServer` powered by `localization/touge_strings.csv`.
-  - Bundled subsetted **Noto Sans TC** (`Regular` & `Bold`, ~2.88 MB each, 5,908 glyphs, zero missing characters on Android).
+  - Bundled subsetted **Noto Sans TC** (`Regular` & `Bold`, ~3.5 MB each, 5,912 glyphs, zero missing characters on Android).
 - **Thermal & Mobile Performance Governance (`ThermalGovernor`)**:
   - Dynamic 3-tier visual scaler (`0.85` → `0.75` → `0.65` 3D scale, particle/shadow scaling) keeping continuous spectator sessions cool on Dimensity 9500s / Immortalis-G925.
   - Optional 60 / 90 / 120 FPS selector in `對戰設定`.
@@ -42,7 +43,7 @@
 - `src/ui/` — `GameFlowController`, `HubFeedScreen`, `VSCutInScreen`, `TaleOfTapeScreen`, `SpectatorHUD`, `PostRaceScreen`, `RivalryAlertModal`
 - `tests/run_mvp_tests.gd` — Flow, layout, save and AI-rule checks
 - `tests/handling_test.gd` — Road shape, racing lines, gutter, barriers, car differences, overtaking and pressure rules
-- `tools/run_practice.sh` — Lets every driver find their own fastest line (writes `resources/tracks/akina_practiced.tres`)
+- `tools/run_practice.sh` — Lets every driver find their own fastest line on every road (writes `resources/tracks/*_practiced.tres`)
 - `tools/solo_lab.gd` / `.py` — One car alone: line, speed, slide angle and steering, bend by bend
 - `tools/run_race_gate.sh` — Does every car drive cleanly? (spins, walls, drift angles)
 - `tools/run_balance_gate.sh` — Is it worth watching? (win rates, time spent fighting, pressure, hairpins reached)
@@ -53,8 +54,8 @@ godot --headless --path . --import
 godot --headless --fixed-fps 120 --path . res://tests/mvp_test_runner.tscn
 godot --headless --fixed-fps 120 --path . res://tests/handling_test.tscn
 GODOT=godot tools/run_race_gate.sh 2
-GODOT=godot tools/run_balance_gate.sh 2           # all rules
-GODOT=godot tools/run_balance_gate.sh 1 sudden    # quick run while tuning
+GODOT=godot tools/run_balance_gate.sh 1           # every road and rule
+GODOT=godot tools/run_balance_gate.sh 1 myogi     # quick run while tuning
 ```
 
 ## GitHub Actions Android APK Pipeline

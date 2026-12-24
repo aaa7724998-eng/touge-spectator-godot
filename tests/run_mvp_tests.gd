@@ -153,6 +153,13 @@ func _run_static_checks() -> void:
 	_assert(WorldSim.vehicles.size() == 4, "Loaded 4 VehicleSpec resources")
 	_assert(WorldSim.rules.size() == 4, "Loaded 4 RaceRule resources")
 	_assert(WorldSim.track_data != null and WorldSim.track_data.sectors.size() == 7, "Akina Pass has 7 TrackSector entries")
+	_assert(WorldSim.tracks.size() == 5, "Loaded 5 mountain roads")
+	for t in WorldSim.tracks:
+		for key: String in [t.name_key, t.region_key, t.tactic_key] + t.sectors.map(func(s: TrackSector) -> String: return s.name_key):
+			_assert(LocaleManager.tr_key(key) != key, "%s: %s is translated" % [t.track_id, key])
+		for r in WorldSim.get_rules_for(t):
+			_assert(r.track == t and t.supports(r.direction), "%s only offers races it can hold (%s)" % [t.track_id, r.rule_id])
+	_assert(WorldSim.rules.all(func(r: RaceRule) -> bool: return r.track == null), "The rule catalogue itself stays free of roads")
 
 	var keys := [
 		"APP_TITLE", "STYLE_DRIFT", "STYLE_GRIP", "RULE_SUDDEN_DEATH",
@@ -160,7 +167,7 @@ func _run_static_checks() -> void:
 		"MOVE_GUTTER_HOOK", "MOVE_BLIND_ATTACK", "MOVE_LATE_BRAKE", "MOVE_BLOCKING", "MOVE_FINAL_GAMBLE",
 		"DIR_DOWNHILL", "DIR_UPHILL", "WARN_BRAKE_FADE", "RIVALRY_CHALLENGE_TITLE",
 		"HUB_TITLE", "HUB_ACCEPT_CHALLENGE", "VS_CHALLENGER", "VS_DEFENDER",
-		"QUOTE_FUJIWARA_ATK", "QUOTE_NAKAZATO_DEF", "TAPE_TITLE", "TAPE_TACTIC_DH",
+		"QUOTE_FUJIWARA_ATK", "QUOTE_NAKAZATO_DEF", "TAPE_TITLE", "TRACK_AKINA_TACTIC",
 		"MOVE_COMMIT", "MOVE_MISTAKE", "TAG_GUTTER", "TAG_GAMBLE", "H2H_FMT", "POST_AUTOPLAY_ON", "POST_NEXT_AUTO_FMT",
 		"SIG_FUJIWARA", "POST_TITLE", "POST_HIGHLIGHTS_HEADER", "HUD_BACK_HUB",
 	]
@@ -215,6 +222,14 @@ func _check_world_state() -> void:
 	ws._init_world_state()
 
 	var before: float = ws.get_rivalry(&"shingo", &"nakazato")
+	_assert(ws.get_turf_owner_id(ws.get_track_by_id(&"akagi")) == &"", "Nobody rules Akagi yet")
+	ws.track_data = ws.get_track_by_id(&"akagi")
+	ws.record_race_result(&"shingo", &"nakazato")
+	_assert(ws.get_turf_owner_id() == &"", "One win does not make a king")
+	ws.record_race_result(&"shingo", &"nakazato")
+	_assert(ws.get_turf_owner_id() == &"shingo" and ws.home_turf_owner[&"akina"] == &"fujiwara", "A streak claims a road nobody rules, and only that road")
+	ws.track_data = ws.tracks[0]
+	before = ws.get_rivalry(&"shingo", &"nakazato")
 	ws.record_race_result(&"kogashiwa", &"shingo")
 	ws.record_race_result(&"kogashiwa", &"nakazato")
 	_assert(ws.get_turf_owner_id() == &"fujiwara", "A streak against others does not take the pass")
@@ -223,12 +238,18 @@ func _check_world_state() -> void:
 	_assert(ws.get_turf_owner_id() == &"kogashiwa", "Beating the owner on a streak takes the pass")
 	ws.set_autoplay_enabled(false)
 
+	var roads_seen := {}
 	for i in range(30):
 		for ch: Dictionary in ws.generate_challenge_feed(6):
-			if ch["reason_key"] == "RIVALRY_REASON_TURF" and ch["driver_b"].driver_id != &"kogashiwa":
+			roads_seen[ch["track"]] = true
+			if ch["rule"].track != ch["track"]:
+				_assert(false, "A challenge is raced where it says")
+			if ch["reason_key"] == "RIVALRY_REASON_TURF" and ch["driver_b"].driver_id != ws.get_turf_owner_id(ch["track"]):
 				_assert(false, "Turf defence must feature the turf owner as defender")
 			if ch["reason_key"] == "RIVALRY_REASON_STREAK" and int(ws.win_streaks[ch["driver_b"].driver_id]) < 2:
 				_assert(false, "Streak challenge needs a real win streak")
+
+	_assert(roads_seen.size() >= 4, "Challenges come from different mountains (%d)" % roads_seen.size())
 
 	var reloaded: Node = (load("res://src/autoload/world_sim.gd") as GDScript).new()
 	reloaded.persistence_enabled = true
@@ -238,6 +259,7 @@ func _check_world_state() -> void:
 	_assert(reloaded.load_state(), "Saved world state loads")
 	_assert(
 		reloaded.get_turf_owner_id() == &"kogashiwa"
+		and reloaded.home_turf_owner[&"akagi"] == &"shingo"
 		and int(reloaded.win_streaks[&"kogashiwa"]) == 3
 		and reloaded.get_head_to_head_wins(&"kogashiwa", &"fujiwara") == 1
 		and not reloaded.autoplay_enabled

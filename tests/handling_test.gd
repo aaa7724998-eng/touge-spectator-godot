@@ -7,6 +7,8 @@ extends Node
 
 const HAIRPIN_START_M: float = 860.0
 const HAIRPIN_END_M: float = 985.0
+const HAIRPIN_ENTRY_MPS: float = 27.0  # as they arrive in a race
+const APPROACH_M: float = 50.0         # room to line up for the drain
 const SWEEPER_M: float = 470.0
 
 var _failures: Array[String] = []
@@ -28,12 +30,11 @@ func _run() -> void:
 	await get_tree().physics_frame
 	_query = _stage.track_query
 	_check_road()
-	_check_lines()
 	_check_overtake_plan()
 	_check_pressure()
 	_check_tire_wear()
 
-	var rule := WorldSim.rules[3].duplicate() as RaceRule
+	var rule := WorldSim.rules[3].on_track(WorldSim.tracks[0])
 	rule.direction = RaceRule.Direction.DOWNHILL
 	rule.enable_dramatic_slowmo = false
 	var times := {}
@@ -41,7 +42,7 @@ func _run() -> void:
 	for driver in WorldSim.drivers:
 		_setup(driver, rule)
 		var id := String(driver.driver_id)
-		var plain := await _drive(HAIRPIN_START_M, HAIRPIN_END_M, 19.0, &"")
+		var plain := await _drive(HAIRPIN_START_M - APPROACH_M, HAIRPIN_END_M, HAIRPIN_ENTRY_MPS, &"")
 		times[id] = plain["time"]
 		_assert(int(plain["hits"]) == 0, "%s takes the hairpin without hitting a barrier" % id)
 		_assert(float(plain["min_kmh"]) > 25.0 and float(plain["min_kmh"]) < 60.0, "%s: hairpin is a low-speed corner (%.0f km/h)" % [id, plain["min_kmh"]])
@@ -54,7 +55,7 @@ func _run() -> void:
 			_assert(wear.rear_wear > wear.front_wear * 1.3, "%s: drifting eats the rear tires (%.3f front, %.3f rear)" % [id, wear.front_wear, wear.rear_wear])
 		elif driver.preferred_style == DriverProfile.DrivingStyle.GRIP:
 			_assert(wear.front_wear > wear.rear_wear * 1.3, "%s: grip driving eats the front tires (%.3f front, %.3f rear)" % [id, wear.front_wear, wear.rear_wear])
-		var hooked := await _drive(HAIRPIN_START_M, HAIRPIN_END_M, 19.0, &"gutter_hook")
+		var hooked := await _drive(HAIRPIN_START_M - APPROACH_M, HAIRPIN_END_M, HAIRPIN_ENTRY_MPS, &"gutter_hook")
 		_assert(float(hooked["time"]) < float(plain["time"]) * 0.985, "%s: gutter hook is faster in a hairpin (%.2f vs %.2f s)" % [id, hooked["time"], plain["time"]])
 		_assert(int(hooked["hits"]) == 0, "%s drops into the gutter without hitting the barrier" % id)
 		var fast := await _drive(260.0, 560.0, 26.0, &"")
@@ -235,33 +236,67 @@ func _coast(at_m: float, lat_m: float, outward_mps: float, ticks: int) -> float:
 	return _car.linear_velocity.length()
 
 
-func _check_road() -> void:
-	var lengths := TougeTrackBuilder.get_akina_sector_lengths()
-	var edge := 0.0
-	for i in range(lengths.size()):
-		var sector: TrackSector = WorldSim.track_data.sectors[i]
-		_assert(is_equal_approx(sector.start_distance_m, edge), "Sector %d data starts where the road does" % i)
-		edge += lengths[i]
-	_assert(absf(edge - WorldSim.track_data.total_length_m) < 0.5, "Track data length matches the road")
+## Hairpins under 20 m radius, steepest descent and steepest climb each road must offer.
+const ROADS: Dictionary = {
+	&"akina": [5, -0.11, 0.04], &"myogi": [0, -0.04, 0.04], &"usui": [2, -0.08, 0.10],
+	&"akagi": [4, -0.11, 0.0], &"irohazaka": [11, -0.11, 0.0],
+}
 
-	var hairpins := 0
-	var in_hairpin := false
-	var steepest := 0.0
-	var climb := 0.0
-	for i in range(_query.get_sample_count()):
-		var s := _query.get_downhill_sample(i)
-		var tight := absf(float(s["curvature"])) > 1.0 / 18.0
-		if tight and not in_hairpin:
-			hairpins += 1
-		in_hairpin = tight
-		steepest = minf(steepest, float(s["slope"]))
-		climb = maxf(climb, float(s["slope"]))
-	_assert(hairpins == 5, "Five real hairpins under 18 m radius (got %d)" % hairpins)
-	_assert(steepest < -0.11 and climb > 0.04, "The descent has steep drops and climbs (%.0f%% .. %+.0f%%)" % [steepest * 100.0, climb * 100.0])
+
+func _check_road() -> void:
+	for track in WorldSim.tracks:
+		var id := track.track_id
+		var began := Time.get_ticks_msec()
+		_stage.use_track(track)
+		print("INFO: %s built in %d ms" % [id, Time.get_ticks_msec() - began])
+		_query = _stage.track_query
+		var lengths := track.get_sector_lengths()
+		var edge := 0.0
+		_assert(lengths.size() == track.sectors.size(), "%s: every sector has its road" % id)
+		for i in range(lengths.size()):
+			_assert(is_equal_approx(track.sectors[i].start_distance_m, edge), "%s: sector %d data starts where the road does" % [id, i])
+			edge += lengths[i]
+		_assert(absf(edge - track.total_length_m) < 0.5, "%s: data length matches the road" % id)
+
+		var hairpins := 0
+		var in_hairpin := false
+		var steepest := 0.0
+		var climb := 0.0
+		for i in range(_query.get_sample_count()):
+			var s := _query.get_downhill_sample(i)
+			var tight := absf(float(s["curvature"])) > 1.0 / 20.0
+			if tight and not in_hairpin:
+				hairpins += 1
+			in_hairpin = tight
+			steepest = minf(steepest, float(s["slope"]))
+			climb = maxf(climb, float(s["slope"]))
+		var want: Array = ROADS[id]
+		_assert(hairpins == want[0], "%s: %d real hairpins (got %d)" % [id, want[0], hairpins])
+		_assert(steepest <= want[1] and climb >= want[2], "%s: falls and climbs (%.0f%% .. %+.0f%%)" % [id, steepest * 100.0, climb * 100.0])
+		for driver in WorldSim.drivers:
+			for direction: RaceRule.Direction in [RaceRule.Direction.DOWNHILL, RaceRule.Direction.UPHILL]:
+				if track.supports(direction):
+					_assert(not track.practiced.get_line(driver.driver_id, direction, _query.total_length_m).is_empty(), "%s knows %s (direction %d)" % [driver.driver_id, id, direction])
+		_check_lines(id)
+		_check_apart(id)
+	_stage.use_track(WorldSim.tracks[0])
+	_query = _stage.track_query
+
+
+## The road never runs into itself: legs far apart along the way keep their distance.
+func _check_apart(id: StringName) -> void:
+	var points := _query.get_positions()
+	var step := _query.total_length_m / maxf(points.size() - 1, 1)
+	var skip := int(45.0 / step)
+	var closest := INF
+	for i in range(0, points.size(), 4):
+		for j in range(i + skip, points.size(), 4):
+			closest = minf(closest, Vector2(points[i].x - points[j].x, points[i].z - points[j].z).length())
+	_assert(closest > 20.0, "%s: the road keeps clear of itself (%.0f m)" % [id, closest])
 
 
 ## Out-in-out: at each apex the line is on the inside, and before it on the outside.
-func _check_lines() -> void:
+func _check_lines(id: StringName) -> void:
 	for line: TrackQueryService.Line in [TrackQueryService.Line.GRIP, TrackQueryService.Line.DRIFT]:
 		var bad := 0
 		for i in range(20, _query.get_sample_count() - 20):
@@ -272,7 +307,7 @@ func _check_lines() -> void:
 			var at := float(s["distance_m"])
 			if _query.line_lat_at(at, line) * signf(c) < 1.0 or _query.line_lat_at(at - 34.0, line) * signf(c) > 0.0:
 				bad += 1
-		_assert(bad == 0, "Line %d runs out-in-out through every hairpin (%d bad)" % [line, bad])
+		_assert(bad == 0, "%s: line %d runs out-in-out through every hairpin (%d bad)" % [id, line, bad])
 
 
 ## A chaser 8 m behind, on the way to a right-hander (+), who did better_by m/s more at the same spot.

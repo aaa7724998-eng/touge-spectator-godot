@@ -2,7 +2,7 @@
 """Every driver looks for the fastest line for their own car by trying: move a piece of the line a little,
 drive an imaginary lap, keep it if it was quicker. Needs numpy and numba; run through tools/run_practice.sh.
 
-usage: practice.py build/practice.json resources/tracks/akina_practiced.tres
+usage: practice.py build/practice_akina.json resources/tracks/akina_practiced.tres [driver_id: only this one]
 """
 import json, sys
 from multiprocessing import Pool
@@ -124,13 +124,16 @@ def find_line(job):
 
 def main():
     data = json.load(open(sys.argv[1]))
-    with Pool(4) as pool:
-        found = pool.map(find_line, sorted(data["cars"].items()), chunksize=1)
-    entries = []
+    who = sys.argv[3] if len(sys.argv) > 3 else ""
+    text = open(sys.argv[2]).read()
+    keep = [line.rstrip(",") for line in text.splitlines() if line.startswith('"') and who and not line.startswith('"' + who)]
+    with Pool() as pool:
+        found = pool.map(find_line, sorted(job for job in data["cars"].items() if job[0].startswith(who)), chunksize=1)
+    entries = keep
     for name, first, last, laps, line in found:
         print("%-14s middle of the road %.2f s -> own line %.2f s after %d laps" % (name, first, last, laps))
         entries.append('"%s": PackedFloat32Array(%s)' % (name, ", ".join("%.3f" % q for q in line[::2])))
-    text = open(sys.argv[2]).read()
+    entries.sort()
     head = text[:text.index("road_length_m")]
     open(sys.argv[2], "w").write(head + "road_length_m = %r\nlines = {\n%s\n}\n" % (data["road_length"], ",\n".join(entries)))
 

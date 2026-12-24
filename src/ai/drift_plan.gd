@@ -17,7 +17,7 @@ var _angles: PackedFloat32Array = PackedFloat32Array()
 
 
 ## full_angle_deg: slide in a hairpin. sweeper_share: how much of it the driver uses in faster bends.
-func build(query: TrackQueryService, line: int, full_angle_deg: float, sweeper_share: float) -> void:
+func build(query: TrackQueryService, line: int, full_angle_deg: float, sweeper_share: float, driver: DriverProfile = null) -> void:
 	var n := int(query.total_length_m / STEP_M) + 1
 	_angles.resize(n)
 	_angles.fill(0.0)
@@ -32,7 +32,9 @@ func build(query: TrackQueryService, line: int, full_angle_deg: float, sweeper_s
 			line_peak = maxf(line_peak, query.line_curvature_at(j * STEP_M, line) * side)
 			j += 1
 		if j > i and line_peak > 0.005:
-			_add_corner(query, line, i, j, side, line_peak, get_angle(road_peak, full_angle_deg, sweeper_share))
+			var will := 1.0 if driver == null else RacingLinePlanner.get_slide_will(driver, query.sample_slope_at((i + j) * 0.5 * STEP_M))
+			if will > 0.5:
+				_add_corner(query, line, i, j, side, line_peak, get_angle(road_peak, full_angle_deg, sweeper_share))
 		i = maxi(j, i + 1)
 
 
@@ -40,7 +42,7 @@ static func for_driver(query: TrackQueryService, driver: DriverProfile, spec: Ve
 	var plan := DriftPlan.new()
 	if driver.preferred_style != DriverProfile.DrivingStyle.GRIP:
 		var sweepers := 1.0 if driver.preferred_style == DriverProfile.DrivingStyle.DRIFT else 0.6
-		plan.build(query, line, spec.optimal_drift_slip_deg + 4.0, sweepers)
+		plan.build(query, line, spec.optimal_drift_slip_deg + 4.0, sweepers, driver)
 	return plan
 
 

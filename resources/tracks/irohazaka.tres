@@ -1,0 +1,123 @@
+[gd_resource type="Resource" script_class="TougeTrackData" format=3]
+
+[ext_resource type="Script" path="res://resources/schemas/touge_track_data.gd" id="1_track"]
+[ext_resource type="Script" path="res://resources/schemas/track_sector.gd" id="2_sector"]
+[ext_resource type="Resource" path="res://resources/tracks/irohazaka_practiced.tres" id="3_lines"]
+
+[sub_resource type="Resource" id="Sector_0"]
+script = ExtResource("2_sector")
+sector_index = 0
+name_key = "SECTOR_START_STRAIGHT"
+start_distance_m = 0.0
+end_distance_m = 130.0
+curvature_type = 0
+recommended_entry_speed_kmh = 120.0
+road_width_m = 9.0
+overtaking_window_score = 0.80
+downhill_grade_slope = -0.052
+surface_friction_mult = 1.00
+gutter_side = 0
+gutter_hook_grip_bonus = 0.00
+has_blind_crest = false
+has_trackside_camera = true
+
+[sub_resource type="Resource" id="Sector_1"]
+script = ExtResource("2_sector")
+sector_index = 1
+name_key = "SECTOR_MEDIUM_BENDS"
+start_distance_m = 130.0
+end_distance_m = 334.0
+curvature_type = 2
+recommended_entry_speed_kmh = 90.0
+road_width_m = 8.6
+overtaking_window_score = 0.40
+downhill_grade_slope = -0.089
+surface_friction_mult = 0.98
+gutter_side = 3
+gutter_hook_grip_bonus = 0.36
+has_blind_crest = false
+has_trackside_camera = true
+
+[sub_resource type="Resource" id="Sector_2"]
+script = ExtResource("2_sector")
+sector_index = 2
+name_key = "SECTOR_HAIRPINS"
+start_distance_m = 334.0
+end_distance_m = 936.0
+curvature_type = 4
+recommended_entry_speed_kmh = 70.0
+road_width_m = 8.6
+overtaking_window_score = 0.60
+downhill_grade_slope = -0.093
+surface_friction_mult = 0.98
+gutter_side = 3
+gutter_hook_grip_bonus = 0.36
+has_blind_crest = false
+has_trackside_camera = true
+
+[sub_resource type="Resource" id="Sector_3"]
+script = ExtResource("2_sector")
+sector_index = 3
+name_key = "SECTOR_BLIND_CREST"
+start_distance_m = 936.0
+end_distance_m = 1146.0
+curvature_type = 2
+recommended_entry_speed_kmh = 95.0
+road_width_m = 8.6
+overtaking_window_score = 0.60
+downhill_grade_slope = -0.064
+surface_friction_mult = 0.98
+gutter_side = 3
+gutter_hook_grip_bonus = 0.36
+has_blind_crest = true
+has_trackside_camera = true
+
+[sub_resource type="Resource" id="Sector_4"]
+script = ExtResource("2_sector")
+sector_index = 4
+name_key = "SECTOR_HAIRPINS_LOWER"
+start_distance_m = 1146.0
+end_distance_m = 1627.0
+curvature_type = 4
+recommended_entry_speed_kmh = 68.0
+road_width_m = 8.6
+overtaking_window_score = 0.60
+downhill_grade_slope = -0.093
+surface_friction_mult = 0.98
+gutter_side = 3
+gutter_hook_grip_bonus = 0.36
+has_blind_crest = false
+has_trackside_camera = true
+
+[sub_resource type="Resource" id="Sector_5"]
+script = ExtResource("2_sector")
+sector_index = 5
+name_key = "SECTOR_FINISH_SPRINT"
+start_distance_m = 1627.0
+end_distance_m = 1837.0
+curvature_type = 0
+recommended_entry_speed_kmh = 140.0
+road_width_m = 9.2
+overtaking_window_score = 0.90
+downhill_grade_slope = -0.030
+surface_friction_mult = 1.00
+gutter_side = 0
+gutter_hook_grip_bonus = 0.00
+has_blind_crest = false
+has_trackside_camera = true
+
+[resource]
+script = ExtResource("1_track")
+track_id = &"irohazaka"
+name_key = "TRACK_IROHAZAKA"
+region_key = "TRACK_IROHAZAKA_REGION"
+tactic_key = "TRACK_IROHAZAKA_TACTIC"
+total_length_m = 1837.0
+default_owner_driver_id = &"kogashiwa"
+sectors = Array[ExtResource("2_sector")]([SubResource("Sector_0"), SubResource("Sector_1"), SubResource("Sector_2"), SubResource("Sector_3"), SubResource("Sector_4"), SubResource("Sector_5")])
+supports_downhill = true
+supports_uphill = false
+is_mixed = false
+tire_wear_mult = 0.55
+segments = PackedVector4Array(0, 130, 0, -0.05, 1, 58, 52, -0.09, 1, 30, 0, -0.1, 1, 60, -46, -0.08, 1, 56, 0, -0.1, 2, 37, 13.5, -0.05, 2, 64, 0, -0.12, 2, 36, -13, -0.05, 2, 60, 0, -0.12, 2, 40, 14.5, -0.05, 2, 66, 0, -0.12, 2, 35, -13, -0.05, 2, 58, 0, -0.12, 2, 36, 13, -0.05, 2, 62, 0, -0.12, 2, 38, -14, -0.05, 2, 70, 0, -0.12, 3, 60, 0, 0.06, 3, 60, 0, -0.13, 3, 50, 60, -0.1, 3, 40, 0, -0.09, 4, 36, -13, -0.05, 4, 62, 0, -0.12, 4, 36, 13, -0.05, 4, 56, 0, -0.12, 4, 38, -14, -0.05, 4, 64, 0, -0.12, 4, 34, 12.5, -0.05, 4, 58, 0, -0.12, 4, 37, -13.5, -0.05, 4, 60, 0, -0.12, 5, 60, 90, -0.05, 5, 150, 0, -0.02)
+practiced = ExtResource("3_lines")

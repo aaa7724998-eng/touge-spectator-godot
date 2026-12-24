@@ -43,6 +43,9 @@ const DRIFT_VS_GRIP_MEAN_GAP_DEG: float = 6.0
 
 const MIN_AVG_SPEED_DH_KMH: float = 65.0
 const MIN_AVG_SPEED_UH_KMH: float = 58.0
+const MIN_AVG_SPEED_HAIRPINS_KMH: float = 60.0  # Irohazaka: eleven hairpins
+const MAX_FIGHT_BRUSHES: int = 4               # leaning on each other near the barrier is part of it
+const FIGHT_GAP_M: float = 8.0
 const MAX_FINISH_TIME_RATIO: float = 1.28
 
 const MATCHUPS: Array = [
@@ -172,6 +175,21 @@ func _build_scenarios() -> void:
 					"is_full_course": true,
 					"seed": seed_val,
 				})
+	# Every other road, one way each
+	# (from the paths: the catalogue itself is only loaded once the tree runs)
+	var roads: Array = (_world_sim.get_script() as Script).get_script_constant_map()["TRACK_PATHS"]
+	for t in range(1, roads.size()):
+		for pair in MATCHUPS:
+			_scenarios.append({
+				"id": "%s_vs_%s_%s" % [pair[0], pair[1], String(roads[t]).get_file().get_basename()],
+				"driver_a_id": StringName(pair[0]),
+				"driver_b_id": StringName(pair[1]),
+				"direction": 0,
+				"track": t,
+				"rule_path": "res://resources/rules/standing_start.tres",
+				"is_full_course": true,
+				"seed": _seed_list[0],
+			})
 	# Staggered Cat-and-Mouse rule verification runs
 	for dir_val in [0, 1]:
 		var rp := "res://resources/rules/sudden_death_downhill.tres" if dir_val == 0 else "res://resources/rules/sudden_death_uphill.tres"
@@ -266,6 +284,8 @@ func _start_next_scenario() -> void:
 	var base_rule := load(str(_active_scenario["rule_path"])) as Resource
 	var rule := base_rule.duplicate() as Resource
 	rule.set("direction", int(_active_scenario["direction"]))
+	rule = rule.call("on_track", (_world_sim.get("tracks") as Array)[int(_active_scenario.get("track", 0))])
+	_active_scenario["direction"] = int(rule.get("direction"))  # some roads are raced one way only
 	rule.set("enable_dramatic_slowmo", false)
 
 	var seed_val := int(_active_scenario["seed"])
@@ -318,6 +338,7 @@ func _make_car_stat(driver: Resource) -> Dictionary:
 		"in_spin_cooldown_s": 0.0,
 		"wall_hard_impacts": 0,
 		"wall_minor_brushes": 0,
+		"wall_fight_brushes": 0,
 		"wall_debounce_s": 0.0,
 		"speed_history": [],  # Array of [t, kmh] over last 0.2s
 		"straight_steer_samples": 0,
@@ -328,6 +349,8 @@ func _make_car_stat(driver: Resource) -> Dictionary:
 		"steer_rev_times": [],  # timestamps of reversals on straights
 		"peak_steer_rev_rate": 0.0,
 		"peak_steer_rev_at": "",
+		"peak_steer_rev_fight": 0.0,
+		"last_fight_s": -99.0,
 		"corner_slips": [],
 		"max_slip_deg": 0.0,
 		"speed_sum_kmh": 0.0,
@@ -458,9 +481,13 @@ func _step_scenario(delta: float) -> void:
 				st["wall_hard_impacts"] = int(st["wall_hard_impacts"]) + 1
 				_record_violation(st, "WALL_HARD_IMPACT(out=%.1f,drop=%.1f)" % [outward_v, spd_drop], pct, sec_name, spd_kmh, abs_slip, heading_err_deg)
 			else:
-				st["wall_minor_brushes"] = int(st["wall_minor_brushes"]) + 1
+				var gap := absf(prog - float(vehicles[1 - i].get("track_progress_m")))
+				var kind := "wall_fight_brushes" if gap < FIGHT_GAP_M else "wall_minor_brushes"
+				st[kind] = int(st[kind]) + 1
 
 		# Straight-line steering smoothness (anti-snaking)
+		if absf(prog - float(vehicles[1 - i].get("track_progress_m"))) < FIGHT_GAP_M:
+			st["last_fight_s"] = _sim_time
 		var d_steer_tick := steer - float(st["prev_steer_tick"])
 		st["prev_steer_tick"] = steer
 		if curv < STRAIGHT_CURV_MAX and spd_kmh > STRAIGHT_SPEED_MIN_KMH and _sim_time > 1.5:
@@ -476,7 +503,10 @@ func _step_scenario(delta: float) -> void:
 					while rtimes.size() > 0 and (_sim_time - float(rtimes[0])) > STEER_REV_WINDOW_S:
 						rtimes.remove_at(0)
 					var rate := float(rtimes.size()) / STEER_REV_WINDOW_S
-					if rate > float(st["peak_steer_rev_rate"]):
+					if _sim_time - float(st["last_fight_s"]) < STEER_REV_WINDOW_S:
+						# Placing the car beside another one takes small corrections; alone it would be wagging.
+						st["peak_steer_rev_fight"] = maxf(float(st["peak_steer_rev_fight"]), rate)
+					elif rate > float(st["peak_steer_rev_rate"]):
 						st["peak_steer_rev_rate"] = rate
 						st["peak_steer_rev_at"] = "%.1fs %.0fm" % [_sim_time, prog]
 				st["prev_steer_dir"] = cur_dir
@@ -539,6 +569,8 @@ func _finalize_active_scenario(total_len: float) -> void:
 	var is_full := bool(_active_scenario["is_full_course"])
 	var is_uh := int(_active_scenario["direction"]) == 1
 	var min_avg_spd := MIN_AVG_SPEED_UH_KMH if is_uh else MIN_AVG_SPEED_DH_KMH
+	if String(_active_scenario["id"]).ends_with("irohazaka"):
+		min_avg_spd = MIN_AVG_SPEED_HAIRPINS_KMH
 	var fail_reasons: Array[String] = []
 	var car_reports: Array[Dictionary] = []
 
@@ -571,9 +603,13 @@ func _finalize_active_scenario(total_len: float) -> void:
 			fail_reasons.append("%s hard wall impacts=%d" % [did, int(st["wall_hard_impacts"])])
 		if int(st["wall_minor_brushes"]) > WALL_MINOR_BUDGET:
 			fail_reasons.append("%s wall brushes=%d > %d" % [did, int(st["wall_minor_brushes"]), WALL_MINOR_BUDGET])
+		if int(st["wall_fight_brushes"]) > MAX_FIGHT_BRUSHES:
+			fail_reasons.append("%s wall brushes in the fight=%d > %d" % [did, int(st["wall_fight_brushes"]), MAX_FIGHT_BRUSHES])
 		var rev_max := STEER_REV_RATE_MAX if style == DriverProfile.DrivingStyle.GRIP else STEER_REV_RATE_MAX_RALLY
 		if is_full and peak_rev_rate > rev_max:
 			fail_reasons.append("%s steer rev rate=%.2f/s > %.2f at %s" % [did, peak_rev_rate, rev_max, st["peak_steer_rev_at"]])
+		if is_full and float(st["peak_steer_rev_fight"]) > STEER_REV_RATE_MAX_RALLY:
+			fail_reasons.append("%s steer rev rate in the fight=%.2f/s > %.2f" % [did, float(st["peak_steer_rev_fight"]), STEER_REV_RATE_MAX_RALLY])
 		if is_full and mean_steer_rate > STEER_MEAN_RATE_MAX:
 			fail_reasons.append("%s mean steer rate=%.2f/s > %.2f" % [did, mean_steer_rate, STEER_MEAN_RATE_MAX])
 		if is_full and avg_spd < min_avg_spd:
@@ -600,7 +636,7 @@ func _finalize_active_scenario(total_len: float) -> void:
 			"unforced_spins": int(st["unforced_spins"]),
 			"gamble_spins": int(st["gamble_spins"]),
 			"wall_hard_impacts": int(st["wall_hard_impacts"]),
-			"wall_minor_brushes": int(st["wall_minor_brushes"]),
+			"wall_minor_brushes": int(st["wall_minor_brushes"]) + int(st["wall_fight_brushes"]),
 			"peak_steer_rev_rate": snappedf(peak_rev_rate, 0.01),
 			"mean_steer_rate": snappedf(mean_steer_rate, 0.01),
 			"corner_slip_median_deg": snappedf(med_slip, 0.1),

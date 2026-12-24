@@ -16,11 +16,12 @@ const BRAKE_USE: float = 0.86              # share of the possible deceleration 
 const NOSE_HEAVY_CLIMB: float = 29.0
 const GUTTER_RAIL_SHARE: float = 0.45      # share of the drain's pull drivers dare to count on
 
+const CLIMB_GRADE: float = 0.03
 const OFF_LINE_COURAGE: float = 0.95       # sliding off the line they practised, drivers keep more in hand
 ## Sliding rotates the car early and lets the driver stand on the throttle through a hairpin.
 ## (Only downhill: uphill the one drift driver there is drives on grip.)
-const DRIFT_HAIRPIN_BONUS: float = 1.35
-const DRIFT_SWEEPER_BONUS: float = 1.25     # and they keep the car flowing through the fast ones
+const DRIFT_HAIRPIN_BONUS: float = 1.6
+const DRIFT_SWEEPER_BONUS: float = 1.44     # and they keep the car flowing through the fast ones
 const HYBRID_HAIRPIN_BONUS: float = 1.11
 
 
@@ -42,6 +43,15 @@ static func get_style_grip_share(style: DriverProfile.DrivingStyle, abs_curvatur
 			return 1.0
 
 
+## The same for this driver on this slope: who only drifts downhill grips where the road climbs.
+static func get_driver_grip_share(driver: DriverProfile, abs_curvature: float, slope: float) -> float:
+	return lerpf(1.0, get_style_grip_share(driver.preferred_style, abs_curvature), get_slide_will(driver, slope))
+
+
+static func get_slide_will(driver: DriverProfile, slope: float) -> float:
+	return 1.0 - smoothstep(0.0, CLIMB_GRADE, slope) if driver.drifts_downhill_only else 1.0
+
+
 static func get_style_line(style: DriverProfile.DrivingStyle) -> TrackQueryService.Line:
 	return TrackQueryService.Line.GRIP if style == DriverProfile.DrivingStyle.GRIP else TrackQueryService.Line.DRIFT
 
@@ -56,8 +66,8 @@ static func get_planned_decel(driver: DriverProfile, spec: VehicleSpec, tires: S
 
 
 ## Extra grip, in g, that drivers dare to count on with their wheels in the drain of a hairpin.
-static func get_rail_grip(sector: TrackSector) -> float:
-	return (sector.gutter_hook_grip_bonus if sector != null else 0.0) + GUTTER_RAIL_SHARE * TougeVehicle.GUTTER_RAIL_ACCEL / GRAVITY
+static func get_rail_grip(sector: TrackSector, driver: DriverProfile) -> float:
+	return (sector.gutter_hook_grip_bonus * driver.get_gutter_skill() if sector != null else 0.0) + GUTTER_RAIL_SHARE * TougeVehicle.GUTTER_RAIL_ACCEL / GRAVITY
 
 
 ## Sideways grip, in g, that this driver counts on at this spot of the road.
@@ -65,8 +75,8 @@ static func get_corner_grip(query: TrackQueryService, at: float, driver: DriverP
 	var abs_road := absf(query.curvature_at(at))
 	var tire_mu := (spec.front_grip_coeff + spec.rear_grip_coeff) * 0.5
 	var risk_mult := lerpf(0.86, 0.92, driver.risk_tolerance)
-	var mu := tire_mu * tires.get_tire_grip_multiplier() * tires.get_front_wear_grip() * risk_mult / pow(spec.front_push, 1.5)
-	mu *= SimcadeTireModel.get_corner_multiplier(spec, abs_road) * get_style_grip_share(driver.preferred_style, abs_road)
+	var mu := tire_mu * tires.get_tire_grip_multiplier() * tires.get_front_wear_grip() * tires.get_rear_wear_grip() * risk_mult / pow(spec.front_push, 1.5)
+	mu *= SimcadeTireModel.get_corner_multiplier(spec, abs_road) * get_driver_grip_share(driver, abs_road, query.sample_slope_at(at))
 	# Every car turns with its front tires; an FF car asks everything of them.
 	var grade := SimcadeTireModel.get_grade_load(query.sample_slope_at(at), true)
 	var felt := 1.0 if spec.drivetrain == VehicleSpec.Drivetrain.FF else 0.5
@@ -130,10 +140,10 @@ static func compute_target_state(
 		var v_corner := MAX_SPEED_MPS
 		if curv > 0.002:
 			var mu := get_corner_grip(query, at, driver, spec, tires) * surface_mu
-			mu /= lerpf(1.0, get_style_grip_share(driver.preferred_style, abs_road), gutter_weight)  # no slide in the drain
+			mu /= lerpf(1.0, get_driver_grip_share(driver, abs_road, slope), gutter_weight)  # no slide in the drain
 			if driver.preferred_style != DriverProfile.DrivingStyle.GRIP:
 				mu *= lerpf(1.0, OFF_LINE_COURAGE, off_line * (1.0 - gutter_weight))
-			mu += get_rail_grip(sector) * gutter_weight * tight
+			mu += get_rail_grip(sector, driver) * gutter_weight * tight
 			v_corner = minf(MAX_SPEED_MPS, sqrt(mu * GRAVITY / curv) * pace_mult)
 			if active_maneuver == &"late_brake" or active_maneuver == &"final_gamble":
 				v_corner *= 1.02

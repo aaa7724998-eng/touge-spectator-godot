@@ -2,9 +2,9 @@ extends Node
 
 ## One car alone on the road: is it driven beautifully? Two cars run per process, invisible to each
 ## other. Writes one CSV row per metre and a corner-by-corner summary. See tools/solo_lab.py.
-## Args: --cars=0,1 --direction=0|1 --out=dir [--gutter: hook the drain in every hairpin]
+## Args: --track=akina --cars=0,1 --direction=0|1 --out=dir [--gutter: hook the drain in every hairpin]
 
-const COLUMNS: String = "m,t,lat,line,v,target,slip,want_slip,steer,yaw,throttle,brake,use,front_slide,rear_slide,curv,line_curv,width,phase,gutter,assist"
+const COLUMNS: String = "m,t,lat,line,v,target,slip,want_slip,steer,yaw,throttle,brake,use,front_slide,rear_slide,curv,line_curv,width,phase,gutter,assist,front_wear,rear_wear,tire_temp,brake_temp"
 const START_WAIT: int = 5
 const MAX_SEC: float = 170.0
 
@@ -12,6 +12,7 @@ var _stage: RaceStage = null
 var _cars: PackedInt32Array = [0, 1]
 var _direction: int = 0
 var _out: String = "build/solo"
+var _track: TougeTrackData = null
 var _always_gutter: bool = false
 var _ticks: int = 0
 var _time: float = 0.0
@@ -21,6 +22,7 @@ var _done_at: PackedFloat32Array = [0.0, 0.0]
 
 
 func _ready() -> void:
+	_track = WorldSim.tracks[0]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--cars="):
 			var ids := arg.trim_prefix("--cars=").split(",")
@@ -29,6 +31,8 @@ func _ready() -> void:
 			_direction = int(arg.trim_prefix("--direction="))
 		elif arg.begins_with("--out="):
 			_out = arg.trim_prefix("--out=")
+		elif arg.begins_with("--track="):
+			_track = WorldSim.get_track_by_id(StringName(arg.trim_prefix("--track=")))
 		elif arg == "--gutter":
 			_always_gutter = true
 	WorldSim.auto_challenges_enabled = false
@@ -38,7 +42,7 @@ func _ready() -> void:
 
 
 func _start() -> void:
-	var rule := WorldSim.rules[3].duplicate() as RaceRule
+	var rule := WorldSim.rules[3].on_track(_track)
 	rule.direction = _direction as RaceRule.Direction
 	rule.enable_dramatic_slowmo = false
 	_stage.start_race(WorldSim.drivers[_cars[0]], WorldSim.drivers[_cars[1]], rule, 5, false)
@@ -87,6 +91,7 @@ func _row(brain: AIDriverBrain, at: int) -> String:
 		car.slip_angle_deg, car.target_slip_angle_deg, car.steer_input, yaw, car.throttle_input, car.brake_input, car.grip_use,
 		car.front_slide, car.rear_slide, query.curvature_at(at), query.line_curvature_at(at, line), float(query.sample_at(at)["width"]),
 		car.drift_phase_name, brain._gutter_weight, car.hold_assist,
+		car.tires.front_wear, car.tires.rear_wear, car.tires.tire_temp, car.tires.brake_temp,
 	]
 	var cells := PackedStringArray()
 	for value: Variant in values:
@@ -99,10 +104,10 @@ func _finish() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://" + _out))
 	for i in range(2):
 		var id := String(WorldSim.drivers[_cars[i]].driver_id)
-		var file := FileAccess.open("res://%s/%s_%s.csv" % [_out, id, "dh" if _direction == 0 else "uh"], FileAccess.WRITE)
+		var file := FileAccess.open("res://%s/%s_%s_%s.csv" % [_out, id, _track.track_id, "dh" if _direction == 0 else "uh"], FileAccess.WRITE)
 		file.store_line(COLUMNS)
 		for row in _rows[i]:
 			file.store_line(row)
 		file.close()
-		print("SOLO %s %s: %.2f s, wall hits %d" % [id, "downhill" if _direction == 0 else "uphill", _done_at[i], [_stage.vehicle_a, _stage.vehicle_b][i].wall_hits])
+		print("SOLO %s %s %s: %.2f s, wall hits %d" % [id, _track.track_id, "downhill" if _direction == 0 else "uphill", _done_at[i], [_stage.vehicle_a, _stage.vehicle_b][i].wall_hits])
 	get_tree().quit()

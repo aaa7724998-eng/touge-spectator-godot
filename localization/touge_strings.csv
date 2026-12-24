@@ -39,6 +39,7 @@ HUD_THERMAL_T1,溫控節能,THERMAL: BALANCED
 HUD_THERMAL_T2,降溫保護,THERMAL: COOLING
 DIR_DOWNHILL,下坡賽,DOWNHILL
 DIR_UPHILL,上坡賽,UPHILL
+DIR_MIXED,起伏路,UP & DOWN
 RULE_SUDDEN_DEATH,一次性追走,Cat & Mouse Sudden Death
 RULE_SUDDEN_DEATH_DESC,前後追走一趟，先過終點線者勝,One run; first across the finish line wins
 RULE_ALTERNATING,輪流領跑追走,Alternating Lead-Chase
@@ -76,6 +77,7 @@ SETUP_TITLE,山道對戰設定,RACE SETUP
 SETUP_CHALLENGER_A,車手 A（先攻 / 領跑）,DRIVER A (LEAD)
 SETUP_CHALLENGER_B,車手 B（後追 / 挑戰）,DRIVER B (CHASE)
 SETUP_RULE,賽制模式,FORMAT
+SETUP_TRACK,山道,PASS
 SETUP_DIRECTION,行駛方向,DIRECTION
 SETUP_TRACK,山道賽道,TRACK
 SETUP_FPS_CAP,目標幀率,FPS CAP
@@ -105,6 +107,19 @@ DRIVETRAIN_FF,前驅 FF,FF
 DRIVETRAIN_AWD,四驅 4WD,4WD
 DRIVETRAIN_MR,中置 MR,MR
 TRACK_AKINA,秋名山道,Akina Pass
+TRACK_MYOGI,妙義山道,Myogi
+TRACK_USUI,碓氷峠,Usui Pass
+TRACK_AKAGI,赤城山道,Mt. Akagi
+TRACK_IROHAZAKA,伊呂波坂,Irohazaka
+TRACK_MYOGI_REGION,群馬・妙義山,"Myogi, Gunma"
+TRACK_USUI_REGION,群馬・長野縣境,Gunma-Nagano border
+TRACK_AKAGI_REGION,群馬・赤城山,"Akagi, Gunma"
+TRACK_IROHAZAKA_REGION,栃木・日光,"Nikko, Tochigi"
+TRACK_AKINA_TACTIC,下坡關鍵：重心轉移與煞車溫控，連續髮夾考驗入彎速度判斷。,Downhill key: weight transfer and brake control through the hairpins.
+TRACK_MYOGI_TACTIC,高速關鍵：長直線與高速彎，馬力與煞車決定一切。,High-speed key: long straights and fast bends reward power and brakes.
+TRACK_USUI_TACTIC,起伏關鍵：上坡下坡交替，中速彎一個接一個，節奏不能斷。,Up and down: medium bends one after another; never lose the rhythm.
+TRACK_AKAGI_TACTIC,爬坡關鍵：一路上坡，馬力與出彎循跡說話，小馬力車沒有藏身之處。,The climb: power and corner exit rule; a weak engine has nowhere to hide.
+TRACK_IROHAZAKA_TACTIC,髮夾關鍵：髮夾彎接連不斷的下坡，輕巧與轉向才是武器。,Hairpin after hairpin downhill: lightness and rotation are the weapons.
 TRACK_AKINA_REGION,群馬・關東山系,Gunma, Kanto
 SECTOR_START_STRAIGHT,起跑加速直線,Opening Straight
 SECTOR_FAST_SWEEPERS,高速連續彎,High-Speed Sweepers
@@ -112,6 +127,12 @@ SECTOR_CLIFF_ES,斷崖 S 彎道,Cliffside S-Bends
 SECTOR_HAIRPINS_UPPER,連續五連髮夾（上段）,Upper Hairpins
 SECTOR_HAIRPINS_LOWER,水溝蓋五連髮夾（下段）,Gutter Hairpins
 SECTOR_BLIND_CREST,盲彎險坡,Blind Crest Drop
+SECTOR_LONG_STRAIGHT,全開長直線,Flat-Out Straight
+SECTOR_MEDIUM_BENDS,中速連續彎,Medium Bends
+SECTOR_CLIMB_BENDS,上坡連續彎,Climbing Bends
+SECTOR_CLIMB,爬坡直線,The Long Climb
+SECTOR_HAIRPINS,連續髮夾彎,Hairpin Ladder
+SECTOR_C121,C121 連續彎,C121 Corners
 SECTOR_FINISH_SPRINT,終點衝刺直線,Finish Sprint
 MOVE_FINAL_GAMBLE,極限賭命進彎！,FINAL-STRETCH GAMBLE!
 CAM_AUTO_SHORT,自動,AUTO
@@ -131,7 +152,9 @@ HUD_LIGHTS_OFF_SHORT,關燈,OFF
 HUD_SWAP_SHORT,換焦點,FOCUS
 HUB_TITLE,山道追走,TOUGE CHASE
 HUB_SUBTITLE,夜戰自主觀戰直播,NIGHT AUTONOMOUS SPECTATOR
-HUB_TURF_BANNER,目前霸主：%s · %s,CURRENT KING: %s · %s
+HUB_TURF_BANNER,地盤　%s,TURF  %s
+HUB_TURF_ITEM,%s：%s,%s: %s
+HUB_TURF_NOBODY,無主,nobody
 HUB_FEED_HEADER,即時挑戰動態,LIVE RIVALRY FEED
 HUB_REFRESH_FEED,刷新戰帖,REFRESH
 HUB_CUSTOM_HEADER,自訂對決設定,CUSTOM MATCHUP
@@ -162,7 +185,6 @@ TAPE_STAT_BRAKE,煞車耐力,BRAKE
 TAPE_STAT_FOCUS,車手專注,FOCUS
 TAPE_STYLE_LABEL,核心跑法,STYLE
 TAPE_SIGNATURE_LABEL,招牌絕技,SIGNATURE
-TAPE_TACTIC_DH,下坡關鍵：重心轉移與煞車溫控，連續髮夾考驗入彎速度判斷。,Downhill Key: Weight transfer & brake fade control through the hairpins.
 TAPE_TACTIC_UH,上坡關鍵：渦輪與出彎循跡，出彎越早全油門越佔優勢。,Uphill Key: Boost response & corner-exit traction dominate the climb.
 TAPE_BACK,返回動態,BACK
 TAPE_AUTO_START_FMT,開始觀戰 (%d),START (%d)

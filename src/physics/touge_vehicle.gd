@@ -35,6 +35,7 @@ const TRACK_WIDTH_HALF: float = 0.80
 const SUSPENSION_REST_LEN: float = 0.48
 const SUSPENSION_MAX_TRAVEL: float = 0.30
 const WHEEL_RADIUS: float = 0.31
+const ROLLING_LOSS: float = 0.06      # share of the speed lost per second to everything that rolls
 const MAX_STEER_DEG: float = 32.0
 const GRAVITY: float = 9.81
 const SLIPSTREAM_ACCEL: float = 1.6
@@ -42,6 +43,8 @@ const SLIPSTREAM_ACCEL: float = 1.6
 ## already pushing when a grip driver only starts to accelerate.
 const SLIDE_GRIP_BUDGET: float = 1.32       # a tail held at its angle can push and hold at once
 const SLIDE_WHEELSPIN: float = 0.28
+const SLIDE_GRIP_FROM_DEG: float = 3.0
+const SLIDE_GRIP_FULL_DEG: float = 13.0
 const WORN_WARNING: float = 0.75
 ## Weight moves back under power and forward under braking: share of an axle's load per m/s².
 const LOAD_TRANSFER: float = 0.014
@@ -67,6 +70,7 @@ const WALL_LOSS_MAX: float = 0.60
 # in a fast bend the wheels bounce over the grates and the car loses grip and speed.
 const GUTTER_FAST_GRIP_LOSS: float = 0.24
 const GUTTER_FAST_DRAG: float = 2.6
+const GUTTER_RAIL_SPRING: float = 18.0      # lets go before the car is pulled into the inner barrier
 const GUTTER_RAIL_ACCEL: float = 7.5        # most the drain's lip can pull the car round, m/s²
 const GUTTER_LET_GO_M: float = 2.35         # hooked wheels climb out this far from the road edge
 
@@ -139,7 +143,8 @@ func setup(slot: int, driver: DriverProfile, spec: VehicleSpec, query: TrackQuer
 	mass = spec.mass_kg
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0.0, -0.32, 0.0)
-	linear_damp = 0.03
+	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE  # or the engine quietly adds its own 0.1
+	linear_damp = ROLLING_LOSS
 	angular_damp = 1.15
 	can_sleep = false
 	continuous_cd = true
@@ -425,7 +430,7 @@ func _physics_process(delta: float) -> void:
 				var outward_mps := -linear_velocity.dot(road_right) * inside
 				# Soft like a tire against a kerb, and gone gradually where the bend opens, so the wheel
 				# need not be snatched.
-				var pull := GUTTER_RAIL_ACCEL * 0.6 + (from_edge - TrackQueryService.GUTTER_LINE_MARGIN_M) * 8.0 + outward_mps * 5.0
+				var pull := GUTTER_RAIL_ACCEL * 0.6 + (from_edge - TrackQueryService.GUTTER_LINE_MARGIN_M) * GUTTER_RAIL_SPRING + outward_mps * 5.0
 				rail_goal = inside * clampf(pull, 0.0, GUTTER_RAIL_ACCEL) * _gutter_blend * smoothstep(0.5, 0.95, corner_tightness)
 	rail_accel = lerpf(rail_accel, rail_goal, clampf(delta * 8.0, 0.0, 1.0))
 	apply_central_force(road_right * (rail_accel * vehicle_spec.mass_kg))
@@ -433,7 +438,7 @@ func _physics_process(delta: float) -> void:
 	is_gutter_hooked = _gutter_blend > 0.35 and corner_tightness > 0.5
 	var gutter_bonus_total := 0.0
 	if current_sector != null:
-		gutter_bonus_total = _gutter_blend * lerpf(-GUTTER_FAST_GRIP_LOSS, current_sector.gutter_hook_grip_bonus, corner_tightness)
+		gutter_bonus_total = _gutter_blend * lerpf(-GUTTER_FAST_GRIP_LOSS, current_sector.gutter_hook_grip_bonus * (driver_profile.get_gutter_skill() if driver_profile != null else 1.0), corner_tightness)
 	var corner_mult := SimcadeTireModel.get_corner_multiplier(vehicle_spec, absf(current_curvature))
 
 	road_slope = track_query.sample_slope_at(track_progress_m) if track_query != null else 0.0
@@ -441,8 +446,9 @@ func _physics_process(delta: float) -> void:
 	# Drivetrain step
 	var sliding := is_drifting and drift_phase_name == &"SUSTAIN"
 	if driver_profile != null:
-		if sliding:
-			corner_mult *= 1.0 + driver_profile.slide_cornering
+		if drift_phase_name != &"RALLY" and drift_phase_name != &"NONE":
+			# Fades with the slide itself: no sudden loss of grip while the car straightens.
+			corner_mult *= 1.0 + driver_profile.slide_cornering * smoothstep(SLIDE_GRIP_FROM_DEG, SLIDE_GRIP_FULL_DEG, absf(slip_angle_deg))
 		elif drift_phase_name == &"RALLY":
 			corner_mult *= 1.0 + driver_profile.slide_cornering * 0.3
 	corner_grip = corner_mult
