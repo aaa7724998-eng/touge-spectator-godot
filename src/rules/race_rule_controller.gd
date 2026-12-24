@@ -3,6 +3,9 @@ extends Node
 
 enum State { IDLE, COUNTDOWN, RACING, ROUND_COMPLETE, RACE_FINISHED }
 
+const LINE_WAIT_MAX_S: float = 3.0   # longest wait for the second car
+const LINE_LINGER_S: float = 0.7     # ... and how long to watch once both are over
+
 var rule: RaceRule = null
 var track_query: TrackQueryService = null
 var vehicle_a: TougeVehicle = null
@@ -17,7 +20,10 @@ var winner_slot: int = -1
 var finish_reason_key: String = ""
 
 var _countdown_timer: float = 0.0
-var _overtake_hold_timer: float = 0.0
+var line_crossed: bool = false  # somebody has finished; waiting for the other car
+var _line_timer: float = 0.0
+var _line_winner: int = -1
+var _line_reason: String = ""
 var _current_leader_slot: int = 0
 var _round_elapsed: float = 0.0
 var _overtime_rounds_played: int = 0
@@ -60,7 +66,7 @@ func _setup_round_positions() -> void:
 	vehicle_a.race_frozen = true
 	vehicle_b.race_frozen = true
 	_countdown_timer = 3.0
-	_overtake_hold_timer = 0.0
+	line_crossed = false
 	_round_elapsed = 0.0
 	state = State.COUNTDOWN
 	EventBus.round_started.emit(round_index, is_overtime, lead_slot)
@@ -100,7 +106,10 @@ func _physics_process(delta: float) -> void:
 				state = State.RACING
 		State.RACING:
 			_round_elapsed += delta
-			_evaluate_race_progress(delta)
+			if line_crossed:
+				_wait_for_second_car(delta)
+			else:
+				_evaluate_race_progress()
 		State.ROUND_COMPLETE:
 			_auto_next_round_timer -= delta
 			if _auto_next_round_timer <= 0.0:
@@ -109,60 +118,60 @@ func _physics_process(delta: float) -> void:
 			pass
 
 
-func _evaluate_race_progress(delta: float) -> void:
+func _evaluate_race_progress() -> void:
 	var prog_a := vehicle_a.track_progress_m
 	var prog_b := vehicle_b.track_progress_m
 	var lead_now := 0 if prog_a >= prog_b else 1
-	var gap_signed := prog_a - prog_b
-	var abs_gap := absf(gap_signed)
-	var track_end := track_query.total_length_m - 45.0
+	var abs_gap := absf(prog_a - prog_b)
 
 	if lead_now != _current_leader_slot and _round_elapsed > 1.5:
 		_current_leader_slot = lead_now
 		var pass_car := vehicle_a if lead_now == 0 else vehicle_b
 		EventBus.overtake_occurred.emit(lead_now, pass_car.speed_kmh)
 
+	# Only the finish line decides. A pass or a big gap on the way down can still be undone.
+	if maxf(prog_a, prog_b) >= finish_line_m():
+		_cross_line(lead_now, abs_gap)
+
+
+func finish_line_m() -> float:
+	return track_query.total_length_m - TrackQueryService.FINISH_RUN_OFF_M
+
+
+## The first car over the line settles the run; the result waits a moment for the other one.
+func _cross_line(first_slot: int, gap_m: float) -> void:
+	line_crossed = true
+	_line_timer = LINE_WAIT_MAX_S
+	_line_winner = first_slot
 	if rule.format_type == RaceRule.FormatType.SIDE_BY_SIDE_STANDING:
-		if prog_a >= track_end or prog_b >= track_end:
-			_finish_match(lead_now, "HUD_WIN_BY_FINISH")
-		return
-
-	var initial_lead := vehicle_a if lead_slot == 0 else vehicle_b
-	var initial_chase := vehicle_b if lead_slot == 0 else vehicle_a
-	var lead_prog := initial_lead.track_progress_m
-	var chase_prog := initial_chase.track_progress_m
-
-	# Victory Condition 1: Chase car overtakes and holds the pass
-	if chase_prog > lead_prog + 1.4:
-		_overtake_hold_timer += delta
-		if _overtake_hold_timer >= rule.overtake_hold_seconds:
-			_resolve_round(1 - lead_slot, "HUD_WIN_BY_OVERTAKE")
-			return
+		_line_reason = "HUD_WIN_BY_FINISH"
+	elif first_slot != lead_slot:
+		_line_reason = "HUD_WIN_BY_OVERTAKE"
+	elif gap_m > rule.stagger_gap_m + 6.0:
+		_line_reason = "HUD_WIN_BY_PULLAWAY"
+	elif rule.format_type == RaceRule.FormatType.SUDDEN_DEATH_CAT_MOUSE:
+		_line_reason = "HUD_WIN_BY_HOLD"
 	else:
-		_overtake_hold_timer = maxf(0.0, _overtake_hold_timer - delta * 2.0)
+		# Lead-chase: a chaser who hangs on until the line has earned a draw.
+		_line_winner = -1
+		_line_reason = "HUD_DRAW_OVERTIME"
+	if _line_winner >= 0:
+		EventBus.maneuver_triggered.emit(_line_winner, &"finish", _line_reason)
 
-	# Victory Condition 2: Lead car pulls away past threshold
-	if (lead_prog - chase_prog) >= rule.pull_away_win_gap_m:
-		_resolve_round(lead_slot, "HUD_WIN_BY_PULLAWAY")
+
+func _wait_for_second_car(delta: float) -> void:
+	_line_timer -= delta
+	if _line_timer > LINE_LINGER_S and minf(vehicle_a.track_progress_m, vehicle_b.track_progress_m) >= finish_line_m():
+		_line_timer = LINE_LINGER_S
+	if _line_timer > 0.0:
 		return
-
-	# End of mountain pass reached
-	if lead_prog >= track_end or chase_prog >= track_end:
-		if (lead_prog - chase_prog) > (rule.stagger_gap_m + 6.0):
-			_resolve_round(lead_slot, "HUD_WIN_BY_PULLAWAY")
-		elif chase_prog > lead_prog - 3.0:
-			_resolve_round(1 - lead_slot, "HUD_WIN_BY_OVERTAKE")
-		else:
-			_resolve_round(-1, "HUD_DRAW_OVERTIME")
+	if rule.format_type == RaceRule.FormatType.ALTERNATING_LEAD_CHASE:
+		_resolve_round(_line_winner, _line_reason)
+	else:
+		_finish_match(_line_winner, _line_reason)
 
 
 func _resolve_round(round_winner: int, reason_key: String) -> void:
-	if rule.format_type == RaceRule.FormatType.SUDDEN_DEATH_CAT_MOUSE:
-		var final_winner := round_winner if round_winner >= 0 else lead_slot
-		_finish_match(final_winner, reason_key if round_winner >= 0 else "HUD_WIN_BY_POINTS")
-		return
-
-	# Alternating Lead-Chase format
 	if round_winner >= 0:
 		scores[round_winner] += 1
 
@@ -211,6 +220,7 @@ func get_hud_snapshot() -> Dictionary:
 		"round_index": round_index,
 		"is_overtime": is_overtime,
 		"lead_slot": lead_slot,
+		"front_slot": _current_leader_slot,
 		"scores": scores,
 		"gap_m": gap_m,
 		"progress_ratio": progress_ratio,

@@ -6,6 +6,8 @@ Not for store release, so the *Initial D* flavour (names, quotes, cars) is inten
 The thrill is two cars leaning on each other, not the number of passes or crashes. Experts drive at about 80% and
 only go all out at the end; that is where a real crash belongs.
 
+A chase is settled at the finish line only: passes and big gaps on the way never end a race.
+
 A change is good if it makes races more worth watching: distinct drivers, uncertain results, fights that reach
 the hairpins, a world that remembers. "All cars finish" is necessary, not sufficient.
 

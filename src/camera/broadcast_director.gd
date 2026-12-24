@@ -119,7 +119,7 @@ func _on_maneuver_triggered(slot: int, maneuver_id: StringName, _label_key: Stri
 			current_shot = CameraMode.BUMPER_WHEEL
 			_shot_timer = 2.4
 			_cut_snap = true
-		elif maneuver_id in [&"blind_attack", &"final_gamble", &"outside_pass", &"inside_pass", &"switchback"]:
+		elif maneuver_id in [&"blind_attack", &"final_gamble", &"outside_pass", &"inside_pass", &"switchback", &"finish"]:
 			current_shot = CameraMode.CHASE
 			_shot_timer = 3.2
 			_cut_snap = true

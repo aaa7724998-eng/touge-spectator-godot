@@ -434,8 +434,8 @@ func _process(delta: float) -> void:
 	var role_a := "HUD_ROLE_SIDE"
 	var role_b := "HUD_ROLE_SIDE"
 	if r != null and r.format_type != RaceRule.FormatType.SIDE_BY_SIDE_STANDING:
-		role_a = "HUD_ROLE_LEAD" if int(snap["lead_slot"]) == 0 else "HUD_ROLE_CHASE"
-		role_b = "HUD_ROLE_LEAD" if int(snap["lead_slot"]) == 1 else "HUD_ROLE_CHASE"
+		role_a = "HUD_ROLE_LEAD" if int(snap["front_slot"]) == 0 else "HUD_ROLE_CHASE"
+		role_b = "HUD_ROLE_LEAD" if int(snap["front_slot"]) == 1 else "HUD_ROLE_CHASE"
 
 	_lbl_name_a.text = "[%s] %s" % [LocaleManager.tr_key(role_a), LocaleManager.tr_key(vehicle_a.driver_profile.name_key)]
 	_lbl_name_b.text = "%s [%s]" % [LocaleManager.tr_key(vehicle_b.driver_profile.name_key), LocaleManager.tr_key(role_b)]

@@ -48,8 +48,8 @@ func reset_and_bind(p_rules: RaceRuleController, va: TougeVehicle, vb: TougeVehi
 func _physics_process(delta: float) -> void:
 	if not _tracking_active or rule_controller == null or vehicle_a == null or vehicle_b == null:
 		return
-	if rule_controller.state != RaceRuleController.State.RACING:
-		return
+	if rule_controller.state != RaceRuleController.State.RACING or rule_controller.line_crossed:
+		return  # the gap at the line is the result, not the one while slowing down
 	elapsed_s += delta
 	peak_speed_kmh[0] = maxf(peak_speed_kmh[0], vehicle_a.speed_kmh)
 	peak_speed_kmh[1] = maxf(peak_speed_kmh[1], vehicle_b.speed_kmh)

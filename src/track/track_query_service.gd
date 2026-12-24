@@ -6,6 +6,7 @@ const SAMPLE_STEP_M: float = 2.0
 ## Racing lines baked once per track. Out-in-out for everyone, but a drifting car needs room for
 ## its tail on the outside, and the gutter line hugs the inside of tight corners.
 enum Line { GRIP, DRIFT, GUTTER }
+const FINISH_RUN_OFF_M: float = 45.0      # road left after the finish line
 const HAIRPIN_EXTRA_WIDTH_M: float = 1.9
 const LINE_MARGIN_M: float = 1.35          # car centre to barrier: half a car plus half a metre
 const DRIFT_OUTER_MARGIN_M: float = 2.45   # a car at 30 degrees sticks out 1.7 m

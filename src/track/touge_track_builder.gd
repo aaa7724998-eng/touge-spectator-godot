@@ -12,6 +12,8 @@ var _slope_edges: PackedVector3Array = PackedVector3Array()
 const SLOPE_REACH_M: float = 28.0
 const WALL_HEIGHT_M: float = 1.15
 const WALL_COLLISION_HEIGHT_M: float = 5.0   # invisible above the rail: nobody leaves the road
+const GATE_CELL_M: float = 0.9
+const GATE_HEIGHT_M: float = 6.4
 const WALL_THICKNESS_M: float = 0.45
 const ROAD_SHADER := preload("res://shaders/road_asphalt_touge.gdshader")
 
@@ -35,6 +37,7 @@ func build_track(data: TougeTrackData) -> TrackQueryService:
 	_compute_slope_edges()
 	_build_road_and_walls()
 	_build_scenery_multimeshes()
+	_build_finish_gates()
 	_build_valley_lights()
 	_build_trackside_camera_markers()
 	return query_service
@@ -269,6 +272,47 @@ func _build_road_and_walls() -> void:
 
 		start_idx = end_idx
 		chunk_num += 1
+
+
+## A checkered line and gantry at both ends of the pass: one is the finish going down, the other
+## going up. The race is decided here, so it has to be visible from afar.
+func _build_finish_gates() -> void:
+	var root := Node3D.new()
+	root.name = "FinishGates"
+	add_child(root)
+	var white: Array[Transform3D] = []
+	var black: Array[Transform3D] = []
+	var posts: Array[Transform3D] = []
+	var run_off := TrackQueryService.FINISH_RUN_OFF_M
+	for dist: float in [run_off, query_service.total_length_m - run_off]:
+		var s := query_service.get_downhill_sample(int(roundf(dist / TrackQueryService.SAMPLE_STEP_M)))
+		var pos: Vector3 = s["pos"]
+		var right: Vector3 = s["right"]
+		var up: Vector3 = s["up"]
+		var along: Vector3 = s["tangent"]
+		var half := float(s["width"]) * 0.5
+		var cells := int(ceilf(half * 2.0 / GATE_CELL_M))
+		var cell_w := half * 2.0 / cells
+		var on_road := Basis(right * cell_w, up * 0.03, -along * GATE_CELL_M)
+		var on_beam := Basis(right * cell_w, up * GATE_CELL_M * 0.5, -along * 0.25)
+		for c in range(cells):
+			var x := right * (-half + (c + 0.5) * cell_w)
+			for row in range(2):
+				var cell_list := white if (c + row) % 2 == 0 else black
+				cell_list.append(Transform3D(on_road, pos + x + along * ((row - 0.5) * GATE_CELL_M) + up * 0.02))
+				cell_list.append(Transform3D(on_beam, pos + x + up * (GATE_HEIGHT_M + row * GATE_CELL_M * 0.5)))
+		for side: float in [-1.0, 1.0]:
+			posts.append(Transform3D(Basis(right * 0.25, up * (GATE_HEIGHT_M + GATE_CELL_M), -along * 0.25), pos + right * side * (half + 0.3) + up * GATE_HEIGHT_M * 0.5))
+	_spawn_multimesh(root, "White", BoxMesh.new(), _flat_material(Color(1.25, 1.25, 1.25)), white)
+	_spawn_multimesh(root, "Black", BoxMesh.new(), _flat_material(Color(0.02, 0.02, 0.03)), black)
+	_spawn_multimesh(root, "Posts", BoxMesh.new(), _flat_material(Color(0.55, 0.08, 0.08)), posts)
+
+
+func _flat_material(color: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = color
+	return mat
 
 
 ## Outer edge of the hillside next to sample i (side: -1 left, +1 right).

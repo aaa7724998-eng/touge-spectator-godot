@@ -328,6 +328,34 @@ func _check_leaving_and_next_match() -> void:
 	_assert(_stage.game_flow.state == GameFlowController.FlowState.VS_CUTIN, "Autoplay moves on to the next challenge")
 
 
+## A chase is settled at the finish line, never by a pass or a gap on the way.
+func _check_finish_line_decides(da: DriverProfile, db: DriverProfile) -> void:
+	var rc := _stage.rule_controller
+	var line := 0.0
+	var cases := [
+		# [car A at the line, car B, winner, reason]: A started in front
+		[1.0, -8.0, 0, "HUD_WIN_BY_HOLD"],
+		[1.0, -1.5, 0, "HUD_WIN_BY_HOLD"],
+		[1.0, -90.0, 0, "HUD_WIN_BY_PULLAWAY"],
+		[-2.0, 1.0, 1, "HUD_WIN_BY_OVERTAKE"],
+	]
+	for c: Array in cases:
+		_stage.start_race(da, db, load("res://resources/rules/sudden_death_downhill.tres") as RaceRule, 101, false)
+		rc.begin_race_immediately()
+		line = rc.finish_line_m()
+		for gap: float in [-60.0, 120.0]:  # passed and dropped, then the other way round
+			_stage.vehicle_a.track_progress_m = 700.0 + gap
+			_stage.vehicle_b.track_progress_m = 700.0
+			for i in range(40):
+				rc._physics_process(0.1)
+		_assert(rc.state == RaceRuleController.State.RACING and not rc.line_crossed, "A pass or a big gap mid-course does not end the race")
+		_stage.vehicle_a.track_progress_m = line + float(c[0])
+		_stage.vehicle_b.track_progress_m = line + float(c[1])
+		for i in range(32):
+			rc._physics_process(0.1)
+		_assert(rc.state == RaceRuleController.State.RACE_FINISHED and rc.winner_slot == int(c[2]) and rc.finish_reason_key == c[3], "First across the line wins (%s)" % c[3])
+
+
 func _run_rule_and_system_checks() -> void:
 	var alt_rule := load("res://resources/rules/alternating_lead_chase.tres") as RaceRule
 	var da: DriverProfile = WorldSim.drivers[0]
@@ -341,6 +369,8 @@ func _run_rule_and_system_checks() -> void:
 	_assert(rc.round_index == 2 and rc.lead_slot == 1, "Alternating R2 swaps lead/chase roles")
 	rc._resolve_round(1, "HUD_WIN_BY_OVERTAKE")
 	_assert(rc.is_overtime and rc.state == RaceRuleController.State.ROUND_COMPLETE, "Alternating tie enters Overtime (延長回合)")
+
+	_check_finish_line_decides(da, db)
 
 	var stand_rule := load("res://resources/rules/standing_start.tres") as RaceRule
 	_stage.start_race(da, db, stand_rule, 101, false)

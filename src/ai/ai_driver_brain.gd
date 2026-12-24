@@ -25,7 +25,7 @@ const LANE_WIDTH_M: float = 2.15       # car width plus a little daylight
 const ALONGSIDE_GAP_M: float = 6.0
 const PULL_OUT_GAP_M: float = 15.0
 const STEER_PREVIEW_S: float = 0.10      # covers steering and tire lag
-const RUN_OFF_M: float = 45.0          # past the finish line: brake, then park before the road ends
+const RUN_OFF_M: float = TrackQueryService.FINISH_RUN_OFF_M          # past the finish line: brake, then park before the road ends
 
 var vehicle: TougeVehicle = null
 var opponent: TougeVehicle = null

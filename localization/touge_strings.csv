@@ -22,6 +22,7 @@ HUD_COUNTDOWN_GO,開戰！,GO!
 HUD_WINNER_TITLE,勝負揭曉,RACE FINISH
 HUD_WIN_BY_OVERTAKE,超車致勝！,OVERTAKE WIN!
 HUD_WIN_BY_PULLAWAY,甩開致勝！,PULL-AWAY WIN!
+HUD_WIN_BY_HOLD,守住領先！衝線獲勝！,HELD THE LEAD TO THE LINE!
 HUD_WIN_BY_FINISH,衝線獲勝！,FINISH LINE WIN!
 HUD_WIN_BY_POINTS,綜合評分勝出,POINTS WIN
 HUD_DRAW_OVERTIME,平手！進入延長回合,TIE! OVERTIME
@@ -39,9 +40,9 @@ HUD_THERMAL_T2,降溫保護,THERMAL: COOLING
 DIR_DOWNHILL,下坡賽,DOWNHILL
 DIR_UPHILL,上坡賽,UPHILL
 RULE_SUDDEN_DEATH,一次性追走,Cat & Mouse Sudden Death
-RULE_SUDDEN_DEATH_DESC,前車甩開 55 公尺或後車超車即分勝負,Win by overtaking or pulling away by 55m
+RULE_SUDDEN_DEATH_DESC,前後追走一趟，先過終點線者勝,One run; first across the finish line wins
 RULE_ALTERNATING,輪流領跑追走,Alternating Lead-Chase
-RULE_ALTERNATING_DESC,雙方輪流領跑追走，平手自動進入延長回合,Alternate lead/chase; ties trigger overtime
+RULE_ALTERNATING_DESC,輪流領跑，每趟過終點線才計分，平手進入延長,Swap roles; each run scored at the line; ties go to overtime
 RULE_STANDING,並排起跑比賽,Side-by-Side Standing Start
 RULE_STANDING_DESC,同時起跑比拚起步循跡、首彎搶位與衝線,Simultaneous start to the finish line
 STYLE_DRIFT,甩尾跑法,DRIFT
