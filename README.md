@@ -36,12 +36,14 @@
 - `src/autoload/` — `EventBus`, `SimClock`, `LocaleManager`, `ThermalGovernor`, `WorldSim`
 - `src/track/` — `TougeTrackBuilder`, `TrackQueryService`
 - `src/physics/` — `TougeVehicle`, `DrivetrainSolver`, `SimcadeTireModel`, `ProceduralCarMesh`
-- `src/ai/` — `AIDriverBrain`, `RaceForm`, `RacingLinePlanner`, `ManeuverEvaluator`
+- `src/ai/` — `AIDriverBrain`, `RaceForm`, `RacingLinePlanner`, `DriftPlan`, `ManeuverEvaluator`
 - `src/rules/` — `RaceRuleController`
 - `src/camera/` — `BroadcastDirector`
 - `src/ui/` — `GameFlowController`, `HubFeedScreen`, `VSCutInScreen`, `TaleOfTapeScreen`, `SpectatorHUD`, `PostRaceScreen`, `RivalryAlertModal`
 - `tests/run_mvp_tests.gd` — Flow, layout, save and AI-rule checks
 - `tests/handling_test.gd` — Road shape, racing lines, gutter, barriers, car differences, overtaking and pressure rules
+- `tools/run_practice.sh` — Lets every driver find their own fastest line (writes `resources/tracks/akina_practiced.tres`)
+- `tools/solo_lab.gd` / `.py` — One car alone: line, speed, slide angle and steering, bend by bend
 - `tools/run_race_gate.sh` — Does every car drive cleanly? (spins, walls, drift angles)
 - `tools/run_balance_gate.sh` — Is it worth watching? (win rates, time spent fighting, pressure, hairpins reached)
 

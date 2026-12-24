@@ -59,6 +59,10 @@ var track_query: TrackQueryService = null
 var evaluator := ManeuverEvaluator.new()
 var form := RaceForm.new()
 var drift_plan := DriftPlan.new()
+const PLAN_EVERY_TICKS: int = 4
+var _plan: Dictionary = {}
+var _plan_age: int = 0
+var _plan_style: StringName = &""
 const WALL_FORESIGHT_S: float = 0.35
 const WALL_EASE_M: float = 0.5
 var _line: int = TrackQueryService.Line.GRIP   # this driver's own line
@@ -150,6 +154,7 @@ func setup(
 	_mistake_cooldown = 9.0
 	_gutter_weight = 0.0
 	_lat_shift = 0.0
+	_plan = {}
 	_shift_rate = 0.0
 	_path_yaw_rate = 0.0
 	_stuck_timer = 0.0
@@ -456,22 +461,7 @@ func _physics_process(delta: float) -> void:
 	var speed_style := active_maneuver_id
 	if speed_style == &"" and pass_plan.is_active():
 		speed_style = &"late_brake"
-	var plan := RacingLinePlanner.compute_target_state(
-		track_query,
-		vehicle.track_progress_m,
-		vehicle.speed_mps,
-		driver_profile,
-		vehicle.vehicle_spec,
-		speed_style,
-		opponent_lat,
-		opponent_gap_m,
-		vehicle.tires,
-		_gutter_weight,
-		_lat_shift,
-		(form.get_pace_multiplier(opponent_gap_m, progress_ratio) + pressure.get_pace_bonus() + (ATTACK_EFFORT if pass_plan.is_active() and opponent_gap_m < 10.0 else 0.0)),
-		_line,
-		_drain_line
-	)
+	var plan := _get_plan(delta, speed_style, opponent_lat, opponent_gap_m, progress_ratio)
 
 	var raw_target_lat := _planned_lat(vehicle.track_progress_m + float(plan["lookahead_m"]))
 	var target_speed_mps := float(plan["target_speed_mps"])
@@ -715,6 +705,35 @@ func _physics_process(delta: float) -> void:
 	vehicle.throttle_input = lerpf(vehicle.throttle_input, throttle, clampf(delta * 10.0, 0.0, 1.0))
 	vehicle.brake_input = lerpf(vehicle.brake_input, brake, clampf(delta * 12.0, 0.0, 1.0))
 	vehicle.handbrake_input = want_handbrake
+
+
+## The speed plan looks 130 m ahead, which is by far the dearest thing a driver does, and the road
+## ahead hardly changes in a few hundredths of a second: worked out anew every few ticks, and
+## followed along its own braking curve in between.
+func _get_plan(delta: float, speed_style: StringName, opponent_lat: float, opponent_gap_m: float, progress_ratio: float) -> Dictionary:
+	_plan_age += 1
+	if _plan.is_empty() or _plan_age >= PLAN_EVERY_TICKS or speed_style != _plan_style:
+		_plan_age = vehicle.slot_index % 2 * 2 if _plan.is_empty() else 0  # the two drivers take turns
+		_plan_style = speed_style
+		_plan = RacingLinePlanner.compute_target_state(
+			track_query,
+			vehicle.track_progress_m,
+			vehicle.speed_mps,
+			driver_profile,
+			vehicle.vehicle_spec,
+			speed_style,
+			opponent_lat,
+			opponent_gap_m,
+			vehicle.tires,
+			_gutter_weight,
+			_lat_shift,
+			(form.get_pace_multiplier(opponent_gap_m, progress_ratio) + pressure.get_pace_bonus() + (ATTACK_EFFORT if pass_plan.is_active() and opponent_gap_m < 10.0 else 0.0)),
+			_line,
+			_drain_line
+		)
+	else:
+		_plan["target_speed_mps"] = float(_plan["target_speed_mps"]) + float(_plan["planned_accel"]) * delta
+	return _plan
 
 
 ## 1 = plenty of room, 0 = the car's corner is about to touch the barrier it is moving towards.

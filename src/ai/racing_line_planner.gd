@@ -158,6 +158,7 @@ static func compute_target_state(
 	return {
 		"target_speed_mps": target_speed,
 		"brake_feed": brake_feed,
+		"planned_accel": planned_accel if target_speed < MAX_SPEED_MPS and target_speed > MIN_CORNER_SPEED_MPS else 0.0,
 		"target_lat": target_lat,
 		"lookahead_m": lookahead_m,
 		"line_curvature": query.line_curvature_at(progress_m + 2.0, line),

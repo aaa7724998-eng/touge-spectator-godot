@@ -11,15 +11,29 @@ A chase is settled at the finish line only: passes and big gaps on the way never
 A change is good if it makes races more worth watching: distinct drivers, uncertain results, fights that reach
 the hairpins, a world that remembers. "All cars finish" is necessary, not sufficient.
 
+One car first: every driver must be beautiful and fast alone (out-in-out, one clean slide per bend, no wagging, no wall)
+before anything about two cars is tuned. Never balance win rates by making a car crawl through bends.
+
 ## Checks (Godot 4.8-stable; run `godot --headless --path . --import` first)
 - `godot --headless --path . --fixed-fps 120 res://tests/mvp_test_runner.tscn`: flow, layout, save, AI rules
 - `godot --headless --path . --fixed-fps 120 res://tests/handling_test.tscn`: road, racing lines, gutter, barriers, car differences
 - `GODOT=godot tools/run_race_gate.sh 2`: driving quality. Run after touching physics or AI.
 - `GODOT=godot tools/run_balance_gate.sh 2`: win rates and drama. Run after touching AI, rules, drivers or vehicles.
   Add a rule substring (`1 sudden`) for a quick tuning run.
+- `tools/solo_lab.tscn -- --cars=0,1 --direction=0` then `python3 tools/solo_lab.py build/solo` (`--plot` for pictures):
+  how each driver takes each bend alone. `--gutter` hooks every hairpin. Run before the gates; it takes seconds.
+- `GODOT=godot tools/run_practice.sh` (numpy, numba): each driver relearns their own fastest line. Re-run after changing
+  the road, a car's grip/power/brakes or a style, and commit `akina_practiced.tres`.
 - Headless cannot see rendering: for UI or visual work, also take a real screenshot.
 
 ## Where balance lives
+- `PracticedLines` / `akina_practiced.tres` (generated): per driver and direction, one line for normal driving and one for
+  hooking the drain. Never patch a line together at runtime: a kink shows up as a snatched wheel.
+- `DriftPlan`: the slide angle over distance, planned per bend, so a slide is one movement. The car holds it with damping
+  and by trading rear side grip (`SLIDE_HOLD_*`), as a driver does with the throttle. No sliding while hooked in the drain.
+- `RacingLinePlanner.compute_target_state()`: backward speed profile on the friction circle. It is the dearest code in the
+  game, so the brain replans every `PLAN_EVERY_TICKS` only. Phones have about 8 ms per tick for everything.
+- `AIDriverBrain._get_wall_ease()`: lift when the tail is carried towards the barrier
 - `src/ai/race_form.gd`: form spread, stalking, easing/pushing, attack bonus, cruise vs all-out effort
 - `src/ai/driver_pressure.gd`: fills for a leader with a car behind and for a chaser losing touch; it adds
   speed and mistakes, any mistake releases it, full means a big one
