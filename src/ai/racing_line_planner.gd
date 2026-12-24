@@ -19,8 +19,8 @@ const GUTTER_RAIL_SHARE: float = 0.45      # share of the drain's pull drivers d
 const OFF_LINE_COURAGE: float = 0.95       # sliding off the line they practised, drivers keep more in hand
 ## Sliding rotates the car early and lets the driver stand on the throttle through a hairpin.
 ## (Only downhill: uphill the one drift driver there is drives on grip.)
-const DRIFT_HAIRPIN_BONUS: float = 1.3
-const DRIFT_SWEEPER_BONUS: float = 1.2     # and they keep the car flowing through the fast ones
+const DRIFT_HAIRPIN_BONUS: float = 1.35
+const DRIFT_SWEEPER_BONUS: float = 1.25     # and they keep the car flowing through the fast ones
 const HYBRID_HAIRPIN_BONUS: float = 1.11
 
 
