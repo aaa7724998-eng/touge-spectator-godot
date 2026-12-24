@@ -17,6 +17,10 @@ const MIN_HAIRPIN_RATE: float = 0.90
 const MIN_OVERTAKE_RATE: float = 0.20       # the duel is the show, not the number of passes
 const MIN_DUEL_RATE: float = 0.35           # share of race time spent within DUEL_GAP_M
 const DUEL_GAP_M: float = 12.0
+const ATTACKS: Array[StringName] = [&"outside_pass", &"inside_pass", &"switchback"]
+const ATTACK_JUDGE_S: float = 8.0
+const BESIDE_GAP_M: float = 3.2             # bodies overlap
+const BESIDE_LATERAL_M: float = 1.6
 const MIN_PRESSURE_RATE: float = 0.50       # matches in which somebody feels real pressure
 const PRESSURE_FELT: float = 0.6
 const MIN_CLOSE_RATE: float = 0.55
@@ -42,6 +46,12 @@ var _elapsed: float = 0.0
 var _close_sec: float = 0.0
 var _overtakes: int = 0
 var _duel_sec: float = 0.0
+var _beside_sec: float = 0.0        # really side by side, not just planning to be
+var _beside_corners: int = 0        # corners entered side by side
+var _in_corner: bool = false
+var _bump_sec: float = 0.0          # nose against the other car's tail
+var _tries: Array[Dictionary] = []  # attacks still waiting to be judged
+var _moves_done: Dictionary = {}    # move -> [tried, got alongside, got past]
 var _peak_pressure: float = 0.0
 var _hairpin: bool = false
 var _moves: Dictionary = {}
@@ -75,6 +85,8 @@ func _ready() -> void:
 		if id == &"wall_hit":
 			_wall_hits[slot] += 1
 		_moves[String(id)] = int(_moves.get(String(id), 0)) + 1
+		if id in ATTACKS:
+			_tries.append({"id": String(id), "slot": slot, "left_s": ATTACK_JUDGE_S, "beside": false})
 	)
 	_stage = (load("res://scenes/main.tscn") as PackedScene).instantiate() as RaceStage
 	add_child(_stage)
@@ -113,6 +125,7 @@ func _physics_process(delta: float) -> void:
 		_close_sec += delta
 	if absf(va.track_progress_m - vb.track_progress_m) < DUEL_GAP_M:
 		_duel_sec += delta
+	_measure_side_by_side(delta, va, vb)
 	_peak_pressure = maxf(_peak_pressure, maxf(va.pressure, vb.pressure))
 	for v: TougeVehicle in [va, vb]:
 		if v.current_sector != null and v.current_sector.curvature_type == TrackSector.CurvatureType.CONSECUTIVE_HAIRPINS:
@@ -138,8 +151,38 @@ func _physics_process(delta: float) -> void:
 			"wall_hits": _wall_hits.duplicate(),
 			"duel_ratio": _duel_sec / maxf(_elapsed, 0.1),
 			"peak_pressure": _peak_pressure,
+			"beside_s": _beside_sec,
+			"beside_corners": _beside_corners,
+			"bump_s": _bump_sec,
+			"attacks": _moves_done.duplicate(true),
 		})
 		_start_next()
+
+
+## Looks at where the cars are, not at what the drivers say they are doing.
+func _measure_side_by_side(delta: float, va: TougeVehicle, vb: TougeVehicle) -> void:
+	var gap := va.track_progress_m - vb.track_progress_m
+	var apart := absf(va.lateral_offset_m - vb.lateral_offset_m)
+	var beside := absf(gap) < BESIDE_GAP_M and apart > BESIDE_LATERAL_M
+	if beside:
+		_beside_sec += delta
+	elif absf(gap) < 4.4 and apart < BESIDE_LATERAL_M:
+		_bump_sec += delta
+	var corner := absf(_stage.track_query.curvature_at(maxf(va.track_progress_m, vb.track_progress_m) + 3.0)) > 0.02
+	if corner and not _in_corner and beside:
+		_beside_corners += 1
+	_in_corner = corner
+	for i in range(_tries.size() - 1, -1, -1):
+		var t := _tries[i]
+		t["left_s"] = float(t["left_s"]) - delta
+		t["beside"] = bool(t["beside"]) or beside
+		var ahead := gap if int(t["slot"]) == 0 else -gap
+		if ahead > 1.0 or float(t["left_s"]) <= 0.0:
+			var tally: Array = _moves_done.get_or_add(t["id"], [0, 0, 0])
+			tally[0] += 1
+			tally[1] += 1 if bool(t["beside"]) else 0
+			tally[2] += 1 if ahead > 1.0 else 0
+			_tries.remove_at(i)
 
 
 func _start_next() -> void:
@@ -156,6 +199,12 @@ func _start_next() -> void:
 	_moves.clear()
 	_wall_hits = [0, 0]
 	_duel_sec = 0.0
+	_beside_sec = 0.0
+	_beside_corners = 0
+	_in_corner = false
+	_bump_sec = 0.0
+	_tries.clear()
+	_moves_done = {}
 	_peak_pressure = 0.0
 	var rule := WorldSim.rules[int(_job["rule"])].duplicate() as RaceRule
 	rule.enable_dramatic_slowmo = false
@@ -239,6 +288,20 @@ func _judge() -> bool:
 		for id: String in r["moves"]:
 			moves[id] = int(moves.get(id, 0)) + int(r["moves"][id])
 	print("       moves %s" % moves)
+	var beside_s := 0.0
+	var beside_corners := 0
+	var bump_s := 0.0
+	var tally := {}
+	for r in all:
+		beside_s += float(r["beside_s"])
+		beside_corners += int(r["beside_corners"])
+		bump_s += float(r["bump_s"])
+		for id: String in r["attacks"]:
+			var sum: Array = tally.get_or_add(id, [0, 0, 0])
+			for k in range(3):
+				sum[k] += int(r["attacks"][id][k])
+	print("       per match: side by side %.1f s, corners entered side by side %.1f, nose to tail contact %.1f s" % [beside_s / all.size(), float(beside_corners) / all.size(), bump_s / all.size()])
+	print("       attacks [tried, got alongside, got past] %s" % tally)
 	for id in SIGNATURE_MOVES:
 		if int(moves.get(id, 0)) * 4 < all.size():
 			fails.append("signature move %s is almost never seen (%d)" % [id, int(moves.get(id, 0))])

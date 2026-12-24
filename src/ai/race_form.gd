@@ -96,13 +96,6 @@ func get_pace_multiplier(opponent_gap_m: float, progress_ratio: float) -> float:
 	return pace
 
 
-## Speed cap that keeps an uncommitted chaser glued to the leader's bumper instead of passing.
-func get_stalk_speed_cap(opponent_gap_m: float, opponent_speed_mps: float) -> float:
-	if committed or opponent_gap_m <= 0.0 or opponent_gap_m > 30.0:
-		return INF
-	return maxf(4.0, opponent_speed_mps + (opponent_gap_m - 8.5) * 0.45)
-
-
 ## Before the showdown a leader with the faster car lifts on the straights instead of settling it
 ## on horsepower alone: the gap may open to a few car lengths, then the leader waits.
 func get_wait_speed_cap(opponent_gap_m: float, opponent_speed_mps: float, progress_ratio: float) -> float:

@@ -17,6 +17,10 @@ const PASSED_GAP_M: float = -5.5
 const FASTER_MPS: float = 0.5             # this much quicker at the same spot: worth a try
 const SLOWER_MPS: float = -0.6            # the leader is quicker after all: back in line
 const COVERS_INSIDE_M: float = 0.3
+const CAR_ROOM_M: float = 1.75            # a lane narrower than this has no room for a car
+const DOOR_SHUT_S: float = 0.3            # shut for this long: try the other side
+const BESIDE_M: float = 3.6
+const COMMIT_S: float = 1.6               # a chosen side gets this long to work
 const WASHED_WIDE_M: float = 0.7
 const CORNER_MIN_CURVATURE: float = 0.012
 const TRACE_STEP_M: float = 4.0
@@ -28,6 +32,8 @@ var advantage_mps: float = 0.0            # smoothed: how much faster we are at 
 
 var _leader_trace: Dictionary = {}        # road position (steps) -> speed the leader had there
 var _rest_s: float = 0.0
+var _shut_s: float = 0.0
+var _on_side_s: float = 0.0
 
 
 func reset() -> void:
@@ -36,6 +42,7 @@ func reset() -> void:
 	advantage_mps = 0.0
 	_leader_trace.clear()
 	_rest_s = 0.0
+	_shut_s = 0.0
 
 
 func is_active() -> bool:
@@ -62,8 +69,10 @@ func observe(delta: float, my_progress_m: float, my_speed_mps: float, possible_m
 
 
 ## Returns true when a new move starts. leader_wide_m: how far the leader is outside their line.
-func decide(delta: float, allowed: bool, gap_m: float, leader_lat: float, corner_curvature: float, in_corner: bool, leader_wide_m: float) -> bool:
+## lane_limit_m: how far from the middle of the road a car can be.
+func decide(delta: float, allowed: bool, gap_m: float, leader_lat: float, corner_curvature: float, in_corner: bool, leader_wide_m: float, lane_limit_m: float = 3.0) -> bool:
 	_rest_s = maxf(0.0, _rest_s - delta)
+	_on_side_s += delta
 	if phase != Phase.NONE:
 		var given_up := gap_m > ALONGSIDE_M and advantage_mps < SLOWER_MPS
 		if gap_m > LOST_GAP_M or gap_m < PASSED_GAP_M or given_up:
@@ -73,13 +82,24 @@ func decide(delta: float, allowed: bool, gap_m: float, leader_lat: float, corner
 			return false
 
 	var inside := signf(corner_curvature) if absf(corner_curvature) > CORNER_MIN_CURVATURE else 0.0
+	if phase != Phase.NONE and gap_m > BESIDE_M:
+		# Not alongside yet and the leader sits where we want to go: take the side they left open.
+		_shut_s = _shut_s + delta if lane_limit_m - leader_lat * side < CAR_ROOM_M else 0.0
+		if _shut_s > DOOR_SHUT_S and _on_side_s > COMMIT_S and lane_limit_m + leader_lat * side > CAR_ROOM_M:
+			_shut_s = 0.0
+			_on_side_s = 0.0
+			side = -side
+			phase = Phase.INSIDE if side == inside else Phase.OUTSIDE
+			return true
 	match phase:
 		Phase.NONE:
 			if not allowed or _rest_s > 0.0 or gap_m < 2.0 or gap_m > START_GAP_M or advantage_mps < FASTER_MPS:
 				return false
 			if in_corner or inside == 0.0:
 				return false  # moves are set up on the way to a corner
-			if leader_lat * inside > COVERS_INSIDE_M:
+			_shut_s = 0.0
+			_on_side_s = 0.0
+			if leader_lat * inside > COVERS_INSIDE_M or lane_limit_m - leader_lat * inside < CAR_ROOM_M:
 				phase = Phase.OUTSIDE
 				side = -inside
 			else:
@@ -87,7 +107,8 @@ func decide(delta: float, allowed: bool, gap_m: float, leader_lat: float, corner
 				side = inside
 			return true
 		Phase.OUTSIDE:
-			if in_corner and leader_wide_m > WASHED_WIDE_M and gap_m > 2.5 and side == -inside:
+			if in_corner and leader_wide_m > WASHED_WIDE_M and gap_m > 2.5 and side == -inside and _on_side_s > COMMIT_S * 0.5 and lane_limit_m - leader_lat * inside > CAR_ROOM_M + 0.4:
+				_on_side_s = 0.0
 				phase = Phase.SWITCHBACK
 				side = inside
 				return true

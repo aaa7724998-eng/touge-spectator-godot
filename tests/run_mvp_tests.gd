@@ -260,10 +260,8 @@ func _check_race_form() -> void:
 	form.begin_match(rng, false)
 	form.begin_round(rng, WorldSim.drivers[0], 0.7, true)
 	var sector: TrackSector = WorldSim.track_data.sectors[0]
-	_assert(not form.try_commit(0.05, 8.0, sector), "Chaser studies the leader before attacking")
-	_assert(form.get_stalk_speed_cap(8.5, 25.0) <= 25.0, "Uncommitted chaser holds station behind the leader")
+	_assert(not form.try_commit(0.05, 8.0, sector), "Chaser studies the leader before going all in")
 	_assert(form.try_commit(0.70, 8.0, sector), "Chaser commits by the showdown")
-	_assert(form.get_stalk_speed_cap(8.5, 25.0) == INF, "A committed chaser is free to pass")
 
 	# Going dark hides the attacker: the leader can no longer cover the line.
 	var car := TougeVehicle.new()

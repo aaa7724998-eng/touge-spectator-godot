@@ -23,6 +23,9 @@ const GRIP_AGILITY: float = 0.65
 const GUTTER_BLOCKED_SHIFT_M: float = 0.9
 const LANE_WIDTH_M: float = 2.15       # car width plus a little daylight
 const ALONGSIDE_GAP_M: float = 6.0
+const CLEAR_LATERAL_M: float = 1.7       # far enough apart sideways to drive past
+const ATTACK_EFFORT: float = 0.045       # extra speed while a pass is on
+const HOLD_ALONGSIDE_RISK: float = 1.07
 const PULL_OUT_GAP_M: float = 15.0
 const STEER_PREVIEW_S: float = 0.10      # covers steering and tire lag
 const RUN_OFF_M: float = TrackQueryService.FINISH_RUN_OFF_M          # past the finish line: brake, then park before the road ends
@@ -147,7 +150,7 @@ func _apply_battle_line(line_lat: float, opponent_gap_m: float, opponent_lat: fl
 		# Too far back to be alongside by turn-in: stay on the line through the hairpin.
 		if pass_plan.phase != OvertakePlan.Phase.SWITCHBACK:
 			var soon := track_query.get_max_abs_curvature_ahead(vehicle.track_progress_m, 0.0, 8.0 + vehicle.speed_mps * 1.3)
-			var still_behind := smoothstep(ALONGSIDE_GAP_M * 0.7, ALONGSIDE_GAP_M * 1.4, opponent_gap_m)
+			var still_behind := smoothstep(ALONGSIDE_GAP_M * 1.1, ALONGSIDE_GAP_M * 1.8, opponent_gap_m)
 			weight *= 1.0 - TrackQueryService.hairpin_factor(float(soon["abs_curvature"])) * still_behind
 		target = lerpf(target, clampf(opponent_lat + pass_plan.side * LANE_WIDTH_M, -max_lat, max_lat), weight)
 
@@ -165,7 +168,7 @@ func _apply_battle_line(line_lat: float, opponent_gap_m: float, opponent_lat: fl
 		var lane_lat := maxf(target, lane) if _lane_side > 0.0 else minf(target, lane)
 		# The chaser keeps clear of the leader; the leader only yields room to a car really beside them.
 		# (If both corrected for each other from further away they would sway in turn.)
-		var from_gap := ALONGSIDE_GAP_M * (0.7 if opponent_gap_m > 0.0 else 0.5)
+		var from_gap := ALONGSIDE_GAP_M * (0.7 if opponent_gap_m > 0.0 else (0.62 if opponent != null and opponent.attack_side != 0.0 else 0.5))
 		var overlap := 1.0 - smoothstep(from_gap, from_gap + 1.8, abs_gap)
 		target = lerpf(target, lane_lat, overlap)
 	elif abs_gap > ALONGSIDE_GAP_M * 1.4:
@@ -213,17 +216,34 @@ func _wash_wide(side: float, cracked: bool) -> void:
 
 
 ## Right behind and in the same tracks: match their speed instead of running into the bumper.
+## An attacker closes right up, because they are about to be out of those tracks.
 func _get_follow_speed_cap(opponent_gap_m: float, opponent_lat: float) -> float:
-	if opponent_gap_m < 2.0 or opponent_gap_m > 11.0 or absf(opponent_lat - vehicle.lateral_offset_m) > 1.75:
+	if opponent_gap_m < 2.0 or opponent_gap_m > 11.0:
 		return INF
-	return maxf(5.0, opponent.speed_mps + (opponent_gap_m - 4.6) * 1.6)
+	var beside := vehicle.lateral_offset_m - opponent_lat
+	if absf(beside) > CLEAR_LATERAL_M:
+		return INF
+	if pass_plan.is_active():
+		return maxf(5.0, opponent.speed_mps + (opponent_gap_m - 4.4) * 2.4)
+	return maxf(5.0, opponent.speed_mps + (opponent_gap_m - 4.8) * 1.6)
 
 
+## Door to door nobody lifts first: whoever has a wheel in there keeps up with the other car,
+## as far as the tires allow, and takes the fight into the corner.
+func _hold_alongside(target_mps: float, opponent_gap_m: float, opponent_lat: float) -> float:
+	var apart := absf(opponent_lat - vehicle.lateral_offset_m)
+	if not pass_plan.is_active() or opponent_gap_m < -4.0 or opponent_gap_m > 6.0 or apart < CLEAR_LATERAL_M:
+		return target_mps
+	return maxf(target_mps, minf(opponent.speed_mps + 1.2, target_mps * HOLD_ALONGSIDE_RISK))
+
+
+## The tow, and the sling shot out of it when an attacker pulls out.
 func _get_slipstream(opponent_gap_m: float, opponent_lat: float) -> float:
-	if opponent_gap_m < 3.0 or opponent_gap_m > 30.0:
+	if opponent_gap_m < (0.0 if pass_plan.is_active() else 3.0) or opponent_gap_m > 30.0:
 		return 0.0
 	var behind := 1.0 - smoothstep(12.0, 30.0, opponent_gap_m)
-	return behind * (1.0 - smoothstep(1.2, 3.2, absf(opponent_lat - vehicle.lateral_offset_m)))
+	var apart := absf(opponent_lat - vehicle.lateral_offset_m)
+	return behind * (1.0 - (smoothstep(2.2, 4.0, apart) if pass_plan.is_active() else smoothstep(1.2, 3.2, apart)))
 
 
 func _plan_overtake(delta: float, possible_mps: float, opponent_gap_m: float, opponent_lat: float) -> void:
@@ -237,7 +257,7 @@ func _plan_overtake(delta: float, possible_mps: float, opponent_gap_m: float, op
 		corner = float(track_query.get_max_abs_curvature_ahead(at, 10.0, 75.0)["signed_curvature"])
 	var leader_line := track_query.line_lat_at(opponent.track_progress_m, TrackQueryService.Line.GRIP)
 	var leader_wide := (leader_line - opponent_lat) * signf(here)
-	if pass_plan.decide(delta, form.committed, opponent_gap_m, opponent_lat, corner, in_corner, leader_wide):
+	if pass_plan.decide(delta, true, opponent_gap_m, opponent_lat, corner, in_corner, leader_wide, _max_lat):
 		EventBus.maneuver_triggered.emit(vehicle.slot_index, pass_plan.get_event_id(), pass_plan.get_event_key())
 	vehicle.attack_side = pass_plan.side
 
@@ -326,9 +346,9 @@ func _physics_process(delta: float) -> void:
 	if _gutter_blocked:
 		gutter_goal = 0.0
 	_gutter_weight = move_toward(_gutter_weight, gutter_goal, delta * (1.1 if gutter_goal > 0.0 else 3.0))
-	# Up the inside means braking later than they do.
+	# Getting past means braking later than they do.
 	var speed_style := active_maneuver_id
-	if speed_style == &"" and pass_plan.phase == OvertakePlan.Phase.INSIDE:
+	if speed_style == &"" and pass_plan.is_active():
 		speed_style = &"late_brake"
 	var plan := RacingLinePlanner.compute_target_state(
 		track_query,
@@ -342,7 +362,7 @@ func _physics_process(delta: float) -> void:
 		vehicle.tires,
 		_gutter_weight,
 		_lat_shift,
-		(form.get_pace_multiplier(opponent_gap_m, progress_ratio) + pressure.get_pace_bonus())
+		(form.get_pace_multiplier(opponent_gap_m, progress_ratio) + pressure.get_pace_bonus() + (ATTACK_EFFORT if pass_plan.is_active() and opponent_gap_m < 10.0 else 0.0))
 	)
 
 	var raw_target_lat := float(plan["target_lat"])
@@ -361,9 +381,9 @@ func _physics_process(delta: float) -> void:
 
 	# Study the leader first; the pass comes once the driver commits.
 	if opponent != null and is_instance_valid(opponent):
-		target_speed_mps = minf(target_speed_mps, form.get_stalk_speed_cap(opponent_gap_m, opponent.speed_mps))
 		target_speed_mps = minf(target_speed_mps, form.get_wait_speed_cap(opponent_gap_m, opponent.speed_mps, progress_ratio))
 
+		target_speed_mps = _hold_alongside(target_speed_mps, opponent_gap_m, opponent_lat)
 		target_speed_mps = minf(target_speed_mps, _get_follow_speed_cap(opponent_gap_m, opponent_lat))
 		vehicle.slipstream = _get_slipstream(opponent_gap_m, opponent_lat)
 		vehicle.following = 1.0 - smoothstep(6.0, 16.0, opponent_gap_m) if opponent_gap_m > 0.0 else 0.0
