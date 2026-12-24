@@ -16,7 +16,7 @@ const BRAKE_USE: float = 0.86              # share of the possible deceleration 
 const NOSE_HEAVY_CLIMB: float = 29.0
 const GUTTER_RAIL_SHARE: float = 0.45      # share of the drain's pull drivers dare to count on
 
-const OFF_LINE_COURAGE: float = 0.86       # sliding off the line they practised, drivers keep more in hand
+const OFF_LINE_COURAGE: float = 0.95       # sliding off the line they practised, drivers keep more in hand
 ## Sliding rotates the car early and lets the driver stand on the throttle through a hairpin.
 ## (Only downhill: uphill the one drift driver there is drives on grip.)
 const DRIFT_HAIRPIN_BONUS: float = 1.3

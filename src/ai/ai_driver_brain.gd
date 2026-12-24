@@ -63,8 +63,8 @@ const PLAN_EVERY_TICKS: int = 4
 var _plan: Dictionary = {}
 var _plan_age: int = 0
 var _plan_style: StringName = &""
-const WALL_FORESIGHT_S: float = 0.45
-const WALL_EASE_M: float = 0.7
+const WALL_FORESIGHT_S: float = 0.42
+const WALL_EASE_M: float = 0.5
 var _line: int = TrackQueryService.Line.GRIP   # this driver's own line
 var _drain_line: int = TrackQueryService.Line.GUTTER
 var pass_plan := OvertakePlan.new()
@@ -330,7 +330,9 @@ func _get_follow_speed_cap(opponent_gap_m: float, opponent_lat: float) -> float:
 	if absf(beside) > CLEAR_LATERAL_M:
 		return INF
 	if pass_plan.is_active():
-		return maxf(5.0, opponent.speed_mps + (opponent_gap_m - 5.0) * 2.4)
+		# Right behind, leave room for their brakes; with the car already pulled out, close right up.
+		var room := lerpf(4.8, 4.0, smoothstep(0.6, CLEAR_LATERAL_M, absf(beside)))
+		return maxf(5.0, opponent.speed_mps + (opponent_gap_m - room) * 2.4)
 	return maxf(5.0, opponent.speed_mps + (opponent_gap_m - 5.4) * 1.6)
 
 
