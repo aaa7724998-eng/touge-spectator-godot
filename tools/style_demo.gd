@@ -28,6 +28,8 @@ var _text: Label = null
 var _front: float = 0.0
 var _rear: float = 0.0
 var _spin: float = 0.0   # the rear wheel furthest from the speed of the road: + spins, - drags, as a share of the speed
+var _grip_front: float = 1.0   # what the axle can hold now, compared with the car standing on a flat road: the
+var _grip_rear: float = 1.0    # weight goes forward on the brakes and downhill, backwards on the gas and uphill
 var _high: bool = false
 var _rows: PackedStringArray = ["m,t,v,lat,angle,front,rear,throttle,brake,steer"]
 var _last_m: int = -1
@@ -119,6 +121,7 @@ func _show_panel() -> void:
 	add_child(layer)
 	_text = Label.new()
 	_text.position = Vector2(20, 16)
+	_text.add_theme_font_override("font", TougeUIStyle.FONT_BOLD)
 	_text.add_theme_font_size_override("font_size", 26)
 	_text.add_theme_constant_override("outline_size", 8)
 	_text.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -133,25 +136,30 @@ func _show_panel() -> void:
 func _draw_bars() -> void:
 	var size := _bars.get_viewport_rect().size / ZOOM
 	var wide := size.x - 130.0
-	var top := size.y - ROW * 6.0 - 40.0
+	var top := size.y - ROW * 8.0 - 60.0
 	var car := _stage.vehicle_a
 	_bars.draw_rect(Rect2(6, top - 8, size.x - 12, size.y - top), Color(0, 0, 0, 0.6))
-	_draw_row("GAS", top, 0.0, car.throttle_input, Color(0.4, 1.0, 0.4))
-	_draw_row("BRAKE", top + ROW, 0.0, car.brake_input, Color(1.0, 0.25, 0.2))
+	_draw_row("油門", top, 0.0, car.throttle_input, Color(0.4, 1.0, 0.4))
+	_draw_row("煞車", top + ROW, 0.0, car.brake_input, Color(1.0, 0.25, 0.2))
 	var turned := clampf(_get_wheel_deg() / WHEEL_SHOWN_DEG, -1.0, 1.0) * 0.5
-	_draw_row("WHEEL", top + ROW * 2.0, 0.5, 0.5 + turned, Color(1.0, 0.9, 0.3))
-	_bars.draw_string(ThemeDB.fallback_font, Vector2(106, top + ROW * 2.0 + 21), "L", HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
-	_bars.draw_string(ThemeDB.fallback_font, Vector2(80 + wide, top + ROW * 2.0 + 21), "R", HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
+	_draw_row("方向盤", top + ROW * 2.0, 0.5, 0.5 + turned, Color(1.0, 0.9, 0.3))
+	_bars.draw_string(TougeUIStyle.FONT_BOLD, Vector2(106, top + ROW * 2.0 + 21), "L", HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
+	_bars.draw_string(TougeUIStyle.FONT_BOLD, Vector2(80 + wide, top + ROW * 2.0 + 21), "R", HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
 	_bars.draw_line(Vector2(100 + wide * 0.5, top + ROW * 2.0 - 4), Vector2(100 + wide * 0.5, top + ROW * 2.0 + 30), Color.WHITE, 3.0)
 	top += ROW * 3.0 + 24.0
 	for i in range(2):
 		var use := _front if i == 0 else _rear
 		var colour := Color(0.3, 0.8, 1.0) if use < 0.95 else (Color(0.4, 1.0, 0.4) if use < 1.4 else Color(1.0, 0.55, 0.15))
-		_draw_row("FRONT" if i == 0 else "REAR", top + i * ROW, 0.0, use / 4.0, colour)
-	_draw_row("SPIN", top + ROW * 2.0, 0.5, 0.5 + clampf(_spin / SPIN_SHOWN, -1.0, 1.0) * 0.5, Color(1.0, 0.45, 0.9) if _spin > 0.0 else Color(1.0, 0.25, 0.2))
+		_draw_row("前輪用量" if i == 0 else "後輪用量", top + i * ROW, 0.0, use / 4.0, colour)
+	_draw_row("後輪空轉", top + ROW * 2.0, 0.5, 0.5 + clampf(_spin / SPIN_SHOWN, -1.0, 1.0) * 0.5, Color(1.0, 0.45, 0.9) if _spin > 0.0 else Color(1.0, 0.25, 0.2))
 	_bars.draw_line(Vector2(100 + wide * 0.5, top + ROW * 2.0 - 2), Vector2(100 + wide * 0.5, top + ROW * 2.0 + 28), Color.WHITE, 3.0)
 	_bars.draw_line(Vector2(100 + wide * 0.25, top - 6), Vector2(100 + wide * 0.25, top + ROW * 2.0 - 4), Color.WHITE, 3.0)
-	_bars.draw_string(ThemeDB.fallback_font, Vector2(82 + wide * 0.25, top - 8), "100%", HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
+	for i in range(2):
+		var grip := _grip_front if i == 0 else _grip_rear
+		var row := top + ROW * (3.0 + i) + 16.0
+		_draw_row("前輪抓地" if i == 0 else "後輪抓地", row, 0.0, grip * 0.5, Color(0.4, 1.0, 0.4) if grip > 1.0 else Color(1.0, 0.55, 0.15))
+		_bars.draw_line(Vector2(100 + wide * 0.5, row - 2), Vector2(100 + wide * 0.5, row + 28), Color.WHITE, 3.0)
+	_bars.draw_string(TougeUIStyle.FONT_BOLD, Vector2(82 + wide * 0.25, top - 8), "100%", HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
 
 
 func _draw_row(title: String, top: float, from: float, to: float, colour: Color) -> void:
@@ -159,7 +167,7 @@ func _draw_row(title: String, top: float, from: float, to: float, colour: Color)
 	var left := clampf(minf(from, to), 0.0, 1.0)
 	_bars.draw_rect(Rect2(100, top, wide, 26), Color(0, 0, 0, 0.55))
 	_bars.draw_rect(Rect2(100 + wide * left, top, wide * (clampf(maxf(from, to), 0.0, 1.0) - left), 26), colour)
-	_bars.draw_string(ThemeDB.fallback_font, Vector2(14, top + 21), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
+	_bars.draw_string(TougeUIStyle.FONT_BOLD, Vector2(14, top + 21), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
 
 
 ## What the hands turn, + = to the right.
@@ -190,8 +198,14 @@ func _physics_process(delta: float) -> void:
 	if _ideal:
 		for i in range(4):
 			turns[i] = _stage.brain_a.drift_plan.read_hands(_at, 4 + i)
-	_front = lerpf(_front, Vector2(nose / _peak, maxf(absf(turns[0]), absf(turns[1]))).length(), smooth)
-	_rear = lerpf(_rear, Vector2(tail / _peak, maxf(absf(turns[2]), absf(turns[3]))).length(), smooth)
+	var use := Vector2(absf(nose), absf(tail)) / _peak
+	if _ideal:      # both wheels of an axle, each by the weight it carries: a light inside wheel may lock without doing harm
+		use = Vector2(_stage.brain_a.drift_plan.read_hands(_at, 10), _stage.brain_a.drift_plan.read_hands(_at, 11))
+	_front = lerpf(_front, use.x, smooth)
+	_rear = lerpf(_rear, use.y, smooth)
+	if _ideal:
+		_grip_front = lerpf(_grip_front, _stage.brain_a.drift_plan.read_hands(_at, 8), smooth)
+		_grip_rear = lerpf(_grip_rear, _stage.brain_a.drift_plan.read_hands(_at, 9), smooth)
 	_spin = lerpf(_spin, (turns[2] if absf(turns[2]) > absf(turns[3]) else turns[3]) * _peak, smooth)
 	var at := car.track_progress_m
 	if at >= _from:
@@ -200,7 +214,7 @@ func _physics_process(delta: float) -> void:
 			_last_m = int(at)
 			_rows.append("%.1f,%.3f,%.2f,%.2f,%.2f,%.3f,%.3f,%.2f,%.2f,%.2f" % [at, _time, car.speed_mps, car.lateral_offset_m, car.slip_angle_deg, _front, _rear, car.throttle_input, car.brake_input, car.steer_input * 32.0])
 	_hits = car.wall_hits
-	_text.text = "%s\n%.1f s   %d km/h\nbody %d°   wheel %s %d°\nrear wheels %+d %%" % [_args.get("title", ""), _time, int(car.speed_kmh), int(roundf(absf(car.slip_angle_deg))), "R" if _get_wheel_deg() >= 0.0 else "L", int(roundf(absf(_get_wheel_deg()))), int(roundf(_spin * 100.0))]
+	_text.text = "%s\n%.1f 秒   %d km/h\n車身 %d°   方向盤%s %d°\n後輪比車速 %+d%%" % [_args.get("title", ""), _time, int(car.speed_kmh), int(roundf(absf(car.slip_angle_deg))), "右" if _get_wheel_deg() >= 0.0 else "左", int(roundf(absf(_get_wheel_deg()))), int(roundf(_spin * 100.0))]
 	_bars.queue_redraw()
 	var high := HIGH_VIEW.any(func(part: Vector2) -> bool: return at >= part.x and at < part.y)
 	if high != _high:
