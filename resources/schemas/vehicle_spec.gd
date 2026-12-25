@@ -31,6 +31,8 @@ enum Drivetrain { FR, FF, AWD, MR }
 @export var turbo_max_boost_mult: float = 1.35
 @export var turbo_spool_rate: float = 2.2
 @export var turbo_full_boost_rpm: float = 4000.0
+## Misfiring system: fuel burns in the exhaust while the throttle is shut and keeps the turbo spinning.
+@export var anti_lag: bool = false
 
 @export_group("Simcade Tire, Drift & Brakes")
 ## Share of the weight on the front wheels, and how high it sits.
@@ -51,9 +53,43 @@ enum Drivetrain { FR, FF, AWD, MR }
 ## What the discs can swallow: the iron of the front pair, which does most of the work.
 @export var brake_heat_kj_per_k: float = 7.0
 
+## A car rebuilt for every road by an owner who knows how: road and direction ("akina_dh") -> names from
+## SETUPS. Chosen by the clock (tools/run_tuning.sh).
+@export var setups: Dictionary = {}
+
 @export_group("Visual Spectacle Multipliers")
 @export_range(0.8, 2.0) var visual_roll_multiplier: float = 1.45
 @export_range(0.8, 2.0) var visual_pitch_multiplier: float = 1.35
+
+
+## Every part gives something and takes something: factors on the car's own numbers.
+const SETUPS: Dictionary = {
+	"TURBO_BIG": {"peak_torque_nm": 1.05, "turbo_full_boost_rpm": 1.5, "turbo_spool_rate": 0.55},
+	"TURBO_QUICK": {"peak_torque_nm": 0.97, "turbo_full_boost_rpm": 0.65, "turbo_spool_rate": 1.8},
+	"GEARS_SHORT": {"final_drive_ratio": 1.08},
+	"GEARS_LONG": {"final_drive_ratio": 0.93},
+	"SPRINGS_LOOSE": {"front_roll_share": 0.92},
+	"SPRINGS_TIGHT": {"front_roll_share": 1.08},
+}
+
+
+## The car as it stands at the start on this road.
+func for_road(track_id: StringName, direction: RaceRule.Direction) -> VehicleSpec:
+	return with_parts(get_parts(track_id, direction))
+
+
+func get_parts(track_id: StringName, direction: RaceRule.Direction) -> Array:
+	return setups.get("%s_%s" % [track_id, "dh" if direction == RaceRule.Direction.DOWNHILL else "uh"], []) as Array
+
+
+func with_parts(parts: Array) -> VehicleSpec:
+	if parts.is_empty():
+		return self
+	var tuned := duplicate() as VehicleSpec
+	for part: String in parts:
+		for property: String in SETUPS[part]:
+			tuned.set(property, float(tuned.get(property)) * float(SETUPS[part][property]))
+	return tuned
 
 
 ## What the car can do on a grade never changes, and planners ask thousands of times a second.

@@ -23,6 +23,7 @@ before anything about two cars is tuned. Never balance win rates by making a car
 - `godot --headless --path . --fixed-fps 120 res://tests/handling_test.tscn`: road, racing lines, gutter, barriers, car differences
 - `GODOT=godot tools/run_race_gate.sh 2`: driving quality. Run after touching physics or AI.
 - `GODOT=godot tools/run_balance_gate.sh 1`: win rates and drama. Run after touching AI, rules, drivers or vehicles.
+  Eight drivers: it plays a rotating quarter of the pairings (112 matches, about 35 minutes).
   Prints wins per driver and road. Add a `track/rule` substring (`2 irohazaka/sudden`) for a quick tuning run.
 - `tools/solo_lab.tscn -- --track=myogi --cars=0,1 --direction=0` then `python3 tools/solo_lab.py build/solo` (`--plot` for pictures):
   how each driver takes each bend alone. `--gutter` hooks every hairpin. Run before the gates; it takes a minute or two.
@@ -52,7 +53,7 @@ before anything about two cars is tuned. Never balance win rates by making a car
   throttle only (`AIDriverBrain._compute_steer()`, `_get_slide_throttle()`). Nobody slides for show: `tools/learn_slides.py`
   has each drifter take every bend both ways and keeps the slide only where the clock says so (`gripped` in
   `*_practiced.tres`). Never test for slide angles, test that sliding is quicker
-- `DriverProfile.four_wheel_drift` (Takumi, Kogashiwa): front and rear tires on their peak at the same moment, understeer and
+- `DriverProfile.four_wheel_drift` (Takumi, Kogashiwa, Ryosuke, Keisuke, Kyoichi): front and rear tires on their peak at the same moment, understeer and
   oversteer in balance. They drive for `get_balanced_limit()` (both axles full) where others stop at the first axle that
   gives up. How close they hold it is `RacingLinePlanner.get_edge()` (from `car_feel`): Takumi exactly, Kogashiwa less. No extra
   grip: the tires are everybody's, and asking for more costs time (tried). The car's angle is whatever comes out, about
@@ -83,7 +84,12 @@ before anything about two cars is tuned. Never balance win rates by making a car
   oversteer follow from that; there are no helping torques. Heavy tires hold less per kilo (`LOAD_SENSITIVITY`)
 - No personal buffs. If somebody wins the wrong road, look for physics or a rule that is wrong, then at the car's data
   (weight, balance, tires, brakes, torque). A driver differs in style, nerves and `get_limit_share()` (from `car_feel`)
-- The four, on purpose: Takumi drifts downhill only (`drifts_downhill_only`, by the slope under
+- Ryosuke (FC) is the ceiling: always on the limit, and his car is rebuilt for every road (`VehicleSpec.setups`, chosen by the
+  clock: `tools/run_tuning.sh 4 resources/vehicles/fc3s_fr.tres`, 7 minutes, then practise again). Every part in `SETUPS` must cost
+  something somewhere; if one wins on every road, the part is wrong. Keisuke (FD): a loose car on the grip line, `throttle_blip`
+  keeps his turbos spinning through bends. Kyoichi (Evo III): `anti_lag`, and an AWD holds a four-wheel drift more easily
+  (`EDGE_LOST_AWD`). Kiyoji (Evo IV): the strongest engine and a low `car_feel`, he never finds the car's limit
+- The first four, on purpose: Takumi drifts downhill only (`drifts_downhill_only`, by the slope under
   the car on mixed roads: `get_slide_will()`), always in a four-wheel drift, is slow to
   gain speed but keeps it (light car, short braking). Nakazato's GT-R washes out unless
   slowed (59 % of a heavy car on its front tires) and wins it back on the straights. Shingo's FF shrugs off knocks (`knock_resistance`) and cures

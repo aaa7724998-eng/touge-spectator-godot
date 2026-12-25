@@ -48,6 +48,7 @@
 - `tools/run_race_gate.sh` — Does every car drive cleanly? (spins, walls, busy hands)
 - `tools/run_duel_lab.sh` — How the car behind drives: braking points, side by side, bumps
 - `tools/draw_road.py` — Traces the passes from overhead maps into road data (`--plot` draws them)
+- `tools/run_tuning.sh` / `tune_car.py` — Rebuilds a car for every road, part by part, by the clock
 - `tools/learn_slides.py` — Slide or grip, bend by bend, by the clock (part of `run_practice.sh`)
 - `tools/run_balance_gate.sh` — Is it worth watching? (win rates, time spent fighting, pressure, hairpins reached)
 

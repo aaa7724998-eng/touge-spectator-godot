@@ -95,13 +95,27 @@ DRIVER_SHINGO,庄司慎吾風,Shingo Style
 DRIVER_SHINGO_NICK,紅蓮膠帶死鬥,Civic Street Fighter
 DRIVER_KOGASHIWA,小柏魁風,Kai Style
 DRIVER_KOGASHIWA_NICK,伊呂波空降刺客,Mid-Engine Jumper
+DRIVER_RYOSUKE,高橋涼介風,Ryosuke Style
+DRIVER_RYOSUKE_NICK,赤城的白色彗星,White Comet of Akagi
+DRIVER_KEISUKE,高橋啟介風,Keisuke Style
+DRIVER_KEISUKE_NICK,黃色油門魔術師,Yellow Throttle Wizard
+DRIVER_KYOICHI,須藤京一風,Kyoichi Style
+DRIVER_KYOICHI_NICK,四驅帝王,AWD Emperor
+DRIVER_KIYOJI,岩城清次風,Kiyoji Style
+DRIVER_KIYOJI_NICK,馬力狂徒,Horsepower Brawler
 TEAM_AKINA_STARS,秋名速星隊,Akina Speed Stars
 TEAM_NIGHT_KIDS,妙義夜遊神,Myogi Night Kids
-TEAM_EMPEROR,赤城彗星團,Red Suns
+TEAM_RED_SUNS,赤城紅太陽,Akagi Red Suns
+TEAM_EMPEROR,皇帝車隊,Team Emperor
+TEAM_IROHA,伊呂波獨行俠,Irohazaka Loner
 CAR_AE86,AE86 Sprinter Trueno (FR),AE86 Sprinter Trueno (FR)
 CAR_R32,BNR32 Skyline GT-R (4WD),BNR32 Skyline GT-R (4WD)
 CAR_EK9,Civic Type R EK9 (FF),Civic Type R EK9 (FF)
 CAR_SW20,MR2 GT-S SW20 (MR),MR2 GT-S SW20 (MR)
+CAR_FC3S,RX-7 FC3S (FR),RX-7 FC3S (FR)
+CAR_FD3S,RX-7 FD3S (FR),RX-7 FD3S (FR)
+CAR_EVO3,Lancer Evolution III (4WD),Lancer Evolution III (4WD)
+CAR_EVO4,Lancer Evolution IV (4WD),Lancer Evolution IV (4WD)
 DRIVETRAIN_FR,後驅 FR,FR
 DRIVETRAIN_FF,前驅 FF,FF
 DRIVETRAIN_AWD,四驅 4WD,4WD
@@ -178,6 +192,14 @@ QUOTE_SHINGO_ATK,膽小鬼不敢跟我的膠帶死鬥嗎？別逃啊！,Too scar
 QUOTE_SHINGO_DEF,這條山道的內線，寸步不讓！,Not giving up a single inch on the inside!
 QUOTE_KOGASHIWA_ATK,下坡不是你的專利，讓我見識真正的秋名！,You don't own the downhill—show me the real Akina!
 QUOTE_KOGASHIWA_DEF,中置引擎的切彎速度，你跟得上嗎？,Can you match a mid-engine's apex speed?
+QUOTE_RYOSUKE_ATK,這條路的答案我已經算出來了。,I have already solved this road.
+QUOTE_RYOSUKE_DEF,車是為這條山道重新調過的，跟得上就試試看。,The car was rebuilt for this pass. Keep up if you can.
+QUOTE_KEISUKE_ATK,聽好了，渦輪一刻都不會停！,Listen: my turbos never rest!
+QUOTE_KEISUKE_DEF,右腳就是我的武器，別想從我旁邊過去！,My right foot is the weapon. You are not getting past!
+QUOTE_KYOICHI_ATK,沒有偏時點火，就別談山道最速。,No misfiring system—no claim to the fastest.
+QUOTE_KYOICHI_DEF,四個輪子一起出力，這就是差距。,Four wheels pushing at once. That is the difference.
+QUOTE_KIYOJI_ATK,馬力就是一切，閃開！,Power is everything. Move over!
+QUOTE_KIYOJI_DEF,憑你那台車也想超過我？,You think that car can pass me?
 TAPE_TITLE,戰力分析與跑法對比,TALE OF THE TAPE
 TAPE_STAT_POWER,馬力扭力,POWER
 TAPE_STAT_AGILITY,輕量操控,AGILITY
@@ -185,6 +207,14 @@ TAPE_STAT_GRIP,過彎抓地,GRIP
 TAPE_STAT_BRAKE,煞車耐力,BRAKE
 TAPE_STAT_FOCUS,車手專注,FOCUS
 TAPE_STYLE_LABEL,核心跑法,STYLE
+TAPE_SETUP_LABEL,本場調校,SETUP
+PART_NONE,標準,standard
+PART_TURBO_BIG,大渦輪,big turbo
+PART_TURBO_QUICK,快反應渦輪,quick turbo
+PART_GEARS_SHORT,短齒比,short gears
+PART_GEARS_LONG,長齒比,long gears
+PART_SPRINGS_LOOSE,靈活避震,loose springs
+PART_SPRINGS_TIGHT,穩定避震,tight springs
 TAPE_SIGNATURE_LABEL,招牌絕技,SIGNATURE
 TAPE_TACTIC_UH,上坡關鍵：渦輪與出彎循跡，出彎越早全油門越佔優勢。,Uphill Key: Boost response & corner-exit traction dominate the climb.
 TAPE_BACK,返回動態,BACK
@@ -193,6 +223,10 @@ SIG_FUJIWARA,慣性甩尾 · 水溝蓋跑法 · 關燈偷襲,Inertia Drift · Gu
 SIG_NAKAZATO,極限抓地 · 晚煞車切入 · 四驅彈射,Pure Grip · Late Braking · AWD Surge
 SIG_SHINGO,前驅硬煞 · 內線卡位 · 路線封鎖,Hard Trail-Brake · Inside Dive · Blocking
 SIG_KOGASHIWA,中置轉向 · 四輪滑移 · 混合甩尾,Mid-Engine Rotate · High-Angle Slide · Hybrid
+SIG_RYOSUKE,樣樣精通 · 四輪甩尾 · 依路改車,Master of All · 4-Wheel Drift · Rebuilt per Road
+SIG_KEISUKE,油門頂擊 · 雙渦輪不斷氣 · 抓地路線,Throttle Blips · Twin Turbo on Song · Grip Line
+SIG_KYOICHI,四驅四輪甩尾 · 偏時點火 · 冷靜佈局,AWD 4-Wheel Drift · Misfiring · Cold Tactics
+SIG_KIYOJI,四驅馬力 · 直線輾壓 · 晚煞車,AWD Power · Straight-Line Crush · Late Braking
 POST_TITLE,賽後戰報與精彩回顧,RACE RESULTS & HIGHLIGHTS
 POST_PEAK_SPEED,最高時速,TOP SPEED
 POST_PEAK_SLIP,最大滑移角,MAX SLIP
@@ -224,6 +258,7 @@ MOVE_SWITCHBACK,由外切內！交叉反超！,SWITCHBACK!
 MOVE_UNDERSTEER,煞車太晚！轉向不足！,BRAKED TOO LATE — WASHED WIDE!
 MOVE_ALL_OUT,最後關頭！全力一搏！,ALL OUT TO THE LINE!
 MOVE_CRACKED,壓力爆表！大失誤！,CRACKED UNDER PRESSURE!
+STYLE_THROTTLE,油門控車,THROTTLE CONTROL
 STYLE_FOUR_WHEEL,四輪甩尾,4-WHEEL DRIFT
 STYLE_RALLY,拉力走線,RALLY LINE
 HUD_PRESSURE_SHORT,壓力,STRESS

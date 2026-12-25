@@ -69,6 +69,14 @@ static func build_car_visuals(spec: VehicleSpec) -> Dictionary:
 			length = 4.08; width = 1.70; cabin_h = 0.58; cabin_len = 2.25; cabin_z = 0.44; has_big_wing = true
 		&"sw20":
 			length = 4.16; width = 1.74; cabin_h = 0.46; cabin_len = 1.48; cabin_z = -0.05; has_big_wing = true; is_mr = true
+		&"fc3s":
+			length = 4.31; width = 1.72; cabin_h = 0.50; cabin_len = 1.95; cabin_z = 0.42; has_big_wing = true
+		&"fd3s":
+			length = 4.28; width = 1.80; cabin_h = 0.44; cabin_len = 1.70; cabin_z = 0.30; has_big_wing = true
+		&"evo3":
+			length = 4.31; width = 1.72; cabin_h = 0.62; cabin_len = 2.10; cabin_z = 0.22; has_big_wing = true
+		&"evo4":
+			length = 4.35; width = 1.76; cabin_h = 0.62; cabin_len = 2.05; cabin_z = 0.24; has_big_wing = true
 
 	# Lower body hull
 	var hull := _add_box(root, "BodyHull", Vector3(width, 0.52, length), Vector3(0.0, 0.30, 0.0), body_mat)
@@ -157,6 +165,16 @@ static func build_car_visuals(spec: VehicleSpec) -> Dictionary:
 			root.add_child(trail)
 			trails.append(trail)
 
+	# Misfiring system: flames out of the exhaust while the throttle is shut
+	var flame: MeshInstance3D = null
+	if spec.anti_lag:
+		var flame_mat := StandardMaterial3D.new()
+		flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		flame_mat.albedo_color = Color(3.6, 1.7, 0.4)
+		flame = _add_box(root, "ExhaustFlame", Vector3(0.16, 0.12, 0.55), Vector3(width * 0.28, 0.16, length * 0.5 + 0.28), flame_mat)
+		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		flame.visible = false
+
 	# 4 articulated wheel pivots + glowing brake discs
 	var wheel_offsets := [
 		Vector3(-width * 0.48, 0.0, -1.26),  # FL
@@ -227,6 +245,7 @@ static func build_car_visuals(spec: VehicleSpec) -> Dictionary:
 		"wheel_pivots": wheel_pivots,
 		"wheel_spinners": wheel_spinners,
 		"trails": trails,
+		"flame": flame,
 	}
 
 

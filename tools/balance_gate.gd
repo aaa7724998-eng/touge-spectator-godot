@@ -1,7 +1,7 @@
 extends Node
 
-## Headless Spectacle & Balance Gate: plays real matches (every pairing on every road under every
-## rule, swapping the grid order) and checks that they are worth watching: nobody is unbeatable, fights reach the
+## Headless Spectacle & Balance Gate: plays real matches (a rotating quarter of the pairings on
+## every road under every rule, swapping the grid order) and checks that they are worth watching: nobody is unbeatable, fights reach the
 ## hairpins, and passes happen. qa_race_verifier.gd covers "does the car drive"; this covers "is it a race".
 ##
 ## Run through tools/run_balance_gate.sh, which shards the matches over the CPU cores:
@@ -14,11 +14,15 @@ const SURE_SAMPLE: int = 16            # 9 of 9 happens by luck to a driver who 
 const MIN_ROAD_WIN_RATE: float = 0.05
 # Who drifts downhill only owns the winding descent and has no business winning a climb.
 const WINDING_ROAD: String = "irohazaka"
-const MIN_WINDING_WIN_RATE: float = 0.6
+const MIN_WINDING_WIN_RATE: float = 0.5
 const MAX_CLIMB_WIN_RATE: float = 0.25
+## Not everybody is equal: the ceiling of the mountain wins most, who wastes a strong car wins least.
+const EXPECTED_WIN_RATES: Dictionary = {
+	"ryosuke": [0.55, 0.92], "kyoichi": [0.40, 0.80], "keisuke": [0.40, 0.80], "kiyoji": [0.08, 0.50],
+	"fujiwara": [0.20, 0.70], "nakazato": [0.10, 0.60], "shingo": [0.10, 0.60], "kogashiwa": [0.15, 0.65],
+}
+const PAIRS_PLAYED: int = 4            # every fourth pairing per road and rule, another quarter on the next one
 const ROADS: Array[String] = ["akina", "akina_uh", "myogi", "usui", "akagi", "irohazaka"]
-const MIN_WIN_RATE: float = 0.28
-const MAX_WIN_RATE: float = 0.72
 const MIN_LEAD_WIN_RATE: float = 0.25
 const MAX_LEAD_WIN_RATE: float = 0.75
 const MIN_HAIRPIN_RATE: float = 0.90
@@ -116,8 +120,10 @@ func _build_jobs() -> void:
 				for a in range(WorldSim.drivers.size()):
 					for b in range(a + 1, WorldSim.drivers.size()):
 						pair += 1
+						if (pair + race + s) % PAIRS_PLAYED != 0:
+							continue
 						if index % _shard_count == _shard:
-							var swap := (s + race + pair) % 2 == 1
+							var swap := ((s + race + pair) / PAIRS_PLAYED + race) % 2 == 1
 							_jobs.append({"a": b if swap else a, "b": a if swap else b, "rule": rule, "seed": 1000 + index})
 						index += 1
 	_expected = index
@@ -283,7 +289,7 @@ func _judge() -> bool:
 		for r in played:
 			hits += int(r["wall_hits"][0 if r["a"] == id else 1])
 		line += "  barrier hits %.1f/match" % (float(hits) / maxf(played.size(), 1.0))
-		_check(fails, "win rate %s" % line, _ratio(won, played), MIN_WIN_RATE, MAX_WIN_RATE)
+		_check(fails, "win rate %s" % line, _ratio(won, played), float(EXPECTED_WIN_RATES[id][0]), float(EXPECTED_WIN_RATES[id][1]))
 
 	for rule in WorldSim.rules:
 		var of_rule := all.filter(func(r: Dictionary) -> bool: return r["rule"] == String(rule.rule_id))

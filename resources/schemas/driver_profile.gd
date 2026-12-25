@@ -28,6 +28,8 @@ enum DrivingStyle { DRIFT, GRIP, HYBRID }
 ## The four-wheel drift: front and rear tires on their peak at the same time, understeer and oversteer
 ## in balance, neither axle with anything left over. The quickest way round a bend there is.
 @export var four_wheel_drift: bool = false
+## Stabs at the throttle through the bend instead of lifting: the turbo never gets to slow down.
+@export var throttle_blip: bool = false
 ## Drops the inside wheels into the drain covers of Akina and lets them pull the car round. 0 = never:
 ## only Takumi, and only downhill.
 @export_range(0.0, 1.0) var gutter_hook_affinity: float = 0.0
@@ -54,9 +56,9 @@ func get_style_key() -> String:
 		DrivingStyle.DRIFT:
 			return "STYLE_DRIFT"
 		DrivingStyle.GRIP:
-			return "STYLE_GRIP"
+			return "STYLE_THROTTLE" if throttle_blip else "STYLE_GRIP"
 		_:
-			return "STYLE_HYBRID"
+			return "STYLE_FOUR_WHEEL" if four_wheel_drift else "STYLE_HYBRID"
 
 
 ## The one thing about speed that is personal: how much of the car's real limit they dare to use.

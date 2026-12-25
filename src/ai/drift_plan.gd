@@ -65,7 +65,7 @@ func build(query: TrackQueryService, line: int, full_angle_deg: float, sweeper_s
 
 static func for_driver(query: TrackQueryService, driver: DriverProfile, spec: VehicleSpec, line: int, try_all: bool = false) -> DriftPlan:
 	var plan := DriftPlan.new()
-	if driver.preferred_style != DriverProfile.DrivingStyle.GRIP:
+	if driver.preferred_style != DriverProfile.DrivingStyle.GRIP or driver.four_wheel_drift:
 		var sweepers := 1.0 if driver.preferred_style == DriverProfile.DrivingStyle.DRIFT else 0.6
 		var practiced := query.track_data.practiced if query.track_data != null else null
 		var gripped := practiced.get_gripped_bends(driver.driver_id, query.active_direction) if practiced != null and not try_all else PackedInt32Array()

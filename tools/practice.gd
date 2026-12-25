@@ -37,11 +37,11 @@ func _ready() -> void:
 
 
 func _describe(query: TrackQueryService, driver: DriverProfile, in_drain: bool) -> Dictionary:
-	var spec := WorldSim.get_vehicle_by_id(driver.default_vehicle_id)
+	var spec := WorldSim.get_vehicle_by_id(driver.default_vehicle_id).for_road(query.track_data.track_id, query.active_direction)
 	var tires := SimcadeTireModel.new()
-	var slides := driver.preferred_style != DriverProfile.DrivingStyle.GRIP and (driver.four_wheel_drift or not in_drain)
+	var slides := driver.four_wheel_drift or (driver.preferred_style != DriverProfile.DrivingStyle.GRIP and not in_drain)
 	var angles := DriftPlan.for_driver(query, driver, spec, RacingLinePlanner.get_style_line(driver.preferred_style)) if slides else DriftPlan.new()
-	var clearance := CLEARANCE_M + (SLIDE_CLEARANCE_M if driver.drift_bias > 0.7 else 0.0)
+	var clearance := CLEARANCE_M + (SLIDE_CLEARANCE_M if (driver.drift_bias > 0.7 or driver.four_wheel_drift) else 0.0)
 	var car := {"x": [], "z": [], "rx": [], "rz": [], "lo": [], "hi": [], "mu": [], "slope": [], "slip": [], "drain": [], "rail": [], "accel": []}
 	var count := int(query.total_length_m / STEP_M) + 1
 	for i in range(count):
@@ -69,7 +69,7 @@ func _describe(query: TrackQueryService, driver: DriverProfile, in_drain: bool) 
 				car["hi" if side == 1 else "lo"][-1] = signf(curvature) * (float(sample["width"]) * 0.5 - DRAIN_ROOM_M)
 		car["drain"].append(signf(curvature) * (float(sample["width"]) * 0.5 - TrackQueryService.GUTTER_LINE_MARGIN_M))
 		car["rail"].append(rail)
-		car["mu"].append(mu * pow(RacingLinePlanner.get_edge(driver), 2.0) if angles.four_wheel_at(at) else mu * RaceForm.CRUISE_EFFORT * RaceForm.CRUISE_EFFORT)
+		car["mu"].append(mu * pow(RacingLinePlanner.get_edge(driver, spec), 2.0) if angles.four_wheel_at(at) else mu * RaceForm.CRUISE_EFFORT * RaceForm.CRUISE_EFFORT)
 	car["brake"] = RacingLinePlanner.get_planned_decel(driver, spec, tires)
 	car["traction"] = SimcadeTireModel.get_drive_limit(spec)
 	car["rear_share"] = 1.0 - spec.front_weight   # a slide drags this much of the grip backwards

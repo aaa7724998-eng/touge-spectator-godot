@@ -686,7 +686,7 @@ func _physics_process(delta: float) -> void:
 	# Dynamic style badge
 	vehicle.on_four_wheels = drift_plan.four_wheel_at(vehicle.track_progress_m) and abs_curv_now > 0.02 and vehicle.grip_use > 0.9
 	if vehicle.on_four_wheels:
-		active_style_key = "STYLE_FOUR_WHEEL"
+		active_style_key = "STYLE_THROTTLE" if driver_profile.throttle_blip else "STYLE_FOUR_WHEEL"
 	elif vehicle.is_drifting or drift_phase == DriftPhase.SUSTAIN:
 		active_style_key = "STYLE_DRIFT"
 	elif rallying:

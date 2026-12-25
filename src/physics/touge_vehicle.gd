@@ -101,6 +101,7 @@ var _last_brake_warn_time: float = -20.0
 var _last_tire_warn_time: float = -20.0
 var _sim_time: float = 0.0
 var _current_trails: Array[Node3D] = []
+var _flame: MeshInstance3D = null
 var brake_lamps_on: bool = false
 var _gutter_blend: float = 0.0
 var front_slide: float = 0.0        # 0 = front tires roll, 1 = they slide: understeer
@@ -131,6 +132,7 @@ func setup(slot: int, driver: DriverProfile, spec: VehicleSpec, query: TrackQuer
 	slot_index = slot
 	driver_profile = driver
 	vehicle_spec = spec
+	drivetrain.blips = driver != null and driver.throttle_blip
 	track_query = query
 	wear_multiplier = wear_mult
 
@@ -205,6 +207,7 @@ func _build_visuals() -> void:
 	_wheel_pivots = built["wheel_pivots"]
 	_wheel_spinners = built["wheel_spinners"]
 	_current_trails = built["trails"]
+	_flame = built["flame"]
 	brake_lamps_on = false
 	_show_brake_lamps()
 
@@ -690,6 +693,9 @@ func _update_visuals(delta: float, forward_speed: float, lateral_speed: float) -
 	_visual_pitch = lerpf(_visual_pitch, target_pitch, clampf(delta * 11.0, 0.0, 1.0))
 	_visual_chassis.rotation.z = _visual_roll
 	_visual_chassis.rotation.x = _visual_pitch
+
+	if _flame != null:
+		_flame.visible = throttle_input < 0.15 and speed_mps > 8.0 and fmod(_sim_time, 0.13) < 0.045  # bang, bang, bang
 
 	var steer_vis := -steer_input * deg_to_rad(MAX_STEER_DEG)
 	_wheel_spin_rad += (forward_speed / WHEEL_RADIUS) * delta

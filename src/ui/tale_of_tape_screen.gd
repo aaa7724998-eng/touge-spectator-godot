@@ -197,6 +197,18 @@ func _build_stat_row(title: String) -> Control:
 	return vb
 
 
+## Who rebuilds the car for the road gets a line saying how.
+func _describe_setup(driver: DriverProfile, car: VehicleSpec, rule: RaceRule) -> String:
+	if car == null or car.setups.is_empty():
+		return ""
+	var parts: PackedStringArray = []
+	for part: String in car.get_parts(WorldSim.track_data.track_id, rule.direction):
+		parts.append(LocaleManager.tr_key("PART_" + part))
+	if parts.is_empty():
+		parts.append(LocaleManager.tr_key("PART_NONE"))
+	return "\n%s %s：%s" % [LocaleManager.tr_key(driver.name_key), LocaleManager.tr_key("TAPE_SETUP_LABEL"), " + ".join(parts)]
+
+
 func _compute_stats(d: DriverProfile, v: VehicleSpec) -> Array[float]:
 	var boost := v.turbo_max_boost_mult if v.has_turbo else 1.0
 	var pwr := clampf((v.peak_torque_nm * boost / maxf(v.mass_kg, 500.0)) * 215.0, 35.0, 99.0)
@@ -210,6 +222,7 @@ func _compute_stats(d: DriverProfile, v: VehicleSpec) -> Array[float]:
 func show_tape(da: DriverProfile, db: DriverProfile, rule: RaceRule, auto_countdown: bool = true) -> void:
 	var va := WorldSim.get_vehicle_by_id(da.default_vehicle_id)
 	var vb := WorldSim.get_vehicle_by_id(db.default_vehicle_id)
+	var setup_notes := _describe_setup(da, va, rule) + _describe_setup(db, vb, rule)
 	var trk := LocaleManager.tr_key(WorldSim.track_data.name_key) if WorldSim.track_data != null else ""
 
 	_lbl_sub.text = "%s · %s · %s" % [trk, LocaleManager.tr_key(rule.get_direction_key()), LocaleManager.tr_key(rule.name_key)]
@@ -235,7 +248,7 @@ func show_tape(da: DriverProfile, db: DriverProfile, rule: RaceRule, auto_countd
 			(row["val_b"] as Label).text = "%d" % int(roundf(sb[i]))
 
 	var tac_key := "TAPE_TACTIC_UH" if rule.direction == RaceRule.Direction.UPHILL and WorldSim.track_data.supports_downhill else WorldSim.track_data.tactic_key
-	_lbl_tactic.text = LocaleManager.tr_key(tac_key)
+	_lbl_tactic.text = LocaleManager.tr_key(tac_key) + setup_notes
 
 	_auto_enabled = auto_countdown
 	_auto_timer = AUTO_START_SEC

@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="DriverProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/schemas/driver_profile.gd" id="1_schema"]
+
+[resource]
+script = ExtResource("1_schema")
+driver_id = &"ryosuke"
+name_key = "DRIVER_RYOSUKE"
+nickname_key = "DRIVER_RYOSUKE_NICK"
+team_key = "TEAM_RED_SUNS"
+home_pass_id = &"akagi"
+default_vehicle_id = &"fc3s_fr"
+accent_color = Color(0.95, 0.95, 1, 1)
+aggression = 0.62
+focus = 0.97
+composure_under_pressure = 0.95
+overtaking_appetite = 0.7
+risk_tolerance = 0.55
+base_mistake_probability = 0.008
+preferred_style = 2
+drift_bias = 0.6
+four_wheel_drift = true
+car_feel = 0.95
+blind_attack_affinity = 0.35
+late_brake_affinity = 0.8
+defensive_block_affinity = 0.6

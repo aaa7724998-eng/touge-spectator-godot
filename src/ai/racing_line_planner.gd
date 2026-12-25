@@ -14,6 +14,7 @@ const CONTROL_LAG_S: float = 0.10         # from deciding to the car doing it
 
 const MASTER_FEEL: float = 0.95            # car_feel of somebody who always finds the limit
 const EDGE_LOST: float = 1.4               # speed share the others keep back per car_feel missing
+const EDGE_LOST_AWD: float = 0.8           # four driven wheels: open the throttle and the drift holds itself
 const GUTTER_RAIL_SHARE: float = 0.75      # share of the drain's pull drivers dare to count on
 const CLIMB_GRADE: float = 0.03
 
@@ -25,8 +26,8 @@ static func get_slide_will(driver: DriverProfile, slope: float) -> float:
 
 
 ## How close to all four tires' limit this driver holds a four-wheel drift. The master: exactly on it.
-static func get_edge(driver: DriverProfile) -> float:
-	return minf(1.0 - (MASTER_FEEL - driver.car_feel) * EDGE_LOST, 1.0)
+static func get_edge(driver: DriverProfile, spec: VehicleSpec) -> float:
+	return minf(1.0 - (MASTER_FEEL - driver.car_feel) * (EDGE_LOST_AWD if spec.drivetrain == VehicleSpec.Drivetrain.AWD else EDGE_LOST), 1.0)
 
 
 static func get_style_line(style: DriverProfile.DrivingStyle) -> TrackQueryService.Line:
@@ -125,7 +126,7 @@ static func compute_target_state(
 			var mu := get_corner_grip(query, at, driver, spec, tires, slides) * surface_mu
 			mu += get_rail_grip(sector, driver) * gutter_weight * tight
 			# A four-wheel drift is the whole of the tires, always: no reserve, and nothing more when all out.
-			var pace := minf(pace_mult / RaceForm.CRUISE_EFFORT, get_edge(driver)) if slides != null and slides.four_wheel_at(at) else pace_mult
+			var pace := minf(pace_mult / RaceForm.CRUISE_EFFORT, get_edge(driver, spec)) if slides != null and slides.four_wheel_at(at) else pace_mult
 			v_corner = minf(MAX_SPEED_MPS, sqrt(mu * GRAVITY / curv) * pace * lerpf(1.0, feel, off_line))
 			if active_maneuver == &"final_gamble":
 				v_corner *= 1.02

@@ -1,0 +1,46 @@
+[gd_resource type="Resource" script_class="VehicleSpec" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://resources/schemas/vehicle_spec.gd" id="1_schema"]
+
+[sub_resource type="Curve" id="Curve_fd3s"]
+_data = [Vector2(0, 0.48), 0.0, 0.5, 0, 0, Vector2(0.36, 0.88), 0.6, 0.6, 0, 0, Vector2(0.72, 1), 0.0, -0.2, 0, 0, Vector2(1, 0.92), -0.5, 0.0, 0, 0]
+point_count = 4
+
+[resource]
+script = ExtResource("1_schema")
+vehicle_id = &"fd3s_fr"
+display_name_key = "CAR_FD3S"
+chassis_code = "FD3S"
+body_color = Color(0.98, 0.78, 0.08, 1)
+accent_livery_color = Color(0.1, 0.1, 0.12, 1)
+silhouette_type = &"fd3s"
+drivetrain = 0
+mass_kg = 1250.0
+center_of_mass_offset = Vector3(0, -0.33, 0)
+front_torque_ratio = 0.0
+lsd_lock_factor = 0.6
+peak_torque_nm = 222.0
+idle_rpm = 950.0
+redline_rpm = 8200.0
+shift_up_rpm = 7850.0
+shift_down_rpm = 4400.0
+torque_curve = SubResource("Curve_fd3s")
+gear_ratios = PackedFloat32Array(3.48, 2.02, 1.39, 1.0, 0.72)
+final_drive_ratio = 4.1
+has_turbo = true
+turbo_max_boost_mult = 1.35
+turbo_spool_rate = 2.6
+turbo_full_boost_rpm = 3400.0
+front_weight = 0.5
+cg_height_m = 0.46
+wheelbase_m = 2.425
+front_tire_load_n = 3650.0
+rear_tire_load_n = 3650.0
+front_roll_share = 0.5
+optimal_drift_slip_deg = 26.0
+drift_assist_damping = 0.75
+max_brake_force_n = 15200.0
+brake_bias_front = 0.66
+brake_heat_kj_per_k = 9.2
+visual_roll_multiplier = 1.3
+visual_pitch_multiplier = 1.32

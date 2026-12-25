@@ -149,8 +149,8 @@ func _run_static_checks() -> void:
 	_assert(int(ProjectSettings.get_setting("display/window/size/viewport_height")) == 2400, "Viewport height locked to 2400 (9:20 portrait)")
 	_assert(int(ProjectSettings.get_setting("display/window/handheld/orientation")) == DisplayServer.SCREEN_SENSOR_PORTRAIT, "Handheld orientation locked to SCREEN_SENSOR_PORTRAIT")
 	_assert(LocaleManager.get_locale() == "zh_TW", "Locale defaults to zh_TW")
-	_assert(WorldSim.drivers.size() == 4, "Loaded 4 DriverProfile resources")
-	_assert(WorldSim.vehicles.size() == 4, "Loaded 4 VehicleSpec resources")
+	_assert(WorldSim.drivers.size() == 8, "Loaded 8 DriverProfile resources")
+	_assert(WorldSim.vehicles.size() == 8, "Loaded 8 VehicleSpec resources")
 	_assert(WorldSim.rules.size() == 4, "Loaded 4 RaceRule resources")
 	_assert(WorldSim.track_data != null and WorldSim.track_data.sectors.size() >= 7, "Akina Pass has its sectors")
 	_assert(WorldSim.tracks.size() == 5, "Loaded 5 mountain roads")
@@ -222,8 +222,8 @@ func _check_world_state() -> void:
 	ws._init_world_state()
 
 	var before: float = ws.get_rivalry(&"shingo", &"nakazato")
-	_assert(ws.get_turf_owner_id(ws.get_track_by_id(&"akagi")) == &"", "Nobody rules Akagi yet")
-	ws.track_data = ws.get_track_by_id(&"akagi")
+	_assert(ws.get_turf_owner_id(ws.get_track_by_id(&"usui")) == &"", "Nobody rules Usui yet")
+	ws.track_data = ws.get_track_by_id(&"usui")
 	ws.record_race_result(&"shingo", &"nakazato")
 	_assert(ws.get_turf_owner_id() == &"", "One win does not make a king")
 	ws.record_race_result(&"shingo", &"nakazato")
@@ -259,7 +259,7 @@ func _check_world_state() -> void:
 	_assert(reloaded.load_state(), "Saved world state loads")
 	_assert(
 		reloaded.get_turf_owner_id() == &"kogashiwa"
-		and reloaded.home_turf_owner[&"akagi"] == &"shingo"
+		and reloaded.home_turf_owner[&"usui"] == &"shingo"
 		and int(reloaded.win_streaks[&"kogashiwa"]) == 3
 		and reloaded.get_head_to_head_wins(&"kogashiwa", &"fujiwara") == 1
 		and not reloaded.autoplay_enabled

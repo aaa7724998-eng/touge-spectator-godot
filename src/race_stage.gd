@@ -167,8 +167,8 @@ func stage_matchup_preview(driver_a: DriverProfile, driver_b: DriverProfile, rul
 	_current_rule = rule
 	use_track(rule.track)
 
-	var spec_a := WorldSim.get_vehicle_by_id(driver_a.default_vehicle_id)
-	var spec_b := WorldSim.get_vehicle_by_id(driver_b.default_vehicle_id)
+	var spec_a := WorldSim.get_vehicle_by_id(driver_a.default_vehicle_id).for_road(WorldSim.track_data.track_id, rule.direction)
+	var spec_b := WorldSim.get_vehicle_by_id(driver_b.default_vehicle_id).for_road(WorldSim.track_data.track_id, rule.direction)
 	track_query.set_direction(rule.direction)
 
 	vehicle_a.setup(0, driver_a, spec_a, track_query, rule.tire_and_brake_wear_mult * WorldSim.track_data.tire_wear_mult)
@@ -210,8 +210,8 @@ func start_race(
 	_current_rule = rule
 	use_track(rule.track)
 
-	var spec_a := WorldSim.get_vehicle_by_id(driver_a.default_vehicle_id)
-	var spec_b := WorldSim.get_vehicle_by_id(driver_b.default_vehicle_id)
+	var spec_a := WorldSim.get_vehicle_by_id(driver_a.default_vehicle_id).for_road(WorldSim.track_data.track_id, rule.direction)
+	var spec_b := WorldSim.get_vehicle_by_id(driver_b.default_vehicle_id).for_road(WorldSim.track_data.track_id, rule.direction)
 	track_query.set_direction(rule.direction)  # before the brains: drivers adapt their style to it
 	track_query.clear_own_lines()
 

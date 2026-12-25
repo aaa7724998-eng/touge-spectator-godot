@@ -5,6 +5,10 @@ const DRIVER_PATHS: Array[String] = [
 	"res://resources/drivers/nakazato_grip.tres",
 	"res://resources/drivers/shingo_ff.tres",
 	"res://resources/drivers/kogashiwa_mr.tres",
+	"res://resources/drivers/ryosuke_fc.tres",
+	"res://resources/drivers/keisuke_fd.tres",
+	"res://resources/drivers/kyoichi_evo3.tres",
+	"res://resources/drivers/kiyoji_evo4.tres",
 ]
 
 const VEHICLE_PATHS: Array[String] = [
@@ -12,6 +16,10 @@ const VEHICLE_PATHS: Array[String] = [
 	"res://resources/vehicles/r32_awd.tres",
 	"res://resources/vehicles/ek9_ff.tres",
 	"res://resources/vehicles/sw20_mr.tres",
+	"res://resources/vehicles/fc3s_fr.tres",
+	"res://resources/vehicles/fd3s_fr.tres",
+	"res://resources/vehicles/evo3_awd.tres",
+	"res://resources/vehicles/evo4_awd.tres",
 ]
 
 const TRACK_PATHS: Array[String] = [
@@ -113,6 +121,18 @@ func _init_world_state() -> void:
 	set_rivalry(&"nakazato", &"shingo", 0.65)
 	set_rivalry(&"nakazato", &"kogashiwa", 0.55)
 	set_rivalry(&"shingo", &"kogashiwa", 0.60)
+	set_rivalry(&"fujiwara", &"ryosuke", 0.90)
+	set_rivalry(&"fujiwara", &"keisuke", 0.80)
+	set_rivalry(&"fujiwara", &"kyoichi", 0.86)
+	set_rivalry(&"fujiwara", &"kiyoji", 0.68)
+	set_rivalry(&"ryosuke", &"kyoichi", 0.92)
+	set_rivalry(&"keisuke", &"kiyoji", 0.76)
+	set_rivalry(&"keisuke", &"kyoichi", 0.70)
+	set_rivalry(&"keisuke", &"nakazato", 0.60)
+	set_rivalry(&"nakazato", &"kiyoji", 0.66)
+	set_rivalry(&"shingo", &"kiyoji", 0.55)
+	set_rivalry(&"ryosuke", &"nakazato", 0.50)
+	set_rivalry(&"kogashiwa", &"kyoichi", 0.60)
 
 
 func get_pair_key(id_a: StringName, id_b: StringName) -> String:

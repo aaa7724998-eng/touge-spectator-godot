@@ -6,10 +6,13 @@ const DRIVETRAIN_EFFICIENCY: float = 0.90
 ## First gear is for pulling away. Nobody drops into it on the move: out of a hairpin every engine has to
 ## pull from low revs in second, and there a turbo is still asleep.
 const FIRST_GEAR_BELOW_MPS: float = 5.0
+const ANTI_LAG_BOOST: float = 0.85   # misfiring keeps this much, whatever the foot and the revs do
+const BLIP_THROTTLE: float = 0.75    # what stabbing the pedal is worth to the turbo
 
 var current_gear: int = 1
 var current_rpm: float = 1200.0
 var turbo_boost: float = 0.0
+var blips: bool = false   # the driver keeps stabbing the throttle in bends
 var _shift_cooldown: float = 0.0
 
 
@@ -58,7 +61,9 @@ func step(spec: VehicleSpec, speed_mps: float, throttle: float, dt: float, wheel
 
 	# Turbo spool & lag simulation
 	if spec.has_turbo:
-		var boost_target := smoothstep(spec.turbo_full_boost_rpm * 0.4, spec.turbo_full_boost_rpm, current_rpm) * throttle
+		var boost_target := smoothstep(spec.turbo_full_boost_rpm * 0.4, spec.turbo_full_boost_rpm, current_rpm) * maxf(throttle, BLIP_THROTTLE if blips else 0.0)
+		if spec.anti_lag:
+			boost_target = maxf(boost_target, ANTI_LAG_BOOST)
 		var rate := spec.turbo_spool_rate if boost_target > turbo_boost else 3.8
 		turbo_boost = lerpf(turbo_boost, boost_target, clampf(dt * rate, 0.0, 1.0))
 	else:

@@ -55,7 +55,7 @@ func _run() -> void:
 		var wear := _car.tires
 		if slides:
 			_assert(wear.rear_wear > wear.front_wear, "%s: drifting eats the rear tires (%.3f front, %.3f rear)" % [id, wear.front_wear, wear.rear_wear])
-		elif driver.preferred_style == DriverProfile.DrivingStyle.GRIP:
+		elif driver.preferred_style == DriverProfile.DrivingStyle.GRIP and not driver.four_wheel_drift:
 			_assert(wear.front_wear > wear.rear_wear * 1.3, "%s: grip driving eats the front tires (%.3f front, %.3f rear)" % [id, wear.front_wear, wear.rear_wear])
 		if slides:
 			# Nobody slides for show: the same car and driver, gripping, must not be quicker.
@@ -87,6 +87,7 @@ func _run() -> void:
 	_assert(in_bend < float(straights["fujiwara"]) / float(straights["nakazato"]) - 0.02, "Bends hide what the AE86 loses on the straights")
 	_assert(float(straights["nakazato"]) < float(straights["fujiwara"]) * 0.97, "The GT-R out-accelerates the AE86")
 
+	_check_turbos()
 	await _check_grades()
 	await _check_grip_budget()
 	_check_ff_handbrake()
@@ -186,6 +187,25 @@ func _check_grades() -> void:
 	_assert(gained[&"fujiwara"][1] / gained[&"nakazato"][1] < gained[&"fujiwara"][0] / gained[&"nakazato"][0], "Downhill hides the AE86's missing power")
 
 
+## What the misfiring system and a busy right foot are for, and that a rebuilt car is another car.
+func _check_turbos() -> void:
+	var boost_left := func(spec: VehicleSpec, blips: bool) -> float:
+		var engine := DrivetrainSolver.new()
+		engine.blips = blips
+		engine.settle(spec, 20.0)
+		for i in range(120):
+			engine.step(spec, 20.0, 1.0, 1.0 / 120.0)
+		for i in range(120):
+			engine.step(spec, 20.0, 0.0, 1.0 / 120.0)
+		return engine.turbo_boost
+	var plain: float = boost_left.call(WorldSim.get_vehicle_by_id(&"evo4_awd"), false)
+	_assert(plain < 0.2, "Off the throttle a turbo slows down (%.2f)" % plain)
+	_assert(float(boost_left.call(WorldSim.get_vehicle_by_id(&"evo3_awd"), false)) > 0.7, "The misfiring system keeps the boost up")
+	_assert(float(boost_left.call(WorldSim.get_vehicle_by_id(&"fd3s_fr"), true)) > float(boost_left.call(WorldSim.get_vehicle_by_id(&"fd3s_fr"), false)) + 0.3, "Stabbing the throttle keeps the boost up")
+	var fc := WorldSim.get_vehicle_by_id(&"fc3s_fr")
+	_assert(fc.with_parts(["GEARS_SHORT"]).final_drive_ratio > fc.final_drive_ratio and fc.with_parts([]) == fc, "Parts change the car, and only where they are fitted")
+
+
 ## One budget of grip per tire: steering is paid for with speed.
 func _check_grip_budget() -> void:
 	var straight := await _full_throttle(0.0)
@@ -195,8 +215,8 @@ func _check_grip_budget() -> void:
 	var both := SimcadeTireModel.get_force(1000.0, 800.0, 0.9)
 	_assert(absf(both.y) < absf(corner.y) * 0.65 and both.length() < 1001.0, "Braking or power takes grip from cornering")
 	_assert(SimcadeTireModel.get_side_share(3.0) < SimcadeTireModel.get_side_share(0.95) * 0.93, "Past its limit a tire slides and holds less")
-	for id: StringName in [&"ae86_fr", &"r32_awd", &"ek9_ff", &"sw20_mr"]:
-		var spec := WorldSim.get_vehicle_by_id(id)
+	for spec in WorldSim.vehicles:
+		var id := spec.vehicle_id
 		_assert(spec.get_corner_limit(0.10, false) < spec.get_corner_limit(0.0, false) - 0.01, "%s: corners worse on a climb" % id)
 		_assert(spec.get_corner_limit(0.0, true) < spec.get_corner_limit(0.0, false), "%s: a slide holds less than grip" % id)
 	var gtr := WorldSim.get_vehicle_by_id(&"r32_awd")
