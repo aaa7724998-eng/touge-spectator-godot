@@ -57,8 +57,10 @@ before anything about two cars is tuned. Never balance win rates by making a car
   tire is wrong
 - Swinging the tail out takes the load off the nose; the front tires grab for the inside, the rear only slips where it is. So
   the hands hold the slip of the front tires (opposite lock comes by itself) and the right foot holds the angle
-- Nobody is told an angle or a style on the best lap: the road decides. Clean: 7 degrees in hairpins, wheel into the bend, looks
-  like grip. Dust: 11. Wet leaves: 16, wheel straight (zero counter). Gravel: 22, opposite lock. No grip bonus anywhere
+- Nobody is told an angle or a style on the best lap: the road decides. The looser it is the further the car hangs out, until
+  the wheel points straight on (zero counter). No grip bonus anywhere. The telemetry has to look like a real driver's: brake
+  hard and straight, let go while turning in, gas from the middle, one pedal at a time, no sawing. `four_wheel.py` has one
+  contact patch per tire (`rub`), real hands and feet, and a nose that never goes past 100. The game's tire does not yet
 - `tools/four_wheel.py`: everybody practises with the whole car (line, angle, front slip, pedals), the same tool and the same
   tires. Style is one rule: grip drivers never take the rear past 100. `car_feel` says how close to 100 they dare to go.
   A mistake in the game gives that bit of road more room the next time. The result is `drifts` in `*_practiced.tres`

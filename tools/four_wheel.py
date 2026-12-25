@@ -19,8 +19,12 @@ G = 9.81
 DS = 2.0
 HALF_WIDTH, HALF_LENGTH = 0.82, 2.01
 CLEAR = 0.55            # daylight to the barrier
-WHEEL_RATE = 2.2        # rad/s at the front wheels
-TURN_IN = 0.2          # share of the budget (squared) braking and power leave alone
+WHEEL_RATE = 0.9        # rad/s at the front wheels: about 750 degrees a second at the steering wheel, quick hands
+GAS_ON, GAS_OFF = 0.35, 0.12            # seconds from nothing to the floor, and back
+BRAKE_ON, BRAKE_OFF = 0.20, 0.20
+CALM_HANDS = 10.0       # one movement of the wheel per bend. It costs 0.1 s per km: the clock hardly cares, eyes do
+NOSE_FULL = 1.0         # past 100 % the nose only pushes: turning in further is never worth it
+ENGINE_BRAKE_G = 0.07   # the driven wheels with the foot off
 NOSE = 0.92             # share of the front grip used at most: the tail is out, so the nose has an easy life and
                         # something left to correct with. The rear keeps no reserve, it slides anyway
 CARE_NOSE, CARE_CLEAR = 0.06, 0.25      # what a mistake adds: less nose, more daylight (m)
@@ -42,10 +46,10 @@ def build(car):
     mass = m["mass"]
 
     def share(x):
-        ax = ca.sqrt(x * x + 1e-4)
+        ax = x
         up = 1 - (1 - ca.fmin(ax / m["edge_from"], 1 - 1e-4)) ** m["rise"]
         u = ca.fmin(ca.fmax((ax - m["edge_to"]) / (m["full"] - m["edge_to"]), 0), 1)
-        return x / ax * (up - (1 - m["kinetic"]) * u * u * (3 - 2 * u))
+        return up - (1 - m["kinetic"]) * u * u * (3 - 2 * u)
 
     def axle(load, side_g, stiff, rated):
         rolled = side_g * mass * G * m["cg"] / m["track"] * stiff
@@ -54,9 +58,9 @@ def build(car):
 
     def move(x, u, k, up):
         v, be, r, lat, xi = (x[i] for i in range(5))
-        steer, gas, brake = u[0], u[1], u[2]
+        steer, gas, brake, spin_f, spin_r = u[0], u[1], u[2], u[3], u[4]
         vx, vy = v * ca.cos(be), v * ca.sin(be)
-        drive = gas * push(v) * mass
+        drive = (gas * push(v) - (1 - gas) * ENGINE_BRAKE_G * G) * mass
         stop = brake * m["brake"]
         weight = mass * G + m["downforce"] * v * v
         side_g = ca.fmin(ca.sqrt((v * r / G) ** 2 + 1e-3), 1.2)
@@ -66,17 +70,20 @@ def build(car):
         lr = drive * (1 - m["front_drive"]) - stop * (1 - m["bias"])
         front_slip = (steer - ca.atan2(vy + a * r, vx)) / m["peak"]
         rear_slip = -ca.atan2(vy - b * r, vx) / m["peak"]
-        left_f, left_r = gf * gf * 0.97 - lf * lf, gr * gr * 0.97 - lr * lr
-        yf = ca.sqrt(ca.fmax(left_f, 1.0)) * share(front_slip)
-        yr = ca.sqrt(ca.fmax(left_r, 1.0)) * share(rear_slip)
+        # One contact patch: the tire pushes against the way it slides, along and across together. What braking or power
+        # takes is gone for cornering, and a wheel that already slides sideways hardly brakes any more.
+        rub_f, rub_r = (ca.sqrt(q * q + w * w + 1e-4) for q, w in ((front_slip, spin_f), (rear_slip, spin_r)))
+        hold_f, hold_r = gf * share(rub_f) / rub_f, gr * share(rub_r) / rub_r
+        yf, yr = hold_f * front_slip, hold_r * rear_slip
+        asks = ca.vertcat(hold_f * spin_f - lf, hold_r * spin_r - lr) / (mass * G)   # 0: the wheels turn as fast as that takes
         fx = lf * ca.cos(steer) - yf * ca.sin(steer) + lr - 0.42 * v * v - mass * G * up * ca.cos(be)
         fy = yf * ca.cos(steer) + lf * ca.sin(steer) + yr + mass * G * up * ca.sin(be)
         ds = v * ca.cos(xi + be) / (1 - lat * k)
         dx = ca.vertcat((fx * ca.cos(be) + fy * ca.sin(be)) / mass, (fy * ca.cos(be) - fx * ca.sin(be)) / (mass * v) - r,
                         (a * (yf * ca.cos(steer) + lf * ca.sin(steer)) - b * yr) / (m["inertia"] * mass), v * ca.sin(xi + be), r - k * ds)
-        return dx / ds, 1 / ds, left_f / (gf * gf), left_r / (gr * gr), front_slip, rear_slip
+        return dx / ds, 1 / ds, asks, rub_f, front_slip, rear_slip
 
-    X_, U_, k_, up_ = ca.SX.sym("x", 5), ca.SX.sym("u", 3), ca.SX.sym("k"), ca.SX.sym("up")
+    X_, U_, k_, up_ = ca.SX.sym("x", 5), ca.SX.sym("u", 5), ca.SX.sym("k"), ca.SX.sym("up")
     fit = np.polyfit(speeds[4:56], np.array(car["push"])[4:56], 8)
     push = lambda v: sum(c * v ** (len(fit) - 1 - i) for i, c in enumerate(fit))
     return ca.Function("f", [X_, U_, k_, up_], list(move(X_, U_, k_, up_)))
@@ -102,7 +109,7 @@ def drive(job):
     most = m["edge_from"] * (1 - (1 - used) ** (1 / m["rise"]))   # peaks of front slip
 
     if way:
-        most = np.full(n, 4.0)      # no rule about slip: the clock decides
+        most = np.full(n, NOSE_FULL)
     f = build(car)
 
     out = np.zeros((9, n))
@@ -112,13 +119,13 @@ def drive(job):
         last = min(first + car.get("chunk", CHUNK), n)
         N = last - first
         o = ca.Opti()
-        X, U = o.variable(5, N), o.variable(3, N)
+        X, U = o.variable(5, N), o.variable(5, N)
         k, up, half = curv[first:last], slope[first:last], width[first:last] / 2 - CLEAR - np.minimum(CARE_CLEAR * care[first:last], 0.6)
         F = f.map(N)
-        dx, dt, lf, lr, nose, tail = F(X, U, ca.DM(k).T, ca.DM(up).T)
+        dx, dt, asks, rub, nose, tail = F(X, U, ca.DM(k).T, ca.DM(up).T)
         o.subject_to(ca.vec(X[:, 1:] - X[:, :-1] - DS * (dx[:, 1:] + dx[:, :-1]) / 2) == 0)
-        o.subject_to(ca.vec(lf) >= TURN_IN)   # braking never takes all of the front: it still has to steer
-        o.subject_to(ca.vec(lr) >= TURN_IN)
+        o.subject_to(ca.vec(asks) == 0)
+        o.subject_to(o.bounded(-6, ca.vec(U[3:, :]), 6))
         o.subject_to(o.bounded(-most[first:last], ca.vec(nose), most[first:last]))   # further in is understeer
         if not car["slides"]:
             # Static friction up to its very end is grip. Beyond it is kinetic, and that they never do; how close they
@@ -136,11 +143,13 @@ def drive(job):
         o.subject_to(o.bounded(4, ca.vec(X[0, :]), 55))
         o.subject_to(o.bounded(-car.get("widest", 0.7), ca.vec(X[1, :]), car.get("widest", 0.7)))
         o.subject_to(o.bounded(-0.55, ca.vec(U[0, :]), 0.55))
-        o.subject_to(o.bounded(0, ca.vec(U[1:, :]), 1))
+        o.subject_to(o.bounded(0, ca.vec(U[1:3, :]), 1))
         turn = U[:, 1:] - U[:, :-1]
         o.subject_to(o.bounded(-WHEEL_RATE * DS, ca.vec(turn[0, :] * X[0, 1:]), WHEEL_RATE * DS))
+        for foot, on, off in ((1, GAS_ON, GAS_OFF), (2, BRAKE_ON, BRAKE_OFF)):
+            o.subject_to(o.bounded(-DS / off, ca.vec(turn[foot, :] * X[0, 1:]), DS / on))
         o.subject_to(X[:, 0] == start) if first else o.subject_to(X[0, 0] == start[0])
-        o.minimize(miss + DS * ca.sum2(dt) + 0.4 * ca.sumsqr(turn[0, :]) + 0.02 * ca.sumsqr(turn[1:, :]) + 0.004 * ca.sum2(U[1, :] * U[2, :]))
+        o.minimize(miss + DS * ca.sum2(dt) + (CALM_HANDS if way else 0.4) * ca.sumsqr(turn[0, :]) + 0.01 * ca.sumsqr(turn[1:3, :]) + 0.3 * ca.sum2(U[1, :] * U[2, :]))
         guess = np.minimum(np.sqrt(0.75 * G / np.maximum(np.abs(k), 1e-3)), 20)
         o.set_initial(X[0, :], guess)
         o.set_initial(X[2, :], guess * k)
@@ -148,7 +157,7 @@ def drive(job):
         o.set_initial(U[1, :], 0.3)
         if "guess" in car:              # another lap to start from
             o.set_initial(X, car["guess"][:5, first:last])
-            o.set_initial(U, car["guess"][5:8, first:last])
+            o.set_initial(U[:3, :], car["guess"][5:8, first:last])
         o.solver("ipopt", {"print_time": 0}, {"max_iter": car.get("tries", 500), "print_level": 0, "sb": "yes", "tol": 1e-4, "acceptable_tol": 1e-3, "acceptable_iter": 5, "max_cpu_time": 400.0})
         try:
             o.solve()
@@ -157,7 +166,7 @@ def drive(job):
             if "tries" in car:
                 print(name, o.stats()["return_status"], o.stats()["iter_count"], flush=True)
         value = o.debug.value
-        got = np.vstack([value(X), value(U)])
+        got = np.vstack([value(X), value(U)[:3]])
         out[:8, first:last] = got
         if last == n:
             break
@@ -167,7 +176,7 @@ def drive(job):
     front_travel = np.arctan2(out[0] * np.sin(out[1]) + a * out[2], out[0] * np.cos(out[1]))
     out[8] = out[5] - front_travel
     took = float(np.sum(2 * DS / (out[0, 1:] + out[0, :-1]) * (1 - (out[3, 1:] * curv[1:]))))
-    corrections = learn_corrections(f, out, curv, slope) if car.get("way") else None
+    corrections = learn_corrections(f, out, curv, slope) if car.get("hands") else None
     return name, took, bad, out, corrections
 
 
