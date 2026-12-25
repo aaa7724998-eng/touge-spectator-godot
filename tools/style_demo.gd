@@ -2,6 +2,7 @@ extends Node
 
 ## One way of driving, alone on a piece of road, with what the front and the rear tires are doing on the screen. For
 ## judging grip, rally and the edge in between by eye. The lap comes from four_wheel.py ("way" in the practice file).
+## --ideal: the car is carried along the practised lap itself, nobody drives. To judge the lap before the driver.
 ## Args: --lap=file.bin (merge_four_wheel.py --bins) --title=text --track=irohazaka --from=1050 --to=2150 [--csv=file]
 
 const LEAD_IN_M: float = 30.0
@@ -14,6 +15,8 @@ var _to: float = 2150.0
 var _ticks: int = 0
 var _time: float = 0.0
 var _hits: int = 0
+var _ideal: bool = false
+var _at: float = 0.0
 var _bars: Control = null
 var _text: Label = null
 var _front: float = 0.0
@@ -26,6 +29,7 @@ var _last_m: int = -1
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		_args[arg.get_slice("=", 0).trim_prefix("--")] = arg.get_slice("=", 1)
+	_ideal = _args.has("ideal")
 	_from = float(_args.get("from", "1050"))
 	_to = float(_args.get("to", "2150"))
 	WorldSim.auto_challenges_enabled = false
@@ -71,10 +75,32 @@ func _start() -> void:
 	car.rotate(car.global_transform.basis.y, -plan._read(at, DriftPlan.Field.HEADING))
 	var angle := plan._read(at, DriftPlan.Field.ANGLE)
 	car.linear_velocity = (-car.global_transform.basis.z).rotated(car.global_transform.basis.y, -angle) * plan.speed_at(at)
+	_at = at
+	if _ideal:
+		_stage.brain_a.process_mode = Node.PROCESS_MODE_DISABLED
 	_stage.broadcast_director.set_grid_intro_mode(false)
 	_stage.broadcast_director.set_focus_car(0)
 	_stage.broadcast_director.set_mode(BroadcastDirector.CameraMode.CHASE)
 	_show_panel()
+
+
+func _carry(delta: float) -> void:
+	var car := _stage.vehicle_a
+	var plan := _stage.brain_a.drift_plan
+	var speed := plan.speed_at(_at)
+	var heading := plan._read(_at, DriftPlan.Field.HEADING)
+	var angle := plan._read(_at, DriftPlan.Field.ANGLE)
+	var lat := plan._read(_at, DriftPlan.Field.PLACE)
+	_at += speed * cos(heading + angle) / (1.0 - lat * _stage.track_query.curvature_at(_at)) * delta
+	var spot := _stage.track_query.get_spawn_transform(_at, plan._read(_at, DriftPlan.Field.PLACE))
+	spot.basis = spot.basis.rotated(spot.basis.y.normalized(), -plan._read(_at, DriftPlan.Field.HEADING))
+	car.global_transform = spot
+	car.linear_velocity = (-spot.basis.z).rotated(spot.basis.y.normalized(), -plan._read(_at, DriftPlan.Field.ANGLE)) * plan.speed_at(_at)
+	car.angular_velocity = -spot.basis.y * plan._read(_at, DriftPlan.Field.YAW)
+	car.steer_input = plan.read_hands(_at, 0) / deg_to_rad(TougeVehicle.MAX_STEER_DEG)
+	var pedal := plan.read_hands(_at, 1)
+	car.throttle_input = clampf(pedal, 0.0, 1.0)
+	car.brake_input = clampf(-pedal, 0.0, 1.0)
 
 
 func _show_panel() -> void:
@@ -115,6 +141,8 @@ func _physics_process(delta: float) -> void:
 	if _ticks == 5:
 		_start()
 		return
+	if _ideal:
+		_carry(delta)
 	var car := _stage.vehicle_a
 	var spec := car.vehicle_spec
 	var basis := car.global_transform.basis

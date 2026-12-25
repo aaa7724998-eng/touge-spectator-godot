@@ -33,28 +33,13 @@ CHUNK, LAP = 420, 70    # samples solved at a time, and shared with the next
 WAYS = {"grip": None, "rally": (3.0, 0.8, 0.06), "edge": (1.25, 0.97, 0.06)}
 
 
-def drive(job):
-    name, car = job[:2]
+def build(car):
+    """The car as a function: state (speed, angle, turning, place, direction), hands and feet (wheel, gas, brake), curvature
+    and slope -> change per metre, seconds per metre, grip left front and rear, slip front and rear."""
     m = car["model"]
-    n = len(car["curv"])
-    curv, slope, width = (np.array(car[k]) for k in ("curv", "slope", "width"))
-    curv = np.convolve(np.pad(curv, 2, "edge"), np.ones(5) / 5, "valid")
     speeds = np.arange(len(car["push"]), dtype=float)
     a, b = m["wheelbase"] * (1 - m["front_weight"]), m["wheelbase"] * m["front_weight"]
     mass = m["mass"]
-    care = np.zeros(n)
-    for at in job[2]:
-        care[max(int((at - BEFORE_M) / DS), 0):int((at + 20) / DS)] += 1
-    care = np.minimum(np.convolve(np.pad(care, 10, "edge"), np.ones(21) / 21, "valid"), 4)
-    way = WAYS.get(car.get("way"))
-    # How much of a bend it is; the tail is already coming out a car length or two before it.
-    tight = np.clip((np.abs(curv) - 1 / 90) / (1 / 28 - 1 / 90), 0, 1) * np.sign(curv)
-    ahead = tight.copy()
-    for i in range(1, 6):
-        early = np.roll(tight, -i) * (1 - i / 7)
-        ahead = np.where(np.abs(early) > np.abs(ahead), early, ahead)
-    used = ((0.99 if car.get("way") == "edge" else NOSE) - CARE_NOSE * care) * car["feel"] ** 4
-    most = m["edge_from"] * (1 - (1 - used) ** (1 / m["rise"]))   # peaks of front slip
 
     def share(x):
         ax = ca.sqrt(x * x + 1e-4)
@@ -93,13 +78,39 @@ def drive(job):
     X_, U_, k_, up_ = ca.SX.sym("x", 5), ca.SX.sym("u", 3), ca.SX.sym("k"), ca.SX.sym("up")
     fit = np.polyfit(speeds[4:56], np.array(car["push"])[4:56], 8)
     push = lambda v: sum(c * v ** (len(fit) - 1 - i) for i, c in enumerate(fit))
-    f = ca.Function("f", [X_, U_, k_, up_], list(move(X_, U_, k_, up_)))
+    return ca.Function("f", [X_, U_, k_, up_], list(move(X_, U_, k_, up_)))
+
+
+def drive(job):
+    name, car = job[:2]
+    m = car["model"]
+    n = len(car["curv"])
+    curv, slope, width = (np.array(car[k]) for k in ("curv", "slope", "width"))
+    curv = np.convolve(np.pad(curv, 2, "edge"), np.ones(5) / 5, "valid")
+    speeds = np.arange(len(car["push"]), dtype=float)
+    a, b = m["wheelbase"] * (1 - m["front_weight"]), m["wheelbase"] * m["front_weight"]
+    mass = m["mass"]
+    care = np.zeros(n)
+    for at in job[2]:
+        care[max(int((at - BEFORE_M) / DS), 0):int((at + 20) / DS)] += 1
+    care = np.minimum(np.convolve(np.pad(care, 10, "edge"), np.ones(21) / 21, "valid"), 4)
+    way = WAYS.get(car.get("way"))
+    # How much of a bend it is; the tail is already coming out a car length or two before it.
+    tight = np.clip((np.abs(curv) - 1 / 90) / (1 / 28 - 1 / 90), 0, 1) * np.sign(curv)
+    ahead = tight.copy()
+    for i in range(1, 6):
+        early = np.roll(tight, -i) * (1 - i / 7)
+        ahead = np.where(np.abs(early) > np.abs(ahead), early, ahead)
+    used = ((0.99 if car.get("way") else NOSE) - CARE_NOSE * care) * car["feel"] ** 4
+    most = m["edge_from"] * (1 - (1 - used) ** (1 / m["rise"]))   # peaks of front slip
+
+    f = build(car)
 
     out = np.zeros((9, n))
     start = np.array([12.0, 0, 0, 0, 0])
     first, bad = 0, 0
     while first < n - 1:
-        last = min(first + CHUNK, n)
+        last = min(first + car.get("chunk", CHUNK), n)
         N = last - first
         o = ca.Opti()
         X, U = o.variable(5, N), o.variable(3, N)
