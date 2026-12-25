@@ -22,6 +22,7 @@ drift_bias = 0.76
 slide_cornering = 0.14
 slide_speed_keep = 0.5
 gutter_hook_affinity = 0.82
+car_feel = 0.88
 blind_attack_affinity = 0.65
 late_brake_affinity = 0.8
 defensive_block_affinity = 0.58

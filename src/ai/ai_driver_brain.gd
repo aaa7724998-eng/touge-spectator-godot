@@ -10,25 +10,34 @@ extends Node
 
 enum DriftPhase { NONE, ENTRY, SUSTAIN, EXIT }
 
-const EDGE_SOFTNESS_M: float = 0.7
 const SETTLE_FAST_S: float = 0.50
-const SHIFT_ACCEL_MAX: float = 6.0
-const SHIFT_RATE_MAX: float = 3.5
 ## Close fights: a drift driver keeps the car on the edge between grip and slide with small weight
 ## shifts (rally style). The wheel never rests, the car stays on its path and can change lanes at
 ## any moment. A grip driver has no such freedom: planted, quick, but slower to change lanes.
 const SLIDE_WORTH_DEG: float = 3.0
 const RALLY_GAP_M: float = 12.0
 const RALLY_SLIP_DEG: float = 12.0
-const RALLY_AGILITY: float = 1.25
-const GRIP_AGILITY: float = 0.65
+## Time a driver takes to change lanes: planted cars cannot dart about.
+const LANE_CHANGE_S: float = 0.85
+const LANE_CHANGE_RALLY_S: float = 0.72
+const LANE_CHANGE_GRIP_S: float = 1.05
+const SLIDE_CLEAR_M: float = 0.45          # a sliding car is wide: this much air to the barrier
+const LINE_EVERY_TICKS: int = 8
+const CLOSING_DECEL: float = 3.0           # closing in, plan to lose the extra speed this gently
+const CLOSING_VIEW_M: float = 35.0
+const CLOSING_LAG_S: float = 0.25
+## More engine than the car in front: sitting behind them on part throttle for this long, a driver
+## pulls out and drives past on the straight instead of waiting for a corner.
+const SPARE_POWER_S: float = 0.7
+const STRAIGHT_VIEW_M: float = 420.0
+const CAR_LENGTH_M: float = 4.3
+const FEEL_CAUTION: float = 0.08           # not sure of the limit: leave a margin...
+const FEEL_ERROR: float = 0.16             # ... and still be wrong now and then
 const GUTTER_BLOCKED_SHIFT_M: float = 0.9
 const LANE_WIDTH_M: float = 2.15       # car width plus a little daylight
 const ALONGSIDE_GAP_M: float = 6.0
 const CLEAR_LATERAL_M: float = 1.7       # far enough apart sideways to drive past
-const ATTACK_EFFORT: float = 0.06       # extra speed while a pass is on
-const HOLD_ALONGSIDE_RISK: float = 1.07
-const DIVE_RISK: float = 1.16             # on the brakes the last metres are won, not in the corner
+const ATTACK_EFFORT: float = 0.055       # extra speed while a pass is on
 ## A chaser whose nose has reached the leader's rear wheel has earned a lane; until then the leader
 ## may shut the door, but only once per corner: every move sideways costs speed.
 const NOSE_AT_REAR_WHEEL_M: float = 3.3
@@ -77,7 +86,7 @@ var _allow_final_gamble: bool = true
 var drift_phase: DriftPhase = DriftPhase.NONE
 var _drift_entry_timer: float = 0.0
 var _drift_exit_timer: float = 0.0
-var _max_lat: float = 2.8
+var _max_lat: float = 2.8       # room for a car where we are now
 var _mistake_timer: float = 0.0
 var _mistake_cooldown: float = 9.0
 var _mistake_side: float = 1.0
@@ -85,6 +94,14 @@ var _gutter_weight: float = 0.0
 var _gutter_blocked: bool = false
 var _brake_feed: float = 0.0
 var _slide_in_gutter: bool = false
+var live_line := LiveLine.new()
+var _line_age: int = 0
+var _room_at: PackedFloat32Array = []      # how far from the middle this car can be, per control point
+var _tight_at: PackedFloat32Array = []
+var _their_line: PackedFloat32Array = []   # what the other driver is expected to follow
+var _spare_power_s: float = 0.0  # held up on a straight with the throttle half open
+var _feel: float = 1.0          # what they believe about the limit in this corner, 1 = right
+var _feel_corner: float = 0.0
 var _lat_shift: float = 0.0
 var _lane_side: float = 0.0
 var _block_side: float = 0.0    # side the door is shut on, 0 = open
@@ -98,10 +115,7 @@ var _wide_timer: float = 0.0    # braked too late, washing out of the corner
 var _wide_side: float = 0.0
 var _wide_crash: bool = false
 var _wide_m: float = 0.0
-var _room: float = 0.0  # smoothed lateral limit
-var _shift_rate: float = 0.0  # m/s the detour itself is moving sideways
-var _shift_goal: float = 0.0
-var _goal_rate: float = 0.0   # m/s the wanted detour is moving, followed without lag
+var _shift_rate: float = 0.0  # m/s the car moves sideways off its line
 var _path_yaw_rate: float = 0.0
 var _stuck_timer: float = 0.0
 var _handbrake_s: float = 0.0       # > 0: FF driver has the handbrake up to turn the nose in
@@ -145,6 +159,7 @@ func setup(
 			_line = query.add_line(own, PracticedLines.STEP_M)
 			_drain_line = query.add_line(practiced.get_line(id, query.active_direction, query.total_length_m, true), PracticedLines.STEP_M)
 		drift_plan = DriftPlan.for_driver(query, driver_profile, v.vehicle_spec, _line)
+		_survey_road()
 	evaluator.reset()
 	pass_plan.commit_s = OvertakePlan.COMMIT_GRIP_S if driver_profile != null and driver_profile.preferred_style == DriverProfile.DrivingStyle.GRIP else OvertakePlan.COMMIT_S
 	drift_phase = DriftPhase.NONE
@@ -194,6 +209,9 @@ func _reset_battle() -> void:
 	_handbrake_s = 0.0
 	_pull_straight_s = 0.0
 	_handbrake_rest_s = 0.0
+	live_line.reset()
+	_spare_power_s = 0.0
+	_lat_shift = 0.0
 	_block_side = 0.0
 	_block_spent = false
 	_drift_blocking = false
@@ -206,40 +224,102 @@ func _reset_battle() -> void:
 		vehicle.pressure = 0.0
 
 
-## Racing line in traffic: an attacker takes the side the overtaking plan chose, and cars running
-## side by side leave each other a lane. Without a plan a chaser simply follows the line.
-func _apply_battle_line(line_lat: float, opponent_gap_m: float, opponent_lat: float, max_lat: float) -> float:
-	var target := line_lat
-	var leader_lat := _leader_heading_lat(opponent_lat) if pass_plan.is_active() and opponent_gap_m > NOSE_AT_REAR_WHEEL_M else opponent_lat
-	if pass_plan.is_active() and opponent_gap_m > ALONGSIDE_GAP_M * 0.5:
-		var weight := 1.0 - smoothstep(PULL_OUT_GAP_M * 0.55, PULL_OUT_GAP_M, opponent_gap_m)
-		# Too far back to be alongside by turn-in: stay on the line through the hairpin.
-		if pass_plan.phase != OvertakePlan.Phase.SWITCHBACK:
-			var soon := track_query.get_max_abs_curvature_ahead(vehicle.track_progress_m, 0.0, 8.0 + vehicle.speed_mps * 1.3)
-			var still_behind := smoothstep(ALONGSIDE_GAP_M * 1.1, ALONGSIDE_GAP_M * 1.8, opponent_gap_m)
-			weight *= 1.0 - TrackQueryService.hairpin_factor(float(soon["abs_curvature"])) * still_behind
-		target = lerpf(target, clampf(leader_lat + pass_plan.side * LANE_WIDTH_M, -max_lat, max_lat), weight)
+## Before the race: how much room this car has at every control point of the live line.
+func _survey_road() -> void:
+	live_line.setup(track_query.total_length_m)
+	var count := int(track_query.total_length_m / LiveLine.STEP_M) + LiveLine.COUNT + 8
+	_room_at.resize(count)
+	_tight_at.resize(count)
+	_their_line.resize(count)
+	var inner := TrackQueryService.LINE_MARGIN_M if driver_profile.preferred_style == DriverProfile.DrivingStyle.GRIP else TrackQueryService.DRIFT_INNER_MARGIN_M - 0.25
+	for i in range(count):
+		var at := minf(i * LiveLine.STEP_M, track_query.total_length_m)
+		var tight := TrackQueryService.hairpin_factor(absf(track_query.curvature_at(at)))
+		_tight_at[i] = tight
+		_room_at[i] = float(track_query.sample_at(at)["width"]) * 0.5 - maxf(lerpf(TrackQueryService.LINE_MARGIN_M, inner, tight), _get_reach(drift_plan.angle_at(at)) + SLIDE_CLEAR_M)
+		_their_line[i] = track_query.line_lat_at(at, TrackQueryService.Line.GRIP)
 
+
+## Works out the line for the room that is left: an attacker goes for the empty side of the road,
+## cars side by side leave each other a lane, a leader may cover the inside. Without any of that the
+## detour melts away and the practised line is back.
+func _update_live_line(opponent_gap_m: float, opponent_lat: float, door: float) -> void:
+	_line_age += 1
+	if _line_age < LINE_EVERY_TICKS:
+		return
+	_line_age = 0
+	var is_grip := driver_profile.preferred_style == DriverProfile.DrivingStyle.GRIP
+	var beside := vehicle.lateral_offset_m - opponent_lat
 	var abs_gap := absf(opponent_gap_m)
+	var side := 0.0           # keep to this side of them...
+	var weight := 0.0         # ... this strictly
+	if pass_plan.is_active() and opponent_gap_m > ALONGSIDE_GAP_M * 0.5:
+		side = pass_plan.side
+		weight = 1.0 - smoothstep(PULL_OUT_GAP_M * 0.7, PULL_OUT_GAP_M, opponent_gap_m)
 	if abs_gap < ALONGSIDE_GAP_M:
 		# Both cars use the side the attacker took, so they never argue about who goes where.
-		var beside := vehicle.lateral_offset_m - opponent_lat
 		if pass_plan.is_active():
 			_lane_side = pass_plan.side
 		elif opponent != null and opponent.attack_side != 0.0:
 			_lane_side = -opponent.attack_side
 		elif _lane_side == 0.0 or beside * _lane_side < -1.4:
 			_lane_side = signf(beside) if beside != 0.0 else (1.0 if vehicle.slot_index == 1 else -1.0)
-		var lane := opponent_lat + _lane_side * LANE_WIDTH_M
-		var lane_lat := maxf(target, lane) if _lane_side > 0.0 else minf(target, lane)
+		side = _lane_side
 		# The chaser keeps clear of the leader; the leader only yields room to a car really beside them.
 		# (If both corrected for each other from further away they would sway in turn.)
 		var from_gap := ALONGSIDE_GAP_M * 0.7 if opponent_gap_m > 0.0 else NOSE_AT_REAR_WHEEL_M
-		var overlap := 1.0 - smoothstep(from_gap, from_gap + (1.8 if opponent_gap_m > 0.0 else 0.8), abs_gap)
-		target = lerpf(target, lane_lat, overlap)
+		weight = maxf(weight, 1.0 - smoothstep(from_gap, from_gap + (1.8 if opponent_gap_m > 0.0 else 0.8), abs_gap))
 	elif abs_gap > ALONGSIDE_GAP_M * 1.4:
 		_lane_side = 0.0
-	return clampf(target, -max_lat, max_lat)
+
+	var first := LiveLine.get_first(vehicle.track_progress_m)
+	var low := PackedFloat32Array()
+	var high := PackedFloat32Array()
+	var bends := PackedFloat32Array()
+	var edges := PackedVector2Array()
+	edges.resize(LiveLine.COUNT)
+	low.resize(LiveLine.COUNT)
+	high.resize(LiveLine.COUNT)
+	bends.resize(LiveLine.COUNT)
+	var near := 1.0 - smoothstep(12.0, 18.0, abs_gap)
+	var lean_room := 0.45 if is_grip else 0.75 * _rally   # slow hands, or a car across the road: more room
+	var their_now := opponent_lat - track_query.line_lat_at(opponent.track_progress_m, TrackQueryService.Line.GRIP) if opponent != null and abs_gap < 100.0 else 0.0
+	for i in range(LiveLine.COUNT):
+		var k := mini(first + i, _room_at.size() - 1)
+		var at := k * LiveLine.STEP_M
+		var own := _planned_lat(at)
+		var room := maxf(1.0, _room_at[k] - (lean_room + 0.5 * _tight_at[k]) * near)
+		var left := minf(-room, own)
+		var right := maxf(room, own)
+		edges[i] = Vector2(left - own, right - own)
+		if weight > 0.0:
+			var theirs := clampf(_their_line[k] + their_now, -room, room)
+			if side > 0.0:
+				left = maxf(left, lerpf(left, minf(theirs + LANE_WIDTH_M, room), weight))
+			else:
+				right = minf(right, lerpf(right, maxf(theirs - LANE_WIDTH_M, -room), weight))
+		elif door != 0.0:
+			var covered := minf(own * door + BLOCK_SHIFT_M, maxf(room - BLOCK_KEEP_M, own * door))
+			if door > 0.0:
+				left = maxf(left, covered)
+			else:
+				right = minf(right, -covered)
+		low[i] = left - own
+		high[i] = maxf(right, left) - own
+		bends[i] = track_query.line_curvature_at(at, _line)
+	var hands_s := LANE_CHANGE_GRIP_S if is_grip else lerpf(LANE_CHANGE_S, LANE_CHANGE_RALLY_S, _rally)
+	live_line.solve(first, low, high, edges, bends, maxf(9.0, vehicle.speed_mps * hands_s))
+
+
+## A new corner, a new guess at what the car will do off the practised line.
+func _judge_corner(signed_curvature: float) -> void:
+	var corner := signf(signed_curvature) if absf(signed_curvature) > 0.012 else 0.0
+	if corner == _feel_corner or opponent == null:
+		return
+	_feel_corner = corner
+	if corner != 0.0:
+		var unsure := 1.0 - driver_profile.car_feel
+		_feel = 1.0 - unsure * FEEL_CAUTION + clampf(_rng.randfn(), -1.8, 1.8) * unsure * FEEL_ERROR
 
 
 ## Where the leader will be across the road in a moment: they follow their line, and a gap that is
@@ -324,27 +404,15 @@ func _wash_wide(side: float, cracked: bool) -> void:
 ## Right behind and in the same tracks: match their speed instead of running into the bumper.
 ## An attacker closes right up, because they are about to be out of those tracks.
 func _get_follow_speed_cap(opponent_gap_m: float, opponent_lat: float) -> float:
-	if opponent_gap_m < 2.0 or opponent_gap_m > 11.0:
+	if opponent_gap_m < 2.0 or opponent_gap_m > CLOSING_VIEW_M:
 		return INF
-	var beside := vehicle.lateral_offset_m - opponent_lat
-	if absf(beside) > CLEAR_LATERAL_M:
-		return INF
-	if pass_plan.is_active():
-		# Right behind, leave room for their brakes; with the car already pulled out, close right up.
-		var room := lerpf(4.8, 4.0, smoothstep(0.6, CLEAR_LATERAL_M, absf(beside)))
-		return maxf(5.0, opponent.speed_mps + (opponent_gap_m - room) * 2.4)
-	return maxf(5.0, opponent.speed_mps + (opponent_gap_m - 5.4) * 1.6)
-
-
-## Door to door nobody lifts first: whoever has a wheel in there keeps up with the other car,
-## as far as the tires allow, and takes the fight into the corner.
-func _hold_alongside(target_mps: float, opponent_gap_m: float, opponent_lat: float) -> float:
-	var apart := absf(opponent_lat - vehicle.lateral_offset_m)
-	if not pass_plan.is_active() or opponent_gap_m < -4.0 or opponent_gap_m > 6.0 or apart < CLEAR_LATERAL_M:
-		return target_mps
-	var bend := smoothstep(0.012, 0.035, absf(vehicle.current_curvature))
-	var gain := lerpf(1.2, 3.0, smoothstep(0.0, 3.0, opponent_gap_m))
-	return maxf(target_mps, minf(opponent.speed_mps + gain, target_mps * lerpf(DIVE_RISK, HOLD_ALONGSIDE_RISK, bend)))
+	# An attacker sits closer, but nobody noses into the space of a car they have not cleared yet.
+	# Judged by where both will be once the brakes bite.
+	var side_speed := vehicle.linear_velocity.dot(track_query.sample_at(vehicle.track_progress_m)["right"] as Vector3)
+	var apart := absf(vehicle.lateral_offset_m - opponent_lat + side_speed * CLOSING_LAG_S)
+	var room := lerpf(5.1 if pass_plan.is_active() else 5.6, 1.0, smoothstep(CLEAR_LATERAL_M - 0.3, CLEAR_LATERAL_M + 0.1, minf(apart, absf(vehicle.lateral_offset_m - opponent_lat) + 0.3)))
+	var spare := opponent_gap_m - (vehicle.speed_mps - opponent.speed_mps) * CLOSING_LAG_S - room
+	return maxf(5.0, opponent.speed_mps + (sqrt(2.0 * CLOSING_DECEL * spare) if spare > 0.4 else spare * 3.0))
 
 
 ## The tow, and the sling shot out of it when an attacker pulls out.
@@ -365,6 +433,15 @@ func _plan_overtake(delta: float, possible_mps: float, opponent_gap_m: float, op
 	var corner := here
 	if not in_corner:
 		corner = float(track_query.get_max_abs_curvature_ahead(at, 10.0, 130.0)["signed_curvature"])
+		var stuck := held_up and opponent_gap_m > 0.0 and vehicle.throttle_input < 0.85 and opponent.throttle_input > 0.9 and opponent.brake_input < 0.05
+		_spare_power_s = clampf(_spare_power_s + (delta if stuck else -delta), 0.0, SPARE_POWER_S * 1.5)
+		if absf(corner) < OvertakePlan.CORNER_MIN_CURVATURE and _spare_power_s > SPARE_POWER_S:
+			# The side that will be the inside of the next bend, however far away it is.
+			corner = float(track_query.get_max_abs_curvature_ahead(at, 100.0, STRAIGHT_VIEW_M)["signed_curvature"])
+			if absf(corner) < OvertakePlan.CORNER_MIN_CURVATURE:
+				corner = OvertakePlan.CORNER_MIN_CURVATURE * (-1.1 if opponent_lat > 0.0 else 1.1)
+	else:
+		_spare_power_s = 0.0
 	var leader_line := track_query.line_lat_at(opponent.track_progress_m, TrackQueryService.Line.GRIP)
 	var leader_wide := (leader_line - opponent_lat) * signf(here)
 	if pass_plan.decide(delta, true, opponent_gap_m, clampf(_leader_heading_lat(opponent_lat), -_max_lat, _max_lat), corner, in_corner, leader_wide, _max_lat):
@@ -452,7 +529,7 @@ func _physics_process(delta: float) -> void:
 	# Once given up it stays given up for this corner.
 	if gutter_goal == 0.0:
 		_gutter_blocked = false
-	elif absf(_lat_shift) > GUTTER_BLOCKED_SHIFT_M and not vehicle.is_gutter_hooked:
+	elif maxf(absf(_lat_shift), absf(live_line.shift_at(vehicle.track_progress_m + 14.0))) > GUTTER_BLOCKED_SHIFT_M and not vehicle.is_gutter_hooked:
 		_gutter_blocked = true
 	if _gutter_blocked:
 		gutter_goal = 0.0
@@ -465,7 +542,6 @@ func _physics_process(delta: float) -> void:
 		speed_style = &"late_brake"
 	var plan := _get_plan(delta, speed_style, opponent_lat, opponent_gap_m, progress_ratio)
 
-	var raw_target_lat := _planned_lat(vehicle.track_progress_m + float(plan["lookahead_m"]))
 	var target_speed_mps := float(plan["target_speed_mps"])
 	var abs_curv_now := absf(vehicle.current_curvature)
 
@@ -478,13 +554,14 @@ func _physics_process(delta: float) -> void:
 	if _wide_timer > 0.0:
 		wide_goal = _wide_side * (3.4 if _wide_crash else 1.35)
 		target_speed_mps *= 1.10 if _wide_timer > 1.3 else 0.72
+	elif _mistake_timer > 0.0:
+		wide_goal = _mistake_side * 0.9
 	_wide_m = move_toward(_wide_m, wide_goal, delta * (2.6 if _wide_timer > 0.0 else 1.4))
 
 	# Study the leader first; the pass comes once the driver commits.
 	if opponent != null and is_instance_valid(opponent):
 		target_speed_mps = minf(target_speed_mps, form.get_wait_speed_cap(opponent_gap_m, opponent.speed_mps, progress_ratio))
 
-		target_speed_mps = _hold_alongside(target_speed_mps, opponent_gap_m, opponent_lat)
 		var follow_mps := _get_follow_speed_cap(opponent_gap_m, opponent_lat)
 		if follow_mps < target_speed_mps + 1.0 and opponent_gap_m < 9.0:
 			lamps_ahead = opponent.brake_input  # stuck behind them: brake when they do, not when it is too late
@@ -511,54 +588,16 @@ func _physics_process(delta: float) -> void:
 			_start_mistake()
 	_opponent_was_dark = opponent_dark
 
-	var cur_sample := track_query.sample_at(vehicle.track_progress_m)
-	var road_half_w := float(cur_sample["width"]) * 0.5
-	var max_lat := maxf(1.4, road_half_w - TrackQueryService.LINE_MARGIN_M)
-	if not is_grip_driver:
-		var drift_margin := TrackQueryService.DRIFT_INNER_MARGIN_M - 0.25
-		max_lat = minf(max_lat, road_half_w - lerpf(TrackQueryService.LINE_MARGIN_M, drift_margin, TrackQueryService.hairpin_factor(abs_curv_now)))
-	if absf(opponent_gap_m) < 14.0:
-		max_lat -= 0.5 * TrackQueryService.hairpin_factor(float(curv_ahead["abs_curvature"]))  # traffic: leave a margin
-		if is_grip_driver:
-			max_lat -= 0.45  # slow to change lanes, so it needs more room to react
-		else:
-			max_lat -= (0.75 if is_drift_driver else 0.8) * _rally  # leaning, the car sits across the road and takes more of it
-	# The room narrows gradually, or the path would get a kink the driver has to steer around.
-	_room = move_toward(_room if _room > 0.0 else max_lat, max_lat, delta * 0.7)
-	max_lat = minf(_room, road_half_w - TrackQueryService.LINE_MARGIN_M)
-	var line_lat := _planned_lat(vehicle.track_progress_m + float(plan["lookahead_m"]))
-
 	if _mistake_timer > 0.0:
-		raw_target_lat = clampf(raw_target_lat + _mistake_side * 0.9, -max_lat, max_lat)
 		target_speed_mps *= lerpf(0.86, 0.78, 1.0 - driver_profile.composure_under_pressure)
 
-	if _gutter_weight > 0.0:
-		max_lat = maxf(max_lat, road_half_w - TrackQueryService.GUTTER_LINE_MARGIN_M)
-	var door := _shut_the_door(opponent_gap_m)
-	if door != 0.0:
-		var room_in := maxf(0.0, max_lat - BLOCK_KEEP_M - raw_target_lat * door)
-		raw_target_lat += door * minf(BLOCK_SHIFT_M, room_in)
-	raw_target_lat = clampf(raw_target_lat, -max_lat, max_lat)
-	raw_target_lat = _apply_battle_line(raw_target_lat, opponent_gap_m, opponent_lat, max_lat)
-
-	# Only the detour around traffic is smoothed: filtering the line itself would make us miss apexes.
-	# It moves like a car does: sideways speed builds up and bleeds off, quicker when side by side.
 	var close_fight := 1.0 - smoothstep(RALLY_GAP_M * 0.7, RALLY_GAP_M, absf(opponent_gap_m))
 	_rally = move_toward(_rally, 0.0 if is_grip_driver else close_fight, delta * 1.5)
-	var agility := GRIP_AGILITY if is_grip_driver else lerpf(1.0, RALLY_AGILITY, _rally)
-	var urgency := lerpf(5.0, 2.8, smoothstep(ALONGSIDE_GAP_M, ALONGSIDE_GAP_M * 1.8, absf(opponent_gap_m))) * minf(agility, 1.0)
-	var shift_goal := raw_target_lat - line_lat
-	var goal_rate := clampf((shift_goal - _shift_goal) / delta, -SHIFT_RATE_MAX, SHIFT_RATE_MAX) if absf(shift_goal - _shift_goal) < 0.3 else 0.0
-	_shift_goal = shift_goal
-	_goal_rate = lerpf(_goal_rate, goal_rate, clampf(delta * 6.0, 0.0, 1.0))
-	var shift_accel := urgency * urgency * (shift_goal - _lat_shift) - 2.0 * urgency * (_shift_rate - _goal_rate * close_fight * (0.0 if is_grip_driver else 1.0))
-	_shift_rate = clampf(
-		_shift_rate + clampf(shift_accel, -SHIFT_ACCEL_MAX * agility, SHIFT_ACCEL_MAX * agility) * delta,
-		-SHIFT_RATE_MAX * agility,
-		SHIFT_RATE_MAX * agility
-	)
-	_lat_shift += _shift_rate * delta
-	_max_lat = max_lat
+	_judge_corner(float(curv_ahead["signed_curvature"]))
+	_update_live_line(opponent_gap_m, opponent_lat, _shut_the_door(opponent_gap_m))
+	_lat_shift = live_line.shift_at(vehicle.track_progress_m)
+	_shift_rate = live_line.slope_at(vehicle.track_progress_m) * vehicle.speed_mps
+	_max_lat = _room_at[mini(int(vehicle.track_progress_m / LiveLine.STEP_M), _room_at.size() - 1)]
 
 	# --- DRIFT: follow the slide worked out for this bend (DriftPlan)
 	var curv_next := track_query.curvature_at(vehicle.track_progress_m + 2.0 + vehicle.speed_mps * 0.42)
@@ -728,14 +767,30 @@ func _get_plan(delta: float, speed_style: StringName, opponent_lat: float, oppon
 			opponent_gap_m,
 			vehicle.tires,
 			_gutter_weight,
-			_lat_shift,
+			live_line,
 			(form.get_pace_multiplier(opponent_gap_m, progress_ratio) + pressure.get_pace_bonus() + (ATTACK_EFFORT if pass_plan.is_active() and opponent_gap_m < 10.0 else 0.0)),
 			_line,
-			_drain_line
+			_drain_line,
+			_feel,
+			_get_early_m(opponent_gap_m, opponent_lat)
 		)
 	else:
 		_plan["target_speed_mps"] = float(_plan["target_speed_mps"]) + float(_plan["planned_accel"]) * delta
 	return _plan
+
+
+## Right behind somebody and not trying to pass: they will brake at their point, so ours has to come
+## a car length sooner. Going for a pass, or with a lane of our own, the braking point is our own.
+func _get_early_m(opponent_gap_m: float, opponent_lat: float) -> float:
+	if opponent_gap_m < 0.0 or pass_plan.is_active() or absf(vehicle.lateral_offset_m - opponent_lat) > CLEAR_LATERAL_M:
+		return 0.0
+	return CAR_LENGTH_M * (1.0 - smoothstep(9.0, 15.0, opponent_gap_m))
+
+
+## Half the width of road a car takes at this slide angle.
+static func _get_reach(slip_deg: float) -> float:
+	var slip := deg_to_rad(absf(slip_deg))
+	return TougeVehicle.BODY_HALF_WIDTH * cos(slip) + TougeVehicle.BODY_HALF_LENGTH * sin(slip)
 
 
 ## 1 = plenty of room, 0 = the car's corner is about to touch the barrier it is moving towards.
@@ -745,8 +800,7 @@ func _get_wall_ease() -> float:
 	var outward := vehicle.linear_velocity.dot(road_right) * signf(vehicle.lateral_offset_m)
 	if outward <= 0.0:
 		return 1.0
-	var slip := deg_to_rad(absf(vehicle.slip_angle_deg))
-	var reach := TougeVehicle.BODY_HALF_WIDTH * cos(slip) + TougeVehicle.BODY_HALF_LENGTH * sin(slip)
+	var reach := _get_reach(vehicle.slip_angle_deg)
 	var spare := float(sample["width"]) * 0.5 - absf(vehicle.lateral_offset_m) - outward * WALL_FORESIGHT_S - reach
 	# Alone on their own practised line they know it fits; on worn tires the car drifts wide of it.
 	var wide := (vehicle.lateral_offset_m - _planned_lat(vehicle.track_progress_m)) * signf(vehicle.lateral_offset_m)
@@ -802,8 +856,7 @@ func _compute_steer() -> float:
 
 	var at := vehicle.track_progress_m + speed * STEER_PREVIEW_S
 	var ref := _line_point(at)
-	# While a detour closes, the path really driven points elsewhere than the line does.
-	var ahead := _line_point(at + 2.0, _shift_rate * 2.0 / speed) - _line_point(at - 2.0, -_shift_rate * 2.0 / speed)
+	var ahead := _line_point(at + 2.0) - _line_point(at - 2.0)
 	var beyond := _line_point(at + 5.0) - _line_point(at + 1.0)
 	var behind := _line_point(at - 1.0) - _line_point(at - 5.0)
 	var tangent := Vector2(ahead.x, ahead.z).normalized()
@@ -852,16 +905,8 @@ func _compute_steer() -> float:
 	return clampf((front_dir + slip_needed) / deg_to_rad(TougeVehicle.MAX_STEER_DEG), -1.0, 1.0)
 
 
-func _line_point(dist_m: float, extra_shift_m: float = 0.0) -> Vector3:
-	var lat := _planned_lat(dist_m)
-	# The baked line is safe as it is; only the detour around traffic is limited, and softly,
-	# because a hard limit puts kinks in the path that the driver then has to steer around.
-	var wanted := lat + _lat_shift + extra_shift_m
-	var knee := maxf(_max_lat - EDGE_SOFTNESS_M, 0.5)
-	var held := wanted
-	if absf(wanted) > knee:
-		held = signf(wanted) * (knee + EDGE_SOFTNESS_M * tanh((absf(wanted) - knee) / EDGE_SOFTNESS_M))
-	held = lerpf(lat, held, smoothstep(0.0, 0.8, absf(_lat_shift)))
+func _line_point(dist_m: float) -> Vector3:
+	var held := _planned_lat(dist_m) + live_line.shift_at(dist_m)
 	if _wide_m != 0.0:
 		held += _wide_m
 		if not _wide_crash:

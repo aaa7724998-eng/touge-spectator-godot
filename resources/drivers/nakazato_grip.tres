@@ -20,6 +20,7 @@ base_mistake_probability = 0.048
 preferred_style = 1
 drift_bias = 0.16
 gutter_hook_affinity = 0.2
+car_feel = 0.78
 blind_attack_affinity = 0.25
 late_brake_affinity = 0.86
 defensive_block_affinity = 0.72

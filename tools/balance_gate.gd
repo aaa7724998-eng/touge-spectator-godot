@@ -10,6 +10,7 @@ extends Node
 
 const MAX_MATCH_SEC: float = 1500.0
 const FULL_SAMPLE: int = 8             # below this a road says nothing about a driver
+const SURE_SAMPLE: int = 16            # 9 of 9 happens by luck to a driver who wins 7 in 10: run 2 seeds to judge this
 const MIN_ROAD_WIN_RATE: float = 0.05
 # Who drifts downhill only owns the winding descent and has no business winning a climb.
 const WINDING_ROAD: String = "irohazaka"
@@ -272,7 +273,7 @@ func _judge() -> bool:
 				continue
 			if d.drifts_downhill_only and road == WINDING_ROAD:
 				_check(fails, "%s owns %s" % [id, road], rate, MIN_WINDING_WIN_RATE, 1.0)
-			elif not d.drifts_downhill_only:
+			elif not d.drifts_downhill_only and on_road.size() >= SURE_SAMPLE:
 				# Strong and weak roads are character, a foregone conclusion is not worth watching.
 				_check(fails, "%s on %s: neither certain nor hopeless" % [id, road], rate, MIN_ROAD_WIN_RATE, 1.0 - MIN_ROAD_WIN_RATE)
 		var climbs := played.filter(func(r: Dictionary) -> bool: return bool(r["climb"]))

@@ -34,6 +34,9 @@ enum DrivingStyle { DRIFT, GRIP, HYBRID }
 @export_range(0.0, 1.0) var slide_speed_keep: float = 0.0
 ## How often they hook the drain, and how much grip they find in it.
 @export_range(0.0, 1.0) var gutter_hook_affinity: float = 0.8
+## How well they know what this car can do at any speed in any bend. On the practised line everyone
+## is sure; on a line made up on the spot this decides who brakes at the right metre.
+@export_range(0.0, 1.0) var car_feel: float = 0.8
 @export_range(0.0, 1.0) var blind_attack_affinity: float = 0.5
 @export_range(0.0, 1.0) var late_brake_affinity: float = 0.7
 @export_range(0.0, 1.0) var defensive_block_affinity: float = 0.5

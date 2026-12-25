@@ -17,6 +17,8 @@ const SPIN_SLIP_SUSTAIN_S: float = 0.35
 const SPIN_REV_SPEED_MPS: float = -1.0
 
 const WALL_DEBOUNCE_S: float = 1.2
+const WALL_CRAWL_KMH: float = 40.0        # after a crash the car scrapes along until it is free:
+const WALL_CRAWL_S: float = 3.0           # one crash, not three brushes
 const WALL_HARD_LAT_VEL_MPS: float = 4.5
 const WALL_HARD_SPEED_DROP_KMH: float = 18.0
 const WALL_MINOR_BUDGET: int = 2
@@ -476,7 +478,7 @@ func _step_scenario(delta: float) -> void:
 			var spd_drop := 0.0
 			if hist.size() > 0:
 				spd_drop = float(hist[0][1]) - spd_kmh
-			st["wall_debounce_s"] = WALL_DEBOUNCE_S
+			st["wall_debounce_s"] = WALL_DEBOUNCE_S if spd_kmh > WALL_CRAWL_KMH else WALL_CRAWL_S
 			if outward_v > WALL_HARD_LAT_VEL_MPS or spd_drop > WALL_HARD_SPEED_DROP_KMH:
 				st["wall_hard_impacts"] = int(st["wall_hard_impacts"]) + 1
 				_record_violation(st, "WALL_HARD_IMPACT(out=%.1f,drop=%.1f)" % [outward_v, spd_drop], pct, sec_name, spd_kmh, abs_slip, heading_err_deg)

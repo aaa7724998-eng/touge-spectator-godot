@@ -31,6 +31,8 @@ func _run() -> void:
 	_query = _stage.track_query
 	_check_road()
 	_check_overtake_plan()
+	_check_live_line()
+	_check_braking_points()
 	_check_pressure()
 	_check_tire_wear()
 
@@ -380,8 +382,74 @@ func _check_overtake_plan() -> void:
 	var carried := OvertakePlan.new()
 	carried.phase = plan.phase
 	carried.side = plan.side
-	_assert(plan.decide(dt, true, 4.0, 0.5, 0.05, true, 1.2) and plan.phase == OvertakePlan.Phase.SWITCHBACK and plan.side == 1.0, "Leader washes wide: switch back to the inside")
+	_assert(plan.decide(dt, true, 5.0, 0.5, 0.05, true, 1.2) and plan.phase == OvertakePlan.Phase.SWITCHBACK and plan.side == 1.0, "Leader washes wide: switch back to the inside")
 	_assert(carried.decide(dt, true, 1.0, 0.0, -0.05, false, 0.0) and carried.phase == OvertakePlan.Phase.INSIDE and carried.side == -1.0, "The outside becomes the inside of the next corner")
+
+
+## The other car sits in front and the right side of the road is free.
+func _check_live_line() -> void:
+	var line := LiveLine.new()
+	line.setup(1000.0)
+	var low := PackedFloat32Array()
+	var high := PackedFloat32Array()
+	var bends := PackedFloat32Array()
+	var edges := PackedVector2Array()
+	for i in range(LiveLine.COUNT):
+		low.append(-3.0)
+		high.append(3.0)
+		bends.append(0.0)
+		edges.append(Vector2(-3.0, 3.0))
+	line.solve(LiveLine.get_first(100.0), low, high, edges, bends, 30.0)
+	_assert(not line.is_active(), "Free road: the practised line it is")
+	low.fill(2.2)
+	var speed := 35.0
+	var hardest := 0.0
+	var widest := 0.0
+	var at := 100.0
+	while at < 190.0:
+		line.solve(LiveLine.get_first(at), low, high, edges, bends, speed * AIDriverBrain.LANE_CHANGE_S)
+		for step in range(8):
+			at += speed / 120.0
+			hardest = maxf(hardest, absf(line.bend_at(at)) * speed * speed)
+			widest = maxf(widest, line.shift_at(at))
+	_assert(absf(line.shift_at(at) - 2.2) < 0.15, "Blocked: the car ends up in the free lane (%.2f m)" % line.shift_at(at))
+	_assert(hardest < 8.0, "Changing lanes at 126 km/h stays well inside the grip (%.1f m/s2)" % hardest)
+	_assert(widest < 3.0, "... and never runs into the barrier (%.2f m)" % widest)
+
+
+## Where to brake follows from the line really driven, and from who is in front.
+func _check_braking_points() -> void:
+	var driver := WorldSim.drivers[1]
+	var spec := WorldSim.get_vehicle_by_id(driver.default_vehicle_id)
+	var tires := SimcadeTireModel.new()
+	var at := HAIRPIN_START_M - 10.0
+	var own := RacingLinePlanner.compute_target_state(_query, at, 25.0, driver, spec, &"", 0.0, 999.0, tires)
+	var behind := RacingLinePlanner.compute_target_state(_query, at, 25.0, driver, spec, &"", 0.0, 6.0, tires, 0.0, null, 1.0, -1, TrackQueryService.Line.GUTTER, 1.0, AIDriverBrain.CAR_LENGTH_M)
+	var earlier := RacingLinePlanner.compute_target_state(_query, at + AIDriverBrain.CAR_LENGTH_M, 25.0, driver, spec, &"", 0.0, 999.0, tires)
+	_assert(absf(float(behind["target_speed_mps"]) - float(earlier["target_speed_mps"])) < 0.6 and float(behind["target_speed_mps"]) < float(own["target_speed_mps"]) - 0.4,
+		"Following: brakes a car length sooner (%.1f instead of %.1f m/s)" % [behind["target_speed_mps"], own["target_speed_mps"]])
+	var late := RacingLinePlanner.compute_target_state(_query, at, 25.0, driver, spec, &"late_brake", 0.0, 6.0, tires)
+	_assert(float(late["target_speed_mps"]) > float(own["target_speed_mps"]) + 0.4, "Passing: brakes later (%.1f m/s)" % late["target_speed_mps"])
+	# Pushed to the inside before the hairpin, there is less of a curve to work with.
+	var inside := signf(float(_query.get_max_abs_curvature_ahead(at, 0.0, 90.0)["signed_curvature"]))
+	var live := LiveLine.new()
+	live.setup(_query.total_length_m)
+	var low := PackedFloat32Array()
+	var high := PackedFloat32Array()
+	var bends := PackedFloat32Array()
+	var edges := PackedVector2Array()
+	var first := LiveLine.get_first(at)
+	for i in range(LiveLine.COUNT):
+		var here := (first + i) * LiveLine.STEP_M
+		var lat := _query.line_lat_at(here, TrackQueryService.Line.GRIP)
+		edges.append(Vector2(-3.2 - lat, 3.2 - lat))
+		low.append((1.0 if inside > 0.0 else -3.2) - lat)
+		high.append((3.2 if inside > 0.0 else -1.0) - lat)
+		bends.append(_query.line_curvature_at(here, TrackQueryService.Line.GRIP))
+	for i in range(12):
+		live.solve(first, low, high, edges, bends, 20.0)
+	var tight := RacingLinePlanner.compute_target_state(_query, at, 25.0, driver, spec, &"", 0.0, 6.0, tires, 0.0, live)
+	_assert(float(tight["target_speed_mps"]) < float(own["target_speed_mps"]) - 0.2, "A tighter line needs earlier braking (%.1f m/s)" % tight["target_speed_mps"])
 
 
 func _assert(ok: bool, label: String) -> void:

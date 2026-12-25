@@ -19,7 +19,7 @@ const SLOWER_MPS: float = -0.6            # the leader is quicker after all: bac
 const COVERS_INSIDE_M: float = 0.3
 const CAR_ROOM_M: float = 1.75            # a lane narrower than this has no room for a car
 const DOOR_SHUT_S: float = 0.3            # shut for this long: try the other side
-const BESIDE_M: float = 3.6
+const BESIDE_M: float = 4.6              # closer than this the nose is past their tail: no crossing over
 const COMMIT_S: float = 2.4               # a chosen side gets this long to work
 const COMMIT_GRIP_S: float = 5.0          # a planted car cannot dart about: choose once, stick to it
 const WASHED_WIDE_M: float = 0.7
@@ -109,7 +109,7 @@ func decide(delta: float, allowed: bool, gap_m: float, leader_lat: float, corner
 				side = inside
 			return true
 		Phase.OUTSIDE:
-			if in_corner and leader_wide_m > WASHED_WIDE_M and gap_m > 2.5 and side == -inside and lane_limit_m - leader_lat * inside > CAR_ROOM_M + 0.4:
+			if in_corner and leader_wide_m > WASHED_WIDE_M and gap_m > BESIDE_M and side == -inside and lane_limit_m - leader_lat * inside > CAR_ROOM_M + 0.4:
 				_on_side_s = 0.0
 				phase = Phase.SWITCHBACK
 				side = inside

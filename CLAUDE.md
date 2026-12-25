@@ -26,6 +26,9 @@ before anything about two cars is tuned. Never balance win rates by making a car
   Prints wins per driver and road. Add a `track/rule` substring (`2 irohazaka/sudden`) for a quick tuning run.
 - `tools/solo_lab.tscn -- --track=myogi --cars=0,1 --direction=0` then `python3 tools/solo_lab.py build/solo` (`--plot` for pictures):
   how each driver takes each bend alone. `--gutter` hooks every hairpin. Run before the gates; it takes seconds.
+- `GODOT=godot tools/run_duel_lab.sh [tracks] [seed]`: how the car behind drives: when and where it brakes compared with the
+  leader (following / passing), bumps, side by side, walls. `duel_lab.tscn -- --tracks=myogi --trace=nakazato,fujiwara`
+  prints one chase as text. Use it before the balance gate when touching anything about two cars.
 - `GODOT=godot tools/run_practice.sh` (numpy, numba): each driver relearns their own fastest line on every road
   (3 minutes; add a driver id for one of them). Re-run after changing a road, a car's grip/power/brakes or a style, and
   commit the `*_practiced.tres`.
@@ -34,8 +37,14 @@ before anything about two cars is tuned. Never balance win rates by making a car
 ## Where balance lives
 - `resources/tracks/<id>.tres`: a road is data: `segments` (sector, length, radius, grade), direction(s), tactic, tires,
   owner. `RaceRule.on_track()` puts a rule on a road; the rule then carries the road through every signal and rematch.
+- `LiveLine`: the line when the road is not free. A detour from the practised line, solved again every few ticks inside
+  the room the other car leaves (B-spline: no kinks). `AIDriverBrain._update_live_line()` decides the room. The speed plan
+  uses its real curvature, so the braking point follows from the line driven: never add speed on top to win a fight.
+- Following: brake a car length sooner (`_get_early_m`), i.e. at the same moment as the leader. Passing: move to the empty
+  side and brake as late as that line allows. On a straight, `SPARE_POWER_S` on part throttle behind somebody: drive past.
+- `DriverProfile.car_feel`: how well they judge the limit on a line made up on the spot
 - `PracticedLines` / `*_practiced.tres` (generated): per driver and direction, one line for normal driving and one for
-  hooking the drain. Never patch a line together at runtime: a kink shows up as a snatched wheel.
+  hooking the drain. A kink in a line shows up as a snatched wheel.
 - `DriftPlan`: the slide angle over distance, planned per bend, so a slide is one movement. The car holds it with damping
   and by trading rear side grip (`SLIDE_HOLD_*`), as a driver does with the throttle. No sliding while hooked in the drain.
 - `RacingLinePlanner.compute_target_state()`: backward speed profile on the friction circle. It is the dearest code in the
