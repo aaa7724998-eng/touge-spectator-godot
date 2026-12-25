@@ -33,8 +33,8 @@ road_width_m = 9.0
 overtaking_window_score = 0.65
 downhill_grade_slope = 0.037
 surface_friction_mult = 0.98
-gutter_side = 3
-gutter_hook_grip_bonus = 0.36
+gutter_side = 0
+gutter_hook_grip_bonus = 0.00
 has_blind_crest = false
 has_trackside_camera = true
 
@@ -67,8 +67,8 @@ road_width_m = 8.6
 overtaking_window_score = 0.50
 downhill_grade_slope = -0.026
 surface_friction_mult = 0.98
-gutter_side = 3
-gutter_hook_grip_bonus = 0.36
+gutter_side = 0
+gutter_hook_grip_bonus = 0.00
 has_blind_crest = false
 has_trackside_camera = true
 
@@ -101,8 +101,8 @@ road_width_m = 8.6
 overtaking_window_score = 0.40
 downhill_grade_slope = 0.044
 surface_friction_mult = 0.98
-gutter_side = 3
-gutter_hook_grip_bonus = 0.36
+gutter_side = 0
+gutter_hook_grip_bonus = 0.00
 has_blind_crest = false
 has_trackside_camera = true
 
@@ -135,8 +135,8 @@ road_width_m = 8.7
 overtaking_window_score = 0.60
 downhill_grade_slope = -0.049
 surface_friction_mult = 0.98
-gutter_side = 3
-gutter_hook_grip_bonus = 0.36
+gutter_side = 0
+gutter_hook_grip_bonus = 0.00
 has_blind_crest = false
 has_trackside_camera = true
 
@@ -152,8 +152,8 @@ road_width_m = 9.0
 overtaking_window_score = 0.65
 downhill_grade_slope = -0.044
 surface_friction_mult = 0.98
-gutter_side = 3
-gutter_hook_grip_bonus = 0.36
+gutter_side = 0
+gutter_hook_grip_bonus = 0.00
 has_blind_crest = false
 has_trackside_camera = true
 

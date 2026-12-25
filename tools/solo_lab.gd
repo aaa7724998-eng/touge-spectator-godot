@@ -89,6 +89,7 @@ func _physics_process(delta: float) -> void:
 			_rows[i].append(_row(brain, at))
 		if brain.vehicle.track_progress_m >= finish:
 			_done_at[i] = _time
+			_stage.rule_controller.process_mode = Node.PROCESS_MODE_DISABLED  # the other one drives on
 	if (_done_at[0] > 0.0 and _done_at[1] > 0.0) or _time > MAX_SEC:
 		_finish()
 

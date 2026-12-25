@@ -25,11 +25,12 @@ enum DrivingStyle { DRIFT, GRIP, HYBRID }
 @export_range(0.0, 1.0) var drift_bias: float = 0.75
 ## Drifts downhill only: there gravity hides the missing power. Uphill this driver grips.
 @export var drifts_downhill_only: bool = false
-## Starts slides with the left foot on the brake and the right one still on the throttle: the weight
-## goes forward, the tail goes light, the revs stay up. Everyone else needs the handbrake.
-@export var left_foot_braking: bool = false
-## How often they hook the drain. What it does for the car is the same for everybody.
-@export_range(0.0, 1.0) var gutter_hook_affinity: float = 0.8
+## The four-wheel drift: front and rear tires on their peak at the same time, understeer and oversteer
+## in balance, neither axle with anything left over. The quickest way round a bend there is.
+@export var four_wheel_drift: bool = false
+## Drops the inside wheels into the drain covers of Akina and lets them pull the car round. 0 = never:
+## only Takumi, and only downhill.
+@export_range(0.0, 1.0) var gutter_hook_affinity: float = 0.0
 ## How well they know what this car can do at any speed in any bend. On the practised line everyone
 ## is sure; on a line made up on the spot this decides who brakes at the right metre.
 @export_range(0.0, 1.0) var car_feel: float = 0.8
@@ -44,6 +45,7 @@ func for_direction(downhill: bool) -> DriverProfile:
 		return self
 	var uphill := duplicate() as DriverProfile
 	uphill.preferred_style = DrivingStyle.GRIP
+	uphill.gutter_hook_affinity = 0.0
 	return uphill
 
 

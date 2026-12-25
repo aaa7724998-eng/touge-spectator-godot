@@ -59,6 +59,7 @@ enum Drivetrain { FR, FF, AWD, MR }
 ## What the car can do on a grade never changes, and planners ask thousands of times a second.
 const SLOPE_STEP: float = 0.01
 const SLOPE_MOST: float = 0.20
+var _balanced_limits: PackedFloat32Array = []
 var _corner_limits: Array[PackedFloat32Array] = []
 var _brake_limit: float = 0.0
 var _push_at: PackedFloat32Array = []
@@ -76,6 +77,14 @@ func get_corner_limit(slope: float, sliding: bool) -> float:
 	var i := int(f)
 	var limits := _corner_limits[int(sliding)]
 	return lerpf(limits[i], limits[i + 1], f - i)
+
+
+func get_balanced_limit(slope: float) -> float:
+	if _balanced_limits.is_empty():
+		for i in range(int(2.0 * SLOPE_MOST / SLOPE_STEP) + 2):
+			_balanced_limits.append(SimcadeTireModel.get_balanced_limit(self, i * SLOPE_STEP - SLOPE_MOST))
+	var f := (clampf(slope, -SLOPE_MOST, SLOPE_MOST) + SLOPE_MOST) / SLOPE_STEP
+	return lerpf(_balanced_limits[int(f)], _balanced_limits[int(f) + 1], f - int(f))
 
 
 func get_brake_limit() -> float:

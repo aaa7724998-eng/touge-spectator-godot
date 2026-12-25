@@ -58,9 +58,11 @@ const WALL_LOSS_MAX: float = 0.60
 # in a fast bend the wheels bounce over the grates and the car loses grip and speed.
 const GUTTER_FAST_GRIP_LOSS: float = 0.24
 const GUTTER_FAST_DRAG: float = 2.6
-const GUTTER_RAIL_SPRING: float = 18.0      # lets go before the car is pulled into the inner barrier
-const GUTTER_RAIL_ACCEL: float = 7.5        # most the drain's lip can pull the car round, m/s²
-const GUTTER_LET_GO_M: float = 2.35         # hooked wheels climb out this far from the road edge
+const GUTTER_RAIL_SPRING: float = 18.0
+const GUTTER_RAIL_ACCEL: float = 26.0       # most the drain's lip can pull the car round, m/s²
+const GUTTER_CARRIES: float = 0.8           # of the cornering, the tires do the rest
+const GUTTER_CATCH_M: float = 2.6           # from the road edge to the middle of the car
+const GUTTER_LET_GO_M: float = 3.2         # hooked wheels climb out this far from the road edge
 
 # Sub-solvers
 var drivetrain := DrivetrainSolver.new()
@@ -84,7 +86,9 @@ var forward_speed_mps: float = 0.0
 var slip_angle_deg: float = 0.0
 var heading_error_deg: float = 0.0
 var is_drifting: bool = false
+var on_four_wheels: bool = false   # four-wheel drift: every tire on its limit
 var is_gutter_hooked: bool = false
+var hooks_drain: bool = false      # the driver is going for the drain covers (Takumi, at Akina)
 var track_progress_m: float = 0.0
 var lateral_offset_m: float = 0.0
 var current_curvature: float = 0.0
@@ -320,7 +324,9 @@ func place_on_track(dist_m: float, lat_offset_m: float) -> void:
 	speed_mps = 0.0
 	speed_kmh = 0.0
 	is_drifting = false
+	on_four_wheels = false
 	is_gutter_hooked = false
+	hooks_drain = false
 	is_gamble_active = false
 	target_slip_angle_deg = 0.0
 	drift_phase_name = &"NONE"
@@ -411,18 +417,21 @@ func _physics_process(delta: float) -> void:
 		if has_drain:
 			var from_edge := road_half_w - lateral_offset_m * inside
 			target_gutter = clampf((1.80 - from_edge) / 0.45, 0.0, 1.0)
-			# Once the wheels are in, the lip of the drain holds them against the outward pull.
-			if is_gutter_hooked and corner_tightness > 0.5 and from_edge < GUTTER_LET_GO_M:
+			# Whoever aims for it is caught as soon as the wheels are near: from there the lip of the drain
+			# is a rail. It carries most of the cornering, pulls the car in and turns it along.
+			if hooks_drain and corner_tightness > 0.4 and from_edge < (GUTTER_LET_GO_M if is_gutter_hooked else GUTTER_CATCH_M):
 				target_gutter = 1.0
 				var outward_mps := -linear_velocity.dot(road_right) * inside
-				# Soft like a tire against a kerb, and gone gradually where the bend opens, so the wheel
-				# need not be snatched.
-				var pull := GUTTER_RAIL_ACCEL * 0.6 + (from_edge - TrackQueryService.GUTTER_LINE_MARGIN_M) * GUTTER_RAIL_SPRING + outward_mps * 5.0
-				rail_goal = float(current_sector != null and current_sector.gutter_hook_grip_bonus > 0.0) * inside * clampf(pull, 0.0, GUTTER_RAIL_ACCEL) * _gutter_blend * smoothstep(0.5, 0.95, corner_tightness)
+				var bend := current_curvature / maxf(1.0 - current_curvature * lateral_offset_m, 0.4)
+				var pull := absf(bend) * speed_mps * speed_mps * GUTTER_CARRIES + (from_edge - TrackQueryService.GUTTER_LINE_MARGIN_M) * GUTTER_RAIL_SPRING + outward_mps * 6.0
+				rail_goal = inside * clampf(pull, 0.0, GUTTER_RAIL_ACCEL) * _gutter_blend * smoothstep(0.3, 0.7, corner_tightness)
+				var yaw_right := -angular_velocity.dot(up_dir)
+				var along := bend * speed_mps + atan2(lateral_speed, maxf(forward_speed, 3.0)) * 4.0
+				angular_velocity -= up_dir * ((along - yaw_right) * minf(delta * 6.0, 1.0) * _gutter_blend * smoothstep(0.3, 0.7, corner_tightness))
 	rail_accel = lerpf(rail_accel, rail_goal, clampf(delta * 8.0, 0.0, 1.0))
 	apply_central_force(road_right * (rail_accel * vehicle_spec.mass_kg))
 	_gutter_blend = lerpf(_gutter_blend, target_gutter, clampf(delta * 9.0, 0.0, 1.0))
-	is_gutter_hooked = _gutter_blend > 0.35 and corner_tightness > 0.5
+	is_gutter_hooked = hooks_drain and _gutter_blend > 0.35 and corner_tightness > 0.4
 	# Grates under the wheels of a fast car take grip away; in a hairpin the lip of the drain does the work.
 	surface_mult *= 1.0 - GUTTER_FAST_GRIP_LOSS * _gutter_blend * (1.0 - corner_tightness)
 
@@ -706,7 +715,7 @@ func _update_visuals(delta: float, forward_speed: float, lateral_speed: float) -
 		if is_touching_wall:
 			_spark_particles.position = Vector3(BODY_HALF_WIDTH * signf(lateral_offset_m), 0.35, 1.2)
 
-	var emit_smoke := (is_drifting or (handbrake_input and speed_kmh > 22.0) or is_gutter_hooked)
+	var emit_smoke := (is_drifting or on_four_wheels or (handbrake_input and speed_kmh > 22.0) or is_gutter_hooked)
 	for p in _smoke_particles:
 		if is_instance_valid(p):
 			p.emitting = emit_smoke

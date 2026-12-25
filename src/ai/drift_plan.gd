@@ -18,12 +18,15 @@ const THROW_IN_S: float = 0.90
 const THROW_BEFORE: float = 0.6
 const STRAIGHTEN_S: float = 1.8
 const LEAST_ANGLE_DEG: float = 10.0       # less than this is not a slide: the tires still roll
+const FOUR_WHEEL_LEAD: int = 10            # steps before and after the bend
 const SLIDING_DEG: float = 6.0
 const POWER_TO_HOLD: float = 0.7          # the rest of the pedal is there to balance the car with
 const CORNER_G: float = 11.0
 
 ## Bends that are slid, from and to, in metres along the way driven.
 var bends: Array[Vector2] = []
+## Bends taken in a four-wheel drift, from and to.
+var _four_wheel: PackedByteArray = PackedByteArray()
 var _angles: PackedFloat32Array = PackedFloat32Array()
 
 
@@ -33,6 +36,8 @@ func build(query: TrackQueryService, line: int, full_angle_deg: float, sweeper_s
 	_angles.resize(n)
 	_angles.fill(0.0)
 	bends.clear()
+	_four_wheel.resize(n)
+	_four_wheel.fill(0)
 	var i := 0
 	while i < n:
 		var side := signf(query.curvature_at(i * STEP_M))
@@ -45,7 +50,10 @@ func build(query: TrackQueryService, line: int, full_angle_deg: float, sweeper_s
 			j += 1
 		if j > i and line_peak > 0.005:
 			var will := 1.0 if driver == null else RacingLinePlanner.get_slide_will(driver, query.sample_slope_at((i + j) * 0.5 * STEP_M))
-			if will > 0.5:
+			if will > 0.5 and driver != null and driver.four_wheel_drift:
+				for k in range(maxi(i - FOUR_WHEEL_LEAD, 0), mini(j + FOUR_WHEEL_LEAD, n)):
+					_four_wheel[k] = 1
+			elif will > 0.5:
 				var angle := get_angle(road_peak, full_angle_deg, sweeper_share)
 				if spec != null:
 					angle = minf(angle, get_angle_power_can_hold(spec, line_peak, query.sample_slope_at((i + j) * 0.5 * STEP_M)))
@@ -113,6 +121,10 @@ func angle_at(dist_m: float) -> float:
 	var f := clampf(dist_m / STEP_M, 0.0, _angles.size() - 1.0)
 	var i := int(f)
 	return lerpf(_angles[i], _angles[mini(i + 1, _angles.size() - 1)], f - i)
+
+
+func four_wheel_at(dist_m: float) -> bool:
+	return not _four_wheel.is_empty() and _four_wheel[clampi(int(dist_m / STEP_M), 0, _four_wheel.size() - 1)] == 1
 
 
 func is_slide(dist_m: float) -> bool:

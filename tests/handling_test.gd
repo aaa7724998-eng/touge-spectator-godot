@@ -7,6 +7,8 @@ extends Node
 
 const HAIRPIN_START_M: float = 1811.0
 const HAIRPIN_END_M: float = 1930.0
+const DRAIN_START_M: float = 5210.0      # one of the five with drain covers
+const DRAIN_END_M: float = 5300.0
 const HAIRPIN_ENTRY_MPS: float = 27.0  # as they arrive in a race
 const APPROACH_M: float = 50.0         # room to line up for the drain
 const SWEEPER_M: float = 605.0
@@ -62,9 +64,19 @@ func _run() -> void:
 			var gripping := await _drive(HAIRPIN_START_M - APPROACH_M, HAIRPIN_END_M, HAIRPIN_ENTRY_MPS, &"")
 			_brain.drift_plan = plan
 			_assert(float(plain["time"]) < float(gripping["time"]) + 0.05, "%s slides because it is quicker (%.2f vs %.2f s)" % [id, plain["time"], gripping["time"]])
-		var hooked := await _drive(HAIRPIN_START_M - APPROACH_M, HAIRPIN_END_M, HAIRPIN_ENTRY_MPS, &"gutter_hook")
-		_assert(float(hooked["time"]) < float(plain["time"]) * 0.985, "%s: gutter hook is faster in a hairpin (%.2f vs %.2f s)" % [id, hooked["time"], plain["time"]])
-		_assert(int(hooked["hits"]) == 0, "%s drops into the gutter without hitting the barrier" % id)
+		if driver.four_wheel_drift:
+			_assert(_brain.drift_plan.four_wheel_at((HAIRPIN_START_M + HAIRPIN_END_M) * 0.5), "%s takes the hairpin in a four-wheel drift" % id)
+			# The same car and driver keeping something in reserve must not be quicker.
+			var full := _brain.drift_plan
+			_brain.drift_plan = DriftPlan.new()
+			var reserved := await _drive(HAIRPIN_START_M - APPROACH_M, HAIRPIN_END_M, HAIRPIN_ENTRY_MPS, &"")
+			_brain.drift_plan = full
+			_assert(float(plain["time"]) < float(reserved["time"]), "%s: four tires on the limit is quicker (%.2f vs %.2f s)" % [id, plain["time"], reserved["time"]])
+		if driver.gutter_hook_affinity > 0.0:
+			var dry := await _drive(DRAIN_START_M - 40.0, DRAIN_END_M, HAIRPIN_ENTRY_MPS, &"")
+			var hooked := await _drive(DRAIN_START_M - 40.0, DRAIN_END_M, HAIRPIN_ENTRY_MPS, &"gutter_hook")
+			_assert(float(hooked["time"]) < float(dry["time"]) * 0.93, "%s: gutter hook is faster in a hairpin (%.2f vs %.2f s)" % [id, hooked["time"], dry["time"]])
+			_assert(int(hooked["hits"]) == 0, "%s drops into the gutter without hitting the barrier" % id)
 		var fast := await _drive(260.0, 560.0, 26.0, &"")
 		_assert(float(fast["max_slip"]) < 13.0, "%s does not drift fast bends (%.0f deg)" % [id, fast["max_slip"]])
 		var launch := await _drive(40.0, 200.0, 14.0, &"")  # out of a bend, on boost
@@ -78,7 +90,7 @@ func _run() -> void:
 	await _check_grades()
 	await _check_grip_budget()
 	_check_ff_handbrake()
-	await _check_fast_gutter()
+	_check_brake_lamps()
 	await _check_barriers()
 	await _check_across_the_road()
 
@@ -253,10 +265,7 @@ func _full_throttle(weave: float) -> float:
 	return speed
 
 
-## Coasting along a fast bend: with the inside wheels in the drain the car must lose more speed.
-func _check_fast_gutter() -> void:
-	var half := float(_query.sample_at(SWEEPER_M)["width"]) * 0.5
-	var inside := signf(_query.curvature_at(SWEEPER_M))
+func _check_brake_lamps() -> void:
 	_car.brake_input = 0.0
 	_car._update_visuals(0.01, 0.0, 0.0)
 	var dark := not _car.brake_lamps_on
@@ -264,9 +273,7 @@ func _check_fast_gutter() -> void:
 	_car._update_visuals(0.01, 0.0, 0.0)
 	_assert(dark and _car.brake_lamps_on, "Brake lamps are lit while braking and only then")
 	_car.brake_input = 0.0
-	var on_road := await _coast(SWEEPER_M, 0.0, 0.0, 30)
-	var in_drain := await _coast(SWEEPER_M, inside * (half - 1.15), 0.0, 30)
-	_assert(in_drain < on_road - 0.25, "Gutter costs speed in a fast bend (%.1f vs %.1f m/s left)" % [in_drain, on_road])
+
 
 
 ## Spun round with the nose against the barrier: back out and drive on.

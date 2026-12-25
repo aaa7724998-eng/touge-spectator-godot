@@ -28,7 +28,7 @@ func _ready() -> void:
 			query.set_direction(direction)
 			for base in WorldSim.drivers:
 				var driver := base.for_direction(direction == RaceRule.Direction.DOWNHILL)
-				for in_drain: bool in [false, true]:
+				for in_drain: bool in ([false, true] if driver.gutter_hook_affinity > 0.0 and track.sectors.any(func(s: TrackSector) -> bool: return s.gutter_side != TrackSector.GutterSide.NONE) else [false]):
 					out["cars"][PracticedLines.get_key(base.driver_id, direction, in_drain)] = _describe(query, driver, in_drain)
 		var file := FileAccess.open("res://build/practice_%s.json" % track.track_id, FileAccess.WRITE)
 		file.store_string(JSON.stringify(out))
@@ -39,7 +39,7 @@ func _ready() -> void:
 func _describe(query: TrackQueryService, driver: DriverProfile, in_drain: bool) -> Dictionary:
 	var spec := WorldSim.get_vehicle_by_id(driver.default_vehicle_id)
 	var tires := SimcadeTireModel.new()
-	var slides := driver.preferred_style != DriverProfile.DrivingStyle.GRIP and not in_drain
+	var slides := driver.preferred_style != DriverProfile.DrivingStyle.GRIP and (driver.four_wheel_drift or not in_drain)
 	var angles := DriftPlan.for_driver(query, driver, spec, RacingLinePlanner.get_style_line(driver.preferred_style)) if slides else DriftPlan.new()
 	var clearance := CLEARANCE_M + (SLIDE_CLEARANCE_M if driver.drift_bias > 0.7 else 0.0)
 	var car := {"x": [], "z": [], "rx": [], "rz": [], "lo": [], "hi": [], "mu": [], "slope": [], "slip": [], "drain": [], "rail": [], "accel": []}
@@ -69,7 +69,7 @@ func _describe(query: TrackQueryService, driver: DriverProfile, in_drain: bool) 
 				car["hi" if side == 1 else "lo"][-1] = signf(curvature) * (float(sample["width"]) * 0.5 - DRAIN_ROOM_M)
 		car["drain"].append(signf(curvature) * (float(sample["width"]) * 0.5 - TrackQueryService.GUTTER_LINE_MARGIN_M))
 		car["rail"].append(rail)
-		car["mu"].append(mu * RaceForm.CRUISE_EFFORT * RaceForm.CRUISE_EFFORT)
+		car["mu"].append(mu * pow(RacingLinePlanner.get_edge(driver), 2.0) if angles.four_wheel_at(at) else mu * RaceForm.CRUISE_EFFORT * RaceForm.CRUISE_EFFORT)
 	car["brake"] = RacingLinePlanner.get_planned_decel(driver, spec, tires)
 	car["traction"] = SimcadeTireModel.get_drive_limit(spec)
 	car["rear_share"] = 1.0 - spec.front_weight   # a slide drags this much of the grip backwards

@@ -126,6 +126,7 @@ SECTOR_FAST_SWEEPERS,高速連續彎,High-Speed Sweepers
 SECTOR_CLIFF_ES,斷崖 S 彎道,Cliffside S-Bends
 SECTOR_HAIRPINS_UPPER,連續五連髮夾（上段）,Upper Hairpins
 SECTOR_HAIRPINS_LOWER,水溝蓋五連髮夾（下段）,Gutter Hairpins
+SECTOR_HAIRPINS_LAST,連續髮夾（下段）,Lower Hairpins
 SECTOR_BLIND_CREST,盲彎險坡,Blind Crest Drop
 SECTOR_LONG_STRAIGHT,全開長直線,Flat-Out Straight
 SECTOR_MEDIUM_BENDS,中速連續彎,Medium Bends
@@ -175,7 +176,7 @@ QUOTE_NAKAZATO_ATK,靠甩尾怎麼可能贏得過我的抓地力！出來一戰�
 QUOTE_NAKAZATO_DEF,想過我這關？先問問我的 R32 吧！,Wanna pass? Ask my R32 first!
 QUOTE_SHINGO_ATK,膽小鬼不敢跟我的膠帶死鬥嗎？別逃啊！,Too scared for a deathmatch? Don't run!
 QUOTE_SHINGO_DEF,這條山道的內線，寸步不讓！,Not giving up a single inch on the inside!
-QUOTE_KOGASHIWA_ATK,水溝蓋不是你的專利，讓我見識真正的秋名！,You don't own the gutter—show me the real Akina!
+QUOTE_KOGASHIWA_ATK,下坡不是你的專利，讓我見識真正的秋名！,You don't own the downhill—show me the real Akina!
 QUOTE_KOGASHIWA_DEF,中置引擎的切彎速度，你跟得上嗎？,Can you match a mid-engine's apex speed?
 TAPE_TITLE,戰力分析與跑法對比,TALE OF THE TAPE
 TAPE_STAT_POWER,馬力扭力,POWER
@@ -191,7 +192,7 @@ TAPE_AUTO_START_FMT,開始觀戰 (%d),START (%d)
 SIG_FUJIWARA,慣性甩尾 · 水溝蓋跑法 · 關燈偷襲,Inertia Drift · Gutter Hook · Blind Attack
 SIG_NAKAZATO,極限抓地 · 晚煞車切入 · 四驅彈射,Pure Grip · Late Braking · AWD Surge
 SIG_SHINGO,前驅硬煞 · 內線卡位 · 路線封鎖,Hard Trail-Brake · Inside Dive · Blocking
-SIG_KOGASHIWA,中置轉向 · 貼溝切彎 · 混合甩尾,Mid-Engine Rotate · Gutter Line · Hybrid
+SIG_KOGASHIWA,中置轉向 · 四輪滑移 · 混合甩尾,Mid-Engine Rotate · High-Angle Slide · Hybrid
 POST_TITLE,賽後戰報與精彩回顧,RACE RESULTS & HIGHLIGHTS
 POST_PEAK_SPEED,最高時速,TOP SPEED
 POST_PEAK_SLIP,最大滑移角,MAX SLIP
@@ -223,6 +224,7 @@ MOVE_SWITCHBACK,由外切內！交叉反超！,SWITCHBACK!
 MOVE_UNDERSTEER,煞車太晚！轉向不足！,BRAKED TOO LATE — WASHED WIDE!
 MOVE_ALL_OUT,最後關頭！全力一搏！,ALL OUT TO THE LINE!
 MOVE_CRACKED,壓力爆表！大失誤！,CRACKED UNDER PRESSURE!
+STYLE_FOUR_WHEEL,四輪甩尾,4-WHEEL DRIFT
 STYLE_RALLY,拉力走線,RALLY LINE
 HUD_PRESSURE_SHORT,壓力,STRESS
 MOVE_DRIFT_BLOCK,橫車封內線！,SIDEWAYS! INSIDE SHUT!

@@ -52,8 +52,6 @@ const BLOCK_SHIFT_M: float = 1.5
 const BLOCK_KEEP_M: float = 0.9            # never blocks closer to the edge than this
 ## FF cure for understeer: a short pull on the handbrake swings the tail out and the nose in, and
 ## the throttle, on the front wheels, pulls the car straight again.
-const LEFT_FOOT_BRAKE: float = 0.34       # holds the nose down...
-const LEFT_FOOT_THROTTLE: float = 1.0     # ... while the right foot stays flat and spins the rear loose
 const SET_SLIDING_S: float = 0.7
 const SET_SLIDING_SHARE: float = 0.55     # of the angle: from there the tail comes round by itself
 const SLIDE_COST_MPS: float = 3.0        # speed they give away at most to get the tail moving
@@ -72,6 +70,7 @@ const NATURAL_SLIP_RAD: float = 0.10      # a gripping car points this far off i
 const MOST_OFF_RAD: float = 0.16
 const SLIP_SPRING: float = 36.0           # 1/s², gathering up or holding an angle
 const YAW_DAMPING: float = 12.0           # 1/s
+const FOUR_WHEEL_SURE: float = 0.995
 const SURE_SHARE: float = 0.93            # of the front grip: what everybody can use without thinking
 const RUN_OFF_M: float = TrackQueryService.FINISH_RUN_OFF_M          # past the finish line: brake, then park before the road ends
 
@@ -177,7 +176,9 @@ func setup(
 		var own := practiced.get_line(id, query.active_direction, query.total_length_m) if practiced != null else PackedFloat32Array()
 		if not own.is_empty():
 			_line = query.add_line(own, PracticedLines.STEP_M)
-			_drain_line = query.add_line(practiced.get_line(id, query.active_direction, query.total_length_m, true), PracticedLines.STEP_M)
+			var in_drain := practiced.get_line(id, query.active_direction, query.total_length_m, true)
+			if not in_drain.is_empty():
+				_drain_line = query.add_line(in_drain, PracticedLines.STEP_M)
 		drift_plan = DriftPlan.for_driver(query, driver_profile, v.vehicle_spec, _line)
 		_survey_road()
 	evaluator.reset()
@@ -557,6 +558,7 @@ func _physics_process(delta: float) -> void:
 	if vehicle.is_gutter_hooked and not _gutter_blocked and TrackQueryService.hairpin_factor(absf(track_query.curvature_at(vehicle.track_progress_m + 6.0))) > 0.5:
 		gutter_goal = 1.0  # never climbs out in the middle of the bend
 	_gutter_weight = move_toward(_gutter_weight, gutter_goal, delta * (1.1 if gutter_goal > 0.0 else (3.0 if _gutter_blocked else 1.0)))
+	vehicle.hooks_drain = _gutter_weight > 0.5
 	# Getting past means braking later than they do.
 	var speed_style := active_maneuver_id
 	if speed_style == &"" and pass_plan.is_active():
@@ -682,17 +684,15 @@ func _physics_process(delta: float) -> void:
 		vehicle.drift_phase_name = &"RALLY"
 
 	# Dynamic style badge
-	if vehicle.is_drifting or drift_phase == DriftPhase.SUSTAIN:
+	vehicle.on_four_wheels = drift_plan.four_wheel_at(vehicle.track_progress_m) and abs_curv_now > 0.02 and vehicle.grip_use > 0.9
+	if vehicle.on_four_wheels:
+		active_style_key = "STYLE_FOUR_WHEEL"
+	elif vehicle.is_drifting or drift_phase == DriftPhase.SUSTAIN:
 		active_style_key = "STYLE_DRIFT"
 	elif rallying:
 		active_style_key = "STYLE_RALLY"
 	else:
 		active_style_key = "STYLE_GRIP"
-
-	# The left foot does what others need the handbrake for.
-	var left_foot := want_handbrake and driver_profile.left_foot_braking
-	if left_foot:
-		want_handbrake = false
 
 	# --- STEERING: bend the path of travel onto the line, then add the slip the tires need for it
 	var steer := _compute_steer()
@@ -737,7 +737,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			throttle = minf(throttle, 0.2)  # not drifting: lift until the tail is back in line
 
-	if absf(target_slip_deg) > 6.0 and not left_foot and absf(vehicle.slip_angle_deg) > 5.0 and brake < 0.05 and vehicle.vehicle_spec.front_torque_ratio < 0.5:
+	if absf(target_slip_deg) > 6.0 and absf(vehicle.slip_angle_deg) > 5.0 and brake < 0.05 and vehicle.vehicle_spec.front_torque_ratio < 0.5:
 		# Sideways, the right foot balances the car; too fast for the line, it only gives less.
 		throttle = _get_slide_throttle() * clampf(1.0 + speed_err * 0.08, 0.6, 1.1)
 		vehicle.drive_room = maxf(vehicle.drive_room, throttle)
@@ -753,10 +753,6 @@ func _physics_process(delta: float) -> void:
 	if drift_phase == DriftPhase.NONE and absf(vehicle.current_curvature) > 0.012:
 		var washed := (_planned_lat(vehicle.track_progress_m) + _lat_shift - vehicle.lateral_offset_m) * signf(vehicle.current_curvature)
 		throttle *= 1.0 - smoothstep(WASHED_FROM_M, WASHED_FULL_M, washed) * smoothstep(0.85, 0.97, vehicle.grip_use)
-
-	if left_foot:
-		throttle = LEFT_FOOT_THROTTLE
-		brake = maxf(brake, LEFT_FOOT_BRAKE)
 
 	if vehicle.wall_recovery_s > 0.0:
 		throttle = minf(throttle, lerpf(0.25, 1.0, vehicle.vehicle_spec.knock_resistance))
@@ -970,10 +966,11 @@ func _compute_steer() -> float:
 	var inertia := spec.mass_kg * TougeVehicle.YAW_INERTIA_PER_KG
 	var front_n := (vehicle.rear_side_n * to_rear + inertia * spin_up) / to_front
 	var share := front_n / vehicle.front_grip_n
-	var slip_needed := SimcadeTireModel.get_slip_for(clampf(share, -SURE_SHARE, SURE_SHARE))
+	var sure := FOUR_WHEEL_SURE if drift_plan.four_wheel_at(vehicle.track_progress_m) else SURE_SHARE
+	var slip_needed := SimcadeTireModel.get_slip_for(clampf(share, -sure, sure))
 	# Asking for more than the front has: who knows the car stops there, who does not keeps winding
 	# on lock, and the tires let go. That is understeer.
-	slip_needed += signf(share) * minf(maxf(absf(share) - SURE_SHARE, 0.0) * 2.0, lerpf(1.2, 0.1, driver_profile.car_feel))
+	slip_needed += signf(share) * minf(maxf(absf(share) - sure, 0.0) * 2.0, lerpf(1.2, 0.1, driver_profile.car_feel))
 	# The rest of the slide is the right foot's: see _get_slide_throttle().
 	_side_wanted_n = spec.mass_kg * (curvature * speed * speed - vehicle.rail_accel) - cos(body_slip) * inertia * spin_up / to_front
 

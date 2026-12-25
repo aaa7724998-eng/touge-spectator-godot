@@ -92,7 +92,7 @@ func evaluate(
 				newly_triggered = true
 
 		# 1. Gutter Hook (水溝蓋跑法！)
-		if active_maneuver == &"" and sector != null and sector.gutter_side != TrackSector.GutterSide.NONE and abs_curv > GUTTER_MIN_CURVATURE and dist_to_peak > 32.0 and dist_to_peak < 70.0:
+		if active_maneuver == &"" and driver.gutter_hook_affinity > 0.0 and sector != null and sector.gutter_side != TrackSector.GutterSide.NONE and abs_curv > GUTTER_MIN_CURVATURE and dist_to_peak > 32.0 and dist_to_peak < 70.0:
 			var side_ok := (
 				sector.gutter_side == TrackSector.GutterSide.BOTH
 				or (sector.gutter_side == TrackSector.GutterSide.LEFT and signed_curv < 0.0)

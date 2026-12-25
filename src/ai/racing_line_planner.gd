@@ -12,7 +12,9 @@ const BRAKE_LOOKAHEAD_M: float = 132.0
 const PROFILE_STEP_M: float = 3.0
 const CONTROL_LAG_S: float = 0.10         # from deciding to the car doing it
 
-const GUTTER_RAIL_SHARE: float = 0.55      # share of the drain's pull drivers dare to count on
+const MASTER_FEEL: float = 0.95            # car_feel of somebody who always finds the limit
+const EDGE_LOST: float = 1.4               # speed share the others keep back per car_feel missing
+const GUTTER_RAIL_SHARE: float = 0.75      # share of the drain's pull drivers dare to count on
 const CLIMB_GRADE: float = 0.03
 
 
@@ -20,6 +22,11 @@ const CLIMB_GRADE: float = 0.03
 ## has to be fed with power, and downhill the mountain feeds it.
 static func get_slide_will(driver: DriverProfile, slope: float) -> float:
 	return 1.0 - smoothstep(0.0, CLIMB_GRADE, slope) if driver.drifts_downhill_only else 1.0
+
+
+## How close to all four tires' limit this driver holds a four-wheel drift. The master: exactly on it.
+static func get_edge(driver: DriverProfile) -> float:
+	return minf(1.0 - (MASTER_FEEL - driver.car_feel) * EDGE_LOST, 1.0)
 
 
 static func get_style_line(style: DriverProfile.DrivingStyle) -> TrackQueryService.Line:
@@ -46,6 +53,8 @@ static func get_rail_grip(sector: TrackSector, driver: DriverProfile) -> float:
 ## with this weight on these tires on this grade, times how much of it the driver dares to use.
 static func get_corner_grip(query: TrackQueryService, at: float, driver: DriverProfile, spec: VehicleSpec, tires: SimcadeTireModel, slides: DriftPlan = null) -> float:
 	var slope := query.sample_slope_at(at)
+	if slides != null and slides.four_wheel_at(at):
+		return spec.get_balanced_limit(slope) * tires.get_tire_grip_multiplier() * (tires.get_front_wear_grip() + tires.get_rear_wear_grip()) * 0.5
 	return spec.get_corner_limit(slope, slides != null and slides.is_slide(at)) * tires.get_tire_grip_multiplier() * minf(tires.get_front_wear_grip(), tires.get_rear_wear_grip()) * driver.get_limit_share()
 
 
@@ -115,7 +124,9 @@ static func compute_target_state(
 		if curv > 0.002:
 			var mu := get_corner_grip(query, at, driver, spec, tires, slides) * surface_mu
 			mu += get_rail_grip(sector, driver) * gutter_weight * tight
-			v_corner = minf(MAX_SPEED_MPS, sqrt(mu * GRAVITY / curv) * pace_mult * lerpf(1.0, feel, off_line))
+			# A four-wheel drift is the whole of the tires, always: no reserve, and nothing more when all out.
+			var pace := minf(pace_mult / RaceForm.CRUISE_EFFORT, get_edge(driver)) if slides != null and slides.four_wheel_at(at) else pace_mult
+			v_corner = minf(MAX_SPEED_MPS, sqrt(mu * GRAVITY / curv) * pace * lerpf(1.0, feel, off_line))
 			if active_maneuver == &"final_gamble":
 				v_corner *= 1.02
 		if early > 0.0:

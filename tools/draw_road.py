@@ -24,8 +24,11 @@ KINDS = {
     "SECTOR_C121": (4, 72, 8.7, .60, .98, 3, .36, 0),
     "SECTOR_HAIRPINS": (4, 70, 8.7, .60, .98, 3, .36, 0),
     "SECTOR_HAIRPINS_UPPER": (4, 72, 8.7, .60, .98, 3, .36, 0),
+    "SECTOR_HAIRPINS_LAST": (4, 68, 8.7, .60, .98, 3, .36, 0),
     "SECTOR_HAIRPINS_LOWER": (4, 68, 8.7, .60, .98, 3, .36, 0),
 }
+
+DRAINED = "SECTOR_HAIRPINS_LOWER"   # the drain covers: Akina's five hairpins, and only Takumi knows them
 
 # road: (length m, tire_wear_mult, [(sector, grade, [points])...]). Tight bends are half as steep.
 ROADS = {
@@ -53,7 +56,7 @@ ROADS = {
         ("SECTOR_HAIRPINS", -.09, [(289, 277), (290, 300), (283, 315, H), (281, 295), (276, 283), (275, 264, H), (270, 292), (262, 302), (240, 302)]),
         ("SECTOR_CLIFF_ES", -.085, [(219, 315, H), (221, 290, H), (205, 301), (198, 312), (181, 340, H), (179, 318), (170, 303)]),
         ("SECTOR_CLIMB", -.10, [(160, 306), (158, 320), (150, 332), (147, 345), (134, 354), (129, 369), (119, 380)]),
-        ("SECTOR_HAIRPINS_LOWER", -.085, [(113, 393, H), (108, 374, H), (93, 398, H), (91, 379, H), (80, 402, H)]),
+        ("SECTOR_HAIRPINS_LAST", -.085, [(113, 393, H), (108, 374, H), (93, 398, H), (91, 379, H), (80, 402, H)]),
         ("SECTOR_START_STRAIGHT", -.05, [(70, 385), (55, 380), (30, 385)]),
     ]),
     "irohazaka": (5130, .42, [
@@ -65,7 +68,7 @@ ROADS = {
         ("SECTOR_CLIFF_ES", -.09, [(537, 72), (515, 105), (497, 117), (484, 134), (512, 136), (532, 108), (538, 94), (571, 77)]),
         ("SECTOR_HAIRPINS", -.10, [(579, 47, H), (577, 76), (549, 104, H), (587, 88, H), (559, 119, H), (578, 105, H), (571, 145, H), (584, 116, H), (585, 140), (594, 160)]),
         ("SECTOR_FAST_SWEEPERS", -.085, [(560, 156, H), (578, 170), (603, 172), (645, 187), (662, 210)]),
-        ("SECTOR_HAIRPINS_LOWER", -.085, [(690, 215, H), (666, 222), (680, 232), (722, 211), (705, 170, H), (728, 201, H), (721, 160, H), (740, 210, H), (743, 160, H)]),
+        ("SECTOR_HAIRPINS_LAST", -.085, [(690, 215, H), (666, 222), (680, 232), (722, 211), (705, 170, H), (728, 201, H), (721, 160, H), (740, 210, H), (743, 160, H)]),
         ("SECTOR_FINISH_SPRINT", -.045, [(757, 200), (790, 204), (830, 222), (880, 222), (905, 235), (920, 255), (950, 270), (978, 308)]),
     ]),
     # Up over the crest and down again, twice as much straight as anything else.
@@ -208,7 +211,7 @@ gutter_side = %d
 gutter_hook_grip_bonus = %.2f
 has_blind_crest = %s
 has_trackside_camera = true
-''' % (i, i, kind, at, at + size, k[0], k[1], k[2], k[3], sum(p[1] * p[3] for p in pieces if p[0] == i) / size, k[4], k[5], k[6], "true" if k[7] else "false"))
+''' % (i, i, kind, at, at + size, k[0], k[1], k[2], k[3], sum(p[1] * p[3] for p in pieces if p[0] == i) / size, k[4], k[5] if kind == DRAINED else 0, k[6] if kind == DRAINED else 0, "true" if k[7] else "false"))
         at += size
     head = re.sub(r"load_steps=\d+", "load_steps=%d" % (len(sectors) + 4), head)
     numbers = ", ".join("%d, %d, %s, %.3f" % (s, l, ("%.1f" % r).rstrip("0").rstrip("."), g) for s, l, r, g in pieces)

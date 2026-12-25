@@ -30,7 +30,7 @@ before anything about two cars is tuned. Never balance win rates by making a car
   leader (following / passing), bumps, side by side, walls. `duel_lab.tscn -- --tracks=myogi --trace=nakazato,fujiwara`
   prints one chase as text. Use it before the balance gate when touching anything about two cars.
 - `GODOT=godot tools/run_practice.sh` (numpy, numba): each driver relearns their own fastest line on every road
-  (5 minutes; add a driver id for one of them). Re-run after changing a road, a car's grip/power/brakes or a style, and
+  (2 minutes; add a driver id for one of them). Re-run after changing a road, a car's grip/power/brakes or a style, and
   commit the `*_practiced.tres`.
 - Headless cannot see rendering: for UI or visual work, also take a real screenshot.
 
@@ -52,6 +52,15 @@ before anything about two cars is tuned. Never balance win rates by making a car
   throttle only (`AIDriverBrain._compute_steer()`, `_get_slide_throttle()`). Nobody slides for show: `tools/learn_slides.py`
   has each drifter take every bend both ways and keeps the slide only where the clock says so (`gripped` in
   `*_practiced.tres`). Never test for slide angles, test that sliding is quicker
+- `DriverProfile.four_wheel_drift` (Takumi, Kogashiwa): front and rear tires on their peak at the same moment, understeer and
+  oversteer in balance. They drive for `get_balanced_limit()` (both axles full) where others stop at the first axle that
+  gives up. How close they hold it is `RacingLinePlanner.get_edge()` (from `car_feel`): Takumi exactly, Kogashiwa less. No extra
+  grip: the tires are everybody's, and asking for more costs time (tried). The car's angle is whatever comes out, about
+  10 degrees. Planned big angles (`DriftPlan` slides, `SLIDERS` in `run_practice.sh`) were slower; nobody uses them now
+- Drain covers: only Akina's five lower hairpins have them and only Takumi hooks them, downhill (`gutter_hook_affinity`).
+  He barely brakes, and the drain pulls the car round like a rail (`TougeVehicle` `GUTTER_*`). Do not spread it: it is worth seconds
+- A new driver: a `.tres` in `resources/drivers` and `resources/vehicles`, both listed in `WorldSim`, honest car data, a style
+  and `car_feel`; then practise, solo lab, gates
 - `RacingLinePlanner.compute_target_state()`: backward speed profile on the friction circle. It is the dearest code in the
   game, so the brain replans every `PLAN_EVERY_TICKS` only. Phones have about 8 ms per tick for everything.
 - `AIDriverBrain._get_wall_ease()`: lift when the tail is carried towards the barrier
@@ -75,18 +84,18 @@ before anything about two cars is tuned. Never balance win rates by making a car
 - No personal buffs. If somebody wins the wrong road, look for physics or a rule that is wrong, then at the car's data
   (weight, balance, tires, brakes, torque). A driver differs in style, nerves and `get_limit_share()` (from `car_feel`)
 - The four, on purpose: Takumi drifts downhill only (`drifts_downhill_only`, by the slope under
-  the car on mixed roads: `get_slide_will()`), starts slides by left-foot braking, is slow to
-  gain speed but keeps it (light car, short braking, sliding out of hairpins under power). Nakazato's GT-R washes out unless
+  the car on mixed roads: `get_slide_will()`), always in a four-wheel drift, is slow to
+  gain speed but keeps it (light car, short braking). Nakazato's GT-R washes out unless
   slowed (59 % of a heavy car on its front tires) and wins it back on the straights. Shingo's FF shrugs off knocks (`knock_resistance`) and cures
   understeer with the handbrake, then throttle; climbing, neither works (the slope takes weight off the nose), so he is weak uphill.
-  Kogashiwa slides or grips as needed, at big angles without losing speed
+  Kogashiwa four-wheel drifts everywhere, up and down, but not as close to the limit
 - `AIDriverBrain._shut_the_door()`: one block per corner, over once the chaser's nose reaches the leader's rear wheel;
   drift drivers shut hairpins by going sideways
 - Judge passing by the side-by-side numbers in the balance gate (measured from positions), not by move counts:
   those are only intentions
 - `TougeVehicle.ROLLING_LOSS` is the only linear damping (mode REPLACE): Godot otherwise adds its own 0.1 and the cars
   hunt between two gears on every straight. Tune engines against this value
-- `TougeVehicle` `WALL_*` and `GUTTER_*`: a rub is cheap, a hit is not; the drain helps in slow hairpins only
+- `TougeVehicle` `WALL_*`: a rub is cheap, a hit is not
 - `TougeTrackBuilder`: turns `segments` into a road and its mountain
 - `resources/vehicles/*.tres`: weight, balance, wheelbase, tires, brakes (`brake_heat_kj_per_k`), torque.
   `resources/drivers/*.tres`: personality

@@ -159,6 +159,16 @@ static func _get_rolled(spec: VehicleSpec, is_front: bool, axle_load_n: float, s
 	return minf(absf(side_g) * spec.mass_kg * 9.81 * spec.cg_height_m / TRACK_M * stiff, axle_load_n * 0.48)
 
 
+## The most four tires hold together at a steady speed, in g: what a car corners with when neither axle
+## has anything left over.
+static func get_balanced_limit(spec: VehicleSpec, slope: float) -> float:
+	var weight := spec.mass_kg * 9.81
+	var grip := 0.0
+	for is_front: bool in [true, false]:
+		grip += get_axle_grip(spec, is_front, weight * get_axle_share(spec, is_front, slope), 1.05)
+	return sqrt(maxf(grip * grip - pow(weight * slope, 2.0), 1.0)) / weight
+
+
 ## How hard this car can corner at a steady speed on this grade, in g: the axle that gives up first
 ## decides. The front one: understeer. The rear one: oversteer.
 static func get_corner_limit(spec: VehicleSpec, slope: float, sliding: bool = false) -> float:
