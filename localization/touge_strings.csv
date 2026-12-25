@@ -265,3 +265,35 @@ HUD_PRESSURE_SHORT,壓力,STRESS
 MOVE_DRIFT_BLOCK,橫車封內線！,SIDEWAYS! INSIDE SHUT!
 MOVE_HANDBRAKE_TURN,手煞車甩入彎！,HANDBRAKE TURN!
 POST_WINNER,勝者,WINNER
+DRIVER_NAGISA,汐崎渚,Nagisa Shiozaki
+DRIVER_NAGISA_NICK,潮風的節拍,Rhythm of the Tide
+DRIVER_REIJI,九鬼玲司,Reiji Kuki
+DRIVER_REIJI_NICK,紫煙狂舞,Violet Smoke
+DRIVER_TOMA,霜月冬馬,Toma Shimotsuki
+DRIVER_TOMA_NICK,雪國的除雪車,The Snowplough
+DRIVER_SAYO,夏目小夜,Sayo Natsume
+DRIVER_SAYO_NICK,下班後的手術刀,After-Hours Scalpel
+TEAM_SHIONARI,潮鳴夜航,Shionari Night Tide
+TEAM_SHIMONAKI,霜鳴雪組,Shimonaki Snow Crew
+CAR_NA6,Roadster NA6CE (FR),Roadster NA6CE (FR)
+CAR_S15,Silvia Spec-R S15 (FR),Silvia Spec-R S15 (FR)
+CAR_GC8,Impreza WRX GC8 (4WD),Impreza WRX GC8 (4WD)
+CAR_DC2,Integra Type R DC2 (FF),Integra Type R DC2 (FF)
+QUOTE_NAGISA_ATK,油門不用催，浪來的時候跟著走就好。,No need to force it. I just go when the wave comes.
+QUOTE_NAGISA_DEF,這片海我聽了十年，你才剛到吧？,I have listened to this sea for ten years. You just got here.
+QUOTE_REIJI_ATK,別眨眼，煙散掉的時候我已經在前面了。,Do not blink. When the smoke clears I am in front.
+QUOTE_REIJI_DEF,跟太近的話，看到的就只有煙喔。,Follow too closely and smoke is all you will see.
+QUOTE_TOMA_ATK,乾的路面？太奢侈了。,Dry road? What a luxury.
+QUOTE_TOMA_DEF,冬天能開的路，夏天沒有理由讓。,A road I hold in winter I will not give up in summer.
+QUOTE_SAYO_ATK,明天早班，所以我們快點結束吧。,I work the early shift. Let us get this over with.
+QUOTE_SAYO_DEF,你的煞車點，剛剛晚了兩公尺。,You braked two metres late just now.
+SIG_NAGISA,輕量敞篷 · 帶著速度過彎 · 晚煞車,Light Roadster · Carries Speed · Late Braking
+SIG_REIJI,大角度甩尾 · 渦輪白煙 · 強攻外線,Big Angles · Turbo Smoke · Around the Outside
+SIG_TOMA,四驅走線 · 沉穩封線 · 出彎拉開,AWD Lines · Calm Blocking · Strong Exits
+SIG_SAYO,前驅精準走線 · 高轉引擎 · 零失誤,Precise FF Lines · High Revs · No Mistakes
+TRACK_SHIONARI,潮鳴崖,Shionari Cliffs
+TRACK_SHIMONAKI,霜鳴峠,Shimonaki Pass
+TRACK_SHIONARI_REGION,虛構・海岸線,Fictional coast
+TRACK_SHIMONAKI_REGION,虛構・雪國,Fictional snow country
+TRACK_SHIONARI_TACTIC,海崖關鍵：高速彎一路接到海邊，誰敢不收油，誰就留在前面。,Fast bends down to the sea: whoever dares to stay on the throttle stays in front.
+TRACK_SHIMONAKI_TACTIC,雪嶺關鍵：先爬上雪線，再一路髮夾彎下來，半場之後情勢會翻轉。,Up to the snow line then down through hairpins: the second half turns the race around.

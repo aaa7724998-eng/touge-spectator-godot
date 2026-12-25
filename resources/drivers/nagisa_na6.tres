@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="DriverProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/schemas/driver_profile.gd" id="1_schema"]
+
+[resource]
+script = ExtResource("1_schema")
+driver_id = &"nagisa"
+name_key = "DRIVER_NAGISA"
+nickname_key = "DRIVER_NAGISA_NICK"
+team_key = "TEAM_SHIONARI"
+home_pass_id = &"shionari"
+default_vehicle_id = &"na6_fr"
+accent_color = Color(0.20, 0.78, 0.66, 1)
+page_color = Color(0.62, 0.42, 0.10, 1)
+aggression = 0.58
+focus = 0.86
+composure_under_pressure = 0.82
+overtaking_appetite = 0.78
+risk_tolerance = 0.6
+base_mistake_probability = 0.02
+preferred_style = 2
+drift_bias = 0.6
+car_feel = 0.9
+blind_attack_affinity = 0.55
+late_brake_affinity = 0.86
+defensive_block_affinity = 0.42

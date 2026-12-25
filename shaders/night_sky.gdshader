@@ -1,7 +1,7 @@
 shader_type sky;
 
 // Stars, a moon and three rows of mountains. Nothing moves, so the sky is drawn from the direction alone.
-uniform vec3 moon_dir = vec3(0.43, 0.67, 0.61);
+uniform vec3 moon_dir = vec3(-0.43, 0.67, 0.61);
 uniform vec4 zenith : source_color = vec4(0.008, 0.013, 0.040, 1.0);
 uniform vec4 horizon : source_color = vec4(0.075, 0.095, 0.200, 1.0);
 uniform vec4 town_glow : source_color = vec4(0.30, 0.17, 0.09, 1.0);

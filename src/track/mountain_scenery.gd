@@ -6,6 +6,7 @@ extends RefCounted
 
 const CHUNK_SAMPLES: int = 120        # 240 m, like the road itself
 const LAMP_EVERY_M: float = 42.0
+const SEA_Y: float = 20.0             # the lowest road lies at 36
 const SEE_PROPS_M: float = 420.0
 const SEE_SMALL_M: float = 190.0
 
@@ -16,6 +17,8 @@ const LOOKS: Dictionary = {
 	&"usui": {"trees": {"cedar": 0.85, "broad": 0.15}, "leaf": Color(0.07, 0.15, 0.07), "ground": Color(0.040, 0.065, 0.040), "ground_two": Color(0.060, 0.070, 0.040), "leaves": 0.35, "leaf_road": Color(0.26, 0.17, 0.07), "density": 0.95},
 	&"akagi": {"trees": {"birch": 0.6, "pine": 0.4}, "leaf": Color(0.36, 0.27, 0.06), "ground": Color(0.090, 0.080, 0.045), "ground_two": Color(0.130, 0.105, 0.055), "leaves": 0.25, "leaf_road": Color(0.58, 0.40, 0.08), "density": 0.70},
 	&"irohazaka": {"trees": {"maple": 0.7, "pine": 0.3}, "leaf": Color(0.50, 0.085, 0.030), "ground": Color(0.100, 0.055, 0.035), "ground_two": Color(0.150, 0.070, 0.035), "leaves": 0.75, "leaf_road": Color(0.62, 0.17, 0.05), "density": 0.85},
+	&"shionari": {"trees": {"pine": 0.35, "broad": 0.30, "rock": 0.35}, "leaf": Color(0.10, 0.16, 0.08), "ground": Color(0.085, 0.080, 0.065), "ground_two": Color(0.055, 0.085, 0.045), "leaves": 0.03, "leaf_road": Color(0.30, 0.24, 0.10), "density": 0.55, "sea": true},
+	&"shimonaki": {"trees": {"snowy": 0.75, "bare": 0.25}, "leaf": Color(0.42, 0.48, 0.58), "ground": Color(0.36, 0.41, 0.52), "ground_two": Color(0.22, 0.25, 0.32), "leaves": 0.0, "leaf_road": Color(0.6, 0.6, 0.6), "density": 0.85, "snow": true},
 }
 
 var _road: TrackQueryService
@@ -60,6 +63,25 @@ func build(root: Node3D, track_id: StringName, road: TrackQueryService, slope_ed
 	var count := road.get_sample_count()
 	for from in range(0, count - 1, CHUNK_SAMPLES):
 		_dress(from, mini(from + CHUNK_SAMPLES, count - 1))
+	if _look.get("sea", false):
+		_pour_sea()
+	if _look.get("snow", false):
+		_root.add_child(Snowfall.new())
+
+
+func _pour_sea() -> void:
+	var middle: Vector3 = _road.get_downhill_sample(_road.get_sample_count() / 2)["pos"]
+	var water := PlaneMesh.new()
+	water.size = Vector2(9000.0, 9000.0)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/night_sea.gdshader")
+	var sea := MeshInstance3D.new()
+	sea.name = "Sea"
+	sea.mesh = water
+	sea.material_override = mat
+	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sea.position = Vector3(middle.x, SEA_Y, middle.z)
+	_root.add_child(sea)
 
 
 ## The mountain side of the road has a wall, the valley side a rail.
@@ -187,6 +209,8 @@ func _make_kit() -> void:
 	_add("maple", _make_leafy(leaf, Color(0.075, 0.050, 0.040), 2.6, 1.15), grown)
 	_add("birch", _make_leafy(leaf, Color(0.46, 0.46, 0.43), 4.2, 0.75), grown)
 	_add("rock", _make_rock(), grown)
+	_add("snowy", _make_conifer(5, 9.0, 1.9, Color(0.24, 0.31, 0.38)), grown)
+	_add("bare", _make_bare_tree(), grown)
 	_add("bush", _make_blob(Vector3(0.0, 0.25, 0.0), Vector3(0.75, 0.55, 0.75), leaf.lerp(Color(0.05, 0.09, 0.04), 0.5), 3), grown)
 
 	var steel := StandardMaterial3D.new()
@@ -300,6 +324,18 @@ static func _make_blob(at: Vector3, size: Vector3, color: Color, count: int) -> 
 		ball.rings = 2
 		var off := Vector3(cos(k * 2.1), 0.0, sin(k * 2.1)) * 0.35 if k > 0 else Vector3.ZERO
 		_paint_in(tool, ball, Transform3D(Basis.IDENTITY.scaled(size * (1.0 - k * 0.15) * 1.6), at + off), color * 0.35, color * 1.2)
+	return tool.commit()
+
+
+static func _make_bare_tree() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bark := Color(0.34, 0.34, 0.34)
+	_paint_in(tool, _make_cylinder(0.14, 0.03, 7.0, 5), Transform3D(Basis.IDENTITY, Vector3.UP * 3.5), bark, bark)
+	for k in range(9):
+		var lean := Basis(Vector3.UP, k * 2.4) * Basis(Vector3.BACK, -0.95)
+		var tall := 2.3 - k * 0.15
+		_paint_in(tool, _make_cylinder(0.05, 0.012, tall, 4), Transform3D(lean, Vector3.UP * (2.2 + k * 0.5) + lean * Vector3.UP * tall * 0.5), bark, bark * 1.5)
 	return tool.commit()
 
 

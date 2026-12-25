@@ -1,0 +1,45 @@
+[gd_resource type="Resource" script_class="VehicleSpec" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://resources/schemas/vehicle_spec.gd" id="1_schema"]
+
+[sub_resource type="Curve" id="Curve_na6"]
+_data = [Vector2(0, 0.5), 0.0, 0.6, 0, 0, Vector2(0.5, 0.88), 0.7, 0.7, 0, 0, Vector2(0.78, 1), 0.0, -0.25, 0, 0, Vector2(1, 0.88), -0.6, 0.0, 0, 0]
+point_count = 4
+
+[resource]
+script = ExtResource("1_schema")
+vehicle_id = &"na6_fr"
+display_name_key = "CAR_NA6"
+chassis_code = "NA6CE"
+body_color = Color(0.10, 0.36, 0.30, 1)
+accent_livery_color = Color(0.86, 0.80, 0.66, 1)
+silhouette_type = &"na6"
+drivetrain = 0
+mass_kg = 930.0
+center_of_mass_offset = Vector3(0, -0.33, 0)
+front_torque_ratio = 0.0
+lsd_lock_factor = 0.65
+peak_torque_nm = 176.0
+idle_rpm = 1000.0
+redline_rpm = 7900.0
+shift_up_rpm = 7600.0
+shift_down_rpm = 4400.0
+torque_curve = SubResource("Curve_na6")
+gear_ratios = PackedFloat32Array(3.14, 1.89, 1.33, 1.0, 0.81)
+final_drive_ratio = 4.6
+has_turbo = false
+turbo_max_boost_mult = 1.0
+turbo_spool_rate = 0.0
+front_weight = 0.52
+cg_height_m = 0.45
+wheelbase_m = 2.265
+front_tire_load_n = 2900.0
+rear_tire_load_n = 2900.0
+front_roll_share = 0.53
+optimal_drift_slip_deg = 27.0
+drift_assist_damping = 0.76
+max_brake_force_n = 12000.0
+brake_bias_front = 0.7
+brake_heat_kj_per_k = 6.2
+visual_roll_multiplier = 1.4
+visual_pitch_multiplier = 1.36

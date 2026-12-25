@@ -79,6 +79,34 @@ const SHAPES: Dictionary = {
 		"lamps": [0.46, 0.97, 0.60, 0.73], "lamp_slant": 0.05, "grille": [0.0, 0.40, 0.60, 0.69], "intake": [0.0, 0.80, 0.21, 0.50],
 		"tails": [0.56, 0.96, 0.70, 0.94], "wing": "twin", "spokes": 5, "rim": Color(0.92, 0.92, 0.90), "vents": true,
 	},
+	&"na6": {
+		"length": 3.97, "width": 1.675, "height": 1.235, "wheelbase": 2.265, "overhang": 0.80,
+		"nose": 0.58, "cowl": Vector2(1.38, 0.86), "roof_front": 1.94, "roof_rear": 2.36, "glass_end": Vector2(2.86, 0.92), "tail": 0.88,
+		"flare": 0.034, "tuck": 0.76, "bow": 0.24, "doors": Vector2(1.44, 2.40), "round": 0.95, "popup": true,
+		"lamps": [0.48, 0.86, 0.45, 0.51], "grille": [0.0, 0.0, 0.0, 0.0], "intake": [0.0, 0.46, 0.24, 0.40],
+		"tails": [0.54, 0.92, 0.62, 0.78], "tail_kind": "round", "wing": "none", "spokes": 7, "rim": Color(0.86, 0.80, 0.62),
+	},
+	&"s15": {
+		"length": 4.445, "width": 1.695, "height": 1.285, "wheelbase": 2.525, "overhang": 0.92,
+		"nose": 0.64, "cowl": Vector2(1.56, 0.89), "roof_front": 2.16, "roof_rear": 2.96, "glass_end": Vector2(3.76, 0.95), "tail": 0.94,
+		"flare": 0.044, "tuck": 0.78, "bow": 0.20, "doors": Vector2(1.60, 2.78), "round": 0.62,
+		"lamps": [0.42, 0.97, 0.53, 0.65], "lamp_slant": 0.06, "grille": [0.0, 0.0, 0.0, 0.0], "intake": [0.0, 0.70, 0.21, 0.43],
+		"tails": [0.50, 0.96, 0.66, 0.83], "wing": "tall", "spokes": 5, "rim": Color(0.92, 0.92, 0.90), "vents": true,
+	},
+	&"gc8": {
+		"length": 4.34, "width": 1.69, "height": 1.405, "wheelbase": 2.52, "overhang": 0.88,
+		"nose": 0.70, "cowl": Vector2(1.38, 0.94), "roof_front": 2.02, "roof_rear": 3.00, "glass_end": Vector2(3.64, 1.00), "tail": 0.98,
+		"flare": 0.040, "tuck": 0.80, "bow": 0.16, "doors": Vector2(1.46, 2.30), "rear_door": 3.04, "round": 0.55,
+		"lamps": [0.46, 0.95, 0.56, 0.69], "lamp_slant": 0.02, "grille": [0.0, 0.40, 0.58, 0.67], "intake": [0.0, 0.84, 0.21, 0.42],
+		"tails": [0.50, 0.95, 0.68, 0.86], "wing": "tall", "spokes": 6, "rim": Color(0.80, 0.62, 0.20), "vents": true,
+	},
+	&"dc2": {
+		"length": 4.395, "width": 1.695, "height": 1.32, "wheelbase": 2.57, "overhang": 0.88,
+		"nose": 0.63, "cowl": Vector2(1.36, 0.88), "roof_front": 2.02, "roof_rear": 2.94, "glass_end": Vector2(3.96, 0.95), "tail": 0.93,
+		"flare": 0.028, "tuck": 0.78, "bow": 0.22, "doors": Vector2(1.46, 2.68), "round": 0.7,
+		"lamps": [0.44, 0.90, 0.50, 0.60], "grille": [0.0, 0.0, 0.0, 0.0], "intake": [0.0, 0.60, 0.23, 0.40],
+		"tails": [0.42, 0.95, 0.66, 0.79], "wing": "low", "spokes": 5, "rim": Color(0.92, 0.92, 0.90),
+	},
 }
 
 

@@ -338,7 +338,14 @@ func _coast(at_m: float, lat_m: float, outward_mps: float, ticks: int) -> float:
 const ROADS: Dictionary = {
 	&"akina": [13, -0.07, -0.1], &"myogi": [2, -0.04, 0.04], &"usui": [4, -0.055, 0.09],
 	&"akagi": [16, -0.09, -0.1], &"irohazaka": [28, -0.09, -0.1],
+	&"shionari": [2, -0.05, 0.02], &"shimonaki": [6, -0.075, 0.075],
 }
+
+
+## Practice waits until the car in the game and the one in tools/four_wheel.py are the same. Whoever is listed here
+## drives the planned racing line. Empty both lists after tools/run_practice.sh.
+const NOT_PRACTICED_DRIVERS: Array[StringName] = [&"nagisa", &"reiji", &"toma", &"sayo"]
+const NOT_PRACTICED_ROADS: Array[StringName] = [&"shionari", &"shimonaki"]
 
 
 func _check_road() -> void:
@@ -374,7 +381,9 @@ func _check_road() -> void:
 		for driver in WorldSim.drivers:
 			for direction: RaceRule.Direction in [RaceRule.Direction.DOWNHILL, RaceRule.Direction.UPHILL]:
 				if track.supports(direction):
-					_assert(not track.practiced.get_line(driver.driver_id, direction, _query.total_length_m).is_empty(), "%s knows %s (direction %d)" % [driver.driver_id, id, direction])
+					var line := track.practiced.get_line(driver.driver_id, direction, _query.total_length_m) if track.practiced != null else PackedFloat32Array()
+					var new_here := driver.driver_id in NOT_PRACTICED_DRIVERS or id in NOT_PRACTICED_ROADS
+					_assert(line.is_empty() == new_here, "%s %s %s (direction %d)" % [driver.driver_id, "has not practiced" if new_here else "knows", id, direction])
 		_check_lines(id)
 		_check_apart(id)
 	_stage.use_track(WorldSim.tracks[0])

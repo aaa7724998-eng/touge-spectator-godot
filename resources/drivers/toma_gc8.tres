@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="DriverProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/schemas/driver_profile.gd" id="1_schema"]
+
+[resource]
+script = ExtResource("1_schema")
+driver_id = &"toma"
+name_key = "DRIVER_TOMA"
+nickname_key = "DRIVER_TOMA_NICK"
+team_key = "TEAM_SHIMONAKI"
+home_pass_id = &"shimonaki"
+default_vehicle_id = &"gc8_awd"
+accent_color = Color(0.42, 0.66, 0.95, 1)
+page_color = Color(0.12, 0.33, 0.62, 1)
+aggression = 0.5
+focus = 0.9
+composure_under_pressure = 0.94
+overtaking_appetite = 0.6
+risk_tolerance = 0.45
+base_mistake_probability = 0.014
+preferred_style = 2
+drift_bias = 0.62
+car_feel = 0.86
+blind_attack_affinity = 0.2
+late_brake_affinity = 0.6
+defensive_block_affinity = 0.76

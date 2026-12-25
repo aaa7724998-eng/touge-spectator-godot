@@ -97,6 +97,31 @@ ROADS = {
         ("SECTOR_MEDIUM_BENDS", -.05, [(486, -216), (502, -210), (512, -222), (528, -218)]),
         ("SECTOR_FINISH_SPRINT", -.01, [(540, -226), (580, -226)]),
     ]),
+    # Ours: a road cut into the cliffs above the sea. Fast bends that open and close, a harbour of hairpins halfway.
+    "shionari_cliffs": (6200, .42, [
+        ("SECTOR_START_STRAIGHT", -.03, [(0, 0), (34, -6)]),
+        ("SECTOR_FAST_SWEEPERS", -.05, [(60, -24), (92, -26), (118, -48), (152, -46), (176, -66)]),
+        ("SECTOR_CLIFF_ES", -.06, [(196, -60), (210, -72), (230, -66), (244, -80), (266, -76)]),
+        ("SECTOR_LONG_STRAIGHT", -.045, [(288, -92), (350, -100)]),
+        ("SECTOR_HAIRPINS_UPPER", -.07, [(384, -116, H), (350, -126), (330, -144, H), (362, -146), (384, -160)]),
+        ("SECTOR_BLIND_CREST", .03, [(408, -156), (424, -170), (446, -164)]),
+        ("SECTOR_FAST_SWEEPERS", -.055, [(474, -182), (512, -178), (538, -200), (574, -196)]),
+        ("SECTOR_MEDIUM_BENDS", -.055, [(592, -210), (610, -202), (626, -216), (646, -210), (660, -226)]),
+        ("SECTOR_CLIFF_ES", -.06, [(682, -222), (696, -236), (716, -230), (732, -246)]),
+        ("SECTOR_FINISH_SPRINT", -.025, [(760, -246), (820, -262)]),
+    ]),
+    # Ours: up the north side of a snowy ridge, along its top, and down into the woods.
+    "shimonaki_pass": (5400, .42, [
+        ("SECTOR_START_STRAIGHT", .03, [(0, 0), (26, -2)]),
+        ("SECTOR_CLIMB_BENDS", .085, [(42, -14), (40, -30), (56, -40), (74, -32), (90, -42)]),
+        ("SECTOR_HAIRPINS_UPPER", .075, [(116, -40, H), (92, -62), (78, -84, H), (106, -80), (130, -84)]),
+        ("SECTOR_CLIMB", .085, [(150, -100), (196, -106)]),
+        ("SECTOR_FAST_SWEEPERS", .01, [(222, -124), (254, -120), (280, -142), (312, -140)]),
+        ("SECTOR_BLIND_CREST", -.05, [(330, -154), (346, -148), (362, -162), (380, -156)]),
+        ("SECTOR_HAIRPINS", -.085, [(412, -162, H), (386, -182), (364, -206, H), (396, -202), (424, -214, H), (398, -232), (384, -256, H), (416, -250)]),
+        ("SECTOR_MEDIUM_BENDS", -.07, [(434, -262), (452, -254), (468, -268), (486, -260), (500, -274)]),
+        ("SECTOR_FINISH_SPRINT", -.03, [(522, -272), (572, -284)]),
+    ]),
 }
 
 

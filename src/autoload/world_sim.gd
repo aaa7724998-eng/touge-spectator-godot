@@ -9,6 +9,10 @@ const DRIVER_PATHS: Array[String] = [
 	"res://resources/drivers/keisuke_fd.tres",
 	"res://resources/drivers/kyoichi_evo3.tres",
 	"res://resources/drivers/kiyoji_evo4.tres",
+	"res://resources/drivers/nagisa_na6.tres",
+	"res://resources/drivers/reiji_s15.tres",
+	"res://resources/drivers/toma_gc8.tres",
+	"res://resources/drivers/sayo_dc2.tres",
 ]
 
 const VEHICLE_PATHS: Array[String] = [
@@ -20,6 +24,10 @@ const VEHICLE_PATHS: Array[String] = [
 	"res://resources/vehicles/fd3s_fr.tres",
 	"res://resources/vehicles/evo3_awd.tres",
 	"res://resources/vehicles/evo4_awd.tres",
+	"res://resources/vehicles/na6_fr.tres",
+	"res://resources/vehicles/s15_fr.tres",
+	"res://resources/vehicles/gc8_awd.tres",
+	"res://resources/vehicles/dc2_ff.tres",
 ]
 
 const TRACK_PATHS: Array[String] = [
@@ -28,6 +36,8 @@ const TRACK_PATHS: Array[String] = [
 	"res://resources/tracks/usui_pass.tres",
 	"res://resources/tracks/akagi_pass.tres",
 	"res://resources/tracks/irohazaka.tres",
+	"res://resources/tracks/shionari_cliffs.tres",
+	"res://resources/tracks/shimonaki_pass.tres",
 ]
 
 const SAVE_VERSION: int = 1
@@ -133,6 +143,16 @@ func _init_world_state() -> void:
 	set_rivalry(&"shingo", &"kiyoji", 0.55)
 	set_rivalry(&"ryosuke", &"nakazato", 0.50)
 	set_rivalry(&"kogashiwa", &"kyoichi", 0.60)
+	set_rivalry(&"fujiwara", &"nagisa", 0.74)
+	set_rivalry(&"nagisa", &"reiji", 0.72)
+	set_rivalry(&"reiji", &"keisuke", 0.70)
+	set_rivalry(&"reiji", &"nakazato", 0.58)
+	set_rivalry(&"toma", &"kyoichi", 0.78)
+	set_rivalry(&"toma", &"kiyoji", 0.66)
+	set_rivalry(&"toma", &"sayo", 0.55)
+	set_rivalry(&"sayo", &"shingo", 0.80)
+	set_rivalry(&"sayo", &"ryosuke", 0.62)
+	set_rivalry(&"nagisa", &"kogashiwa", 0.60)
 
 
 func get_pair_key(id_a: StringName, id_b: StringName) -> String:

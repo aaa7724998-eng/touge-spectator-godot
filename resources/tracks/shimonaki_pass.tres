@@ -1,0 +1,172 @@
+[gd_resource type="Resource" script_class="TougeTrackData" format=3]
+
+[ext_resource type="Script" path="res://resources/schemas/touge_track_data.gd" id="1_track"]
+[ext_resource type="Script" path="res://resources/schemas/track_sector.gd" id="2_sector"]
+
+[sub_resource type="Resource" id="Sector_0"]
+script = ExtResource("2_sector")
+sector_index = 0
+name_key = "SECTOR_START_STRAIGHT"
+start_distance_m = 0.0
+end_distance_m = 222.0
+curvature_type = 0
+recommended_entry_speed_kmh = 150.0
+road_width_m = 9.2
+overtaking_window_score = 0.90
+downhill_grade_slope = 0.028
+surface_friction_mult = 1.00
+gutter_side = 0
+gutter_hook_grip_bonus = 0.00
+has_blind_crest = false
+has_trackside_camera = true
+
+[sub_resource type="Resource" id="Sector_1"]
+script = ExtResource("2_sector")
+sector_index = 1
+name_key = "SECTOR_CLIMB_BENDS"
+start_distance_m = 222.0
+end_distance_m = 783.0
+curvature_type = 2
+recommended_entry_speed_kmh = 88.0
+road_width_m = 8.6
+overtaking_window_score = 0.45
+downhill_grade_slope = 0.076
+surface_friction_mult = 0.98
+gutter_side = 0
+gutter_hook_grip_bonus = 0.00
+has_blind_crest = false
+has_trackside_camera = true
+
+[sub_resource type="Resource" id="Sector_2"]
+script = ExtResource("2_sector")
+sector_index = 2
+name_key = "SECTOR_HAIRPINS_UPPER"
+start_distance_m = 783.0
+end_distance_m = 1522.0
+curvature_type = 4
+recommended_entry_speed_kmh = 72.0
+road_width_m = 8.7
+overtaking_window_score = 0.60
+downhill_grade_slope = 0.067
+surface_friction_mult = 0.98
+gutter_side = 0
+gutter_hook_grip_bonus = 0.00
+has_blind_crest = false
+has_trackside_camera = true
+
+[sub_resource type="Resource" id="Sector_3"]
+script = ExtResource("2_sector")
+sector_index = 3
+name_key = "SECTOR_CLIMB"
+start_distance_m = 1522.0
+end_distance_m = 1948.0
+curvature_type = 0
+recommended_entry_speed_kmh = 125.0
+road_width_m = 9.0
+overtaking_window_score = 0.80
+downhill_grade_slope = 0.077
+surface_friction_mult = 1.00
+gutter_side = 0
+gutter_hook_grip_bonus = 0.00
+has_blind_crest = false
+has_trackside_camera = true
+
+[sub_resource type="Resource" id="Sector_4"]
+script = ExtResource("2_sector")
+sector_index = 4
+name_key = "SECTOR_FAST_SWEEPERS"
+start_distance_m = 1948.0
+end_distance_m = 2648.0
+curvature_type = 1
+recommended_entry_speed_kmh = 118.0
+road_width_m = 9.0
+overtaking_window_score = 0.65
+downhill_grade_slope = 0.009
+surface_friction_mult = 0.98
+gutter_side = 0
+gutter_hook_grip_bonus = 0.00
+has_blind_crest = false
+has_trackside_camera = true
+
+[sub_resource type="Resource" id="Sector_5"]
+script = ExtResource("2_sector")
+sector_index = 5
+name_key = "SECTOR_BLIND_CREST"
+start_distance_m = 2648.0
+end_distance_m = 3163.0
+curvature_type = 2
+recommended_entry_speed_kmh = 95.0
+road_width_m = 8.6
+overtaking_window_score = 0.60
+downhill_grade_slope = -0.045
+surface_friction_mult = 0.98
+gutter_side = 0
+gutter_hook_grip_bonus = 0.00
+has_blind_crest = true
+has_trackside_camera = true
+
+[sub_resource type="Resource" id="Sector_6"]
+script = ExtResource("2_sector")
+sector_index = 6
+name_key = "SECTOR_HAIRPINS"
+start_distance_m = 3163.0
+end_distance_m = 4519.0
+curvature_type = 4
+recommended_entry_speed_kmh = 70.0
+road_width_m = 8.7
+overtaking_window_score = 0.60
+downhill_grade_slope = -0.077
+surface_friction_mult = 0.98
+gutter_side = 0
+gutter_hook_grip_bonus = 0.00
+has_blind_crest = false
+has_trackside_camera = true
+
+[sub_resource type="Resource" id="Sector_7"]
+script = ExtResource("2_sector")
+sector_index = 7
+name_key = "SECTOR_MEDIUM_BENDS"
+start_distance_m = 4519.0
+end_distance_m = 5053.0
+curvature_type = 2
+recommended_entry_speed_kmh = 92.0
+road_width_m = 8.6
+overtaking_window_score = 0.50
+downhill_grade_slope = -0.062
+surface_friction_mult = 0.98
+gutter_side = 0
+gutter_hook_grip_bonus = 0.00
+has_blind_crest = false
+has_trackside_camera = true
+
+[sub_resource type="Resource" id="Sector_8"]
+script = ExtResource("2_sector")
+sector_index = 8
+name_key = "SECTOR_FINISH_SPRINT"
+start_distance_m = 5053.0
+end_distance_m = 5400.0
+curvature_type = 0
+recommended_entry_speed_kmh = 150.0
+road_width_m = 9.2
+overtaking_window_score = 0.95
+downhill_grade_slope = -0.029
+surface_friction_mult = 1.00
+gutter_side = 0
+gutter_hook_grip_bonus = 0.00
+has_blind_crest = false
+has_trackside_camera = true
+
+[resource]
+script = ExtResource("1_track")
+track_id = &"shimonaki"
+name_key = "TRACK_SHIMONAKI"
+region_key = "TRACK_SHIMONAKI_REGION"
+tactic_key = "TRACK_SHIMONAKI_TACTIC"
+total_length_m = 5400.0
+default_owner_driver_id = &"toma"
+sectors = Array[ExtResource("2_sector")]([SubResource("Sector_0"), SubResource("Sector_1"), SubResource("Sector_2"), SubResource("Sector_3"), SubResource("Sector_4"), SubResource("Sector_5"), SubResource("Sector_6"), SubResource("Sector_7"), SubResource("Sector_8")])
+supports_downhill = true
+supports_uphill = false
+is_mixed = true
+tire_wear_mult = 0.42
+segments = PackedVector4Array(0, 101, 0, 0.030, 0, 93, -165, 0.025, 0, 28, 0, 0.030, 1, 70, -66.7, 0.072, 1, 15, 0, 0.085, 1, 69, 60.7, 0.072, 1, 24, 0, 0.085, 1, 83, 85.3, 0.072, 1, 22, 0, 0.085, 1, 83, -85.3, 0.072, 1, 17, 0, 0.085, 1, 88, 137.8, 0.072, 1, 90, 0, 0.085, 2, 33, -13.5, 0.037, 2, 117, 0, 0.075, 2, 110, 420, 0.064, 2, 81, 0, 0.075, 2, 28, 12.5, 0.037, 2, 91, 0, 0.075, 2, 116, -377.7, 0.064, 2, 22, 0, 0.075, 2, 114, -224.4, 0.064, 2, 27, 0, 0.075, 3, 120, 220.1, 0.072, 3, 128, 0, 0.085, 3, 149, -313.2, 0.072, 3, 29, 0, 0.085, 4, 145, 198.8, 0.009, 4, 31, 0, 0.010, 4, 146, -176.6, 0.009, 4, 40, 0, 0.010, 4, 146, 191.5, 0.009, 4, 52, 0, 0.010, 4, 105, -144.8, 0.009, 4, 35, 0, 0.010, 5, 75, 73.4, -0.043, 5, 16, 0, -0.050, 5, 74, -68.7, -0.043, 5, 35, 0, -0.050, 5, 83, 79.5, -0.043, 5, 17, 0, -0.050, 5, 89, -175.9, -0.043, 5, 126, 0, -0.050, 6, 35, -15, -0.043, 6, 136, 0, -0.085, 6, 73, 420, -0.072, 6, 137, 0, -0.085, 6, 32, 13, -0.043, 6, 98, 0, -0.085, 6, 143, -270, -0.072, 6, 87, 0, -0.085, 6, 30, -14, -0.043, 6, 100, 0, -0.085, 6, 131, 300.5, -0.072, 6, 79, 0, -0.085, 6, 31, 13.5, -0.043, 6, 121, 0, -0.085, 6, 99, -127.6, -0.072, 6, 24, 0, -0.085, 7, 87, 86, -0.060, 7, 18, 0, -0.070, 7, 84, -74.1, -0.060, 7, 27, 0, -0.070, 7, 84, 74.1, -0.060, 7, 18, 0, -0.070, 7, 83, -68.9, -0.060, 7, 18, 0, -0.070, 7, 89, 101.5, -0.060, 7, 26, 0, -0.070, 8, 105, -322.5, -0.025, 8, 242, 0, -0.030)
