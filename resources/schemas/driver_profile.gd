@@ -11,6 +11,8 @@ enum DrivingStyle { DRIFT, GRIP, HYBRID }
 @export var home_pass_id: StringName = &"akina"
 @export var default_vehicle_id: StringName = &"ae86_fr"
 @export var accent_color: Color = Color(0.95, 0.25, 0.2)
+## Paper behind their car in the comic panels. Transparent = a darker shade of the accent colour.
+@export var page_color: Color = Color(0.0, 0.0, 0.0, 0.0)
 
 @export_group("Persona & Psychology")
 @export_range(0.0, 1.0) var aggression: float = 0.6
@@ -64,3 +66,7 @@ func get_style_key() -> String:
 ## The one thing about speed that is personal: how much of the car's real limit they dare to use.
 func get_limit_share() -> float:
 	return lerpf(0.84, 0.95, car_feel)
+
+
+func get_page_color() -> Color:
+	return page_color if page_color.a > 0.0 else accent_color.darkened(0.28)

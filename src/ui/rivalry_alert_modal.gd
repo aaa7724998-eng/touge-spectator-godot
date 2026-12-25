@@ -20,7 +20,7 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	add_theme_stylebox_override("panel", TougeUIStyle.make_accent_card(TougeUIStyle.ACCENT_GOLD, Color(0.05, 0.07, 0.14, 0.96), 16, 22, 18))
+	add_theme_stylebox_override("panel", TougeUIStyle.make_panel_style(Color(TougeUIStyle.INK, 0.94), TougeUIStyle.YELLOW, 0, 5, 5, 5, 5, 24, 18))
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
@@ -29,7 +29,7 @@ func _build_ui() -> void:
 	var top_row := HBoxContainer.new()
 	top_row.add_theme_constant_override("separation", 12)
 	vb.add_child(top_row)
-	top_row.add_child(TougeUIStyle.make_label("⚡ %s" % LocaleManager.tr_key("RIVALRY_CHALLENGE_TITLE"), 26, TougeUIStyle.ACCENT_GOLD, true))
+	top_row.add_child(TougeUIStyle.make_title(LocaleManager.tr_key("RIVALRY_CHALLENGE_TITLE"), 34, TougeUIStyle.YELLOW))
 	_lbl_reason = TougeUIStyle.make_label("", 22, TougeUIStyle.ACCENT_RED, true, HORIZONTAL_ALIGNMENT_RIGHT)
 	_lbl_reason.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(_lbl_reason)
@@ -45,14 +45,14 @@ func _build_ui() -> void:
 	var btn_watch := Button.new()
 	btn_watch.text = LocaleManager.tr_key("BTN_WATCH_LIVE")
 	btn_watch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	TougeUIStyle.style_button(btn_watch, TougeUIStyle.ACCENT_RED, true, 112, 26)
+	TougeUIStyle.style_slab_button(btn_watch, true, 112, 34)
 	btn_watch.pressed.connect(_on_accept)
 	row.add_child(btn_watch)
 
 	var btn_dismiss := Button.new()
 	btn_dismiss.text = LocaleManager.tr_key("BTN_DISMISS")
 	btn_dismiss.custom_minimum_size = Vector2(200, 112)
-	TougeUIStyle.style_button(btn_dismiss, TougeUIStyle.BORDER_SUBTLE, false, 112, 26)
+	TougeUIStyle.style_slab_button(btn_dismiss, false, 112, 30)
 	btn_dismiss.pressed.connect(func(): visible = false)
 	row.add_child(btn_dismiss)
 

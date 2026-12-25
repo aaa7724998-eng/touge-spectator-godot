@@ -12,6 +12,8 @@ const AUTO_NEXT_SEC: float = 12.0
 var _auto_timer: float = AUTO_NEXT_SEC
 var _btn_next: Button
 var _btn_auto: Button
+var _win_panel: MangaPanel
+var _win_car: CarPortrait
 var _lbl_winner: Label
 var _lbl_reason: Label
 var _lbl_rivalry: Label
@@ -32,101 +34,113 @@ func _ready() -> void:
 func _build_ui() -> void:
 	var scrim := ColorRect.new()
 	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scrim.color = Color(0.02, 0.03, 0.07, 0.86)
+	scrim.color = Color(TougeUIStyle.INK, 0.90)
 	add_child(scrim)
 
 	var safe := PortraitSafeArea.new()
 	safe.min_top_px = 56
-	safe.min_bottom_px = 48
-	safe.min_side_px = 32
+	safe.min_bottom_px = 40
+	safe.min_side_px = 24
 	add_child(safe)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 22)
+	vb.add_theme_constant_override("separation", 18)
 	safe.add_child(vb)
 
-	# Winner banner
-	var win_card := PanelContainer.new()
-	win_card.add_theme_stylebox_override("panel", TougeUIStyle.make_accent_card(TougeUIStyle.ACCENT_GOLD, Color(0.08, 0.08, 0.14, 0.96), 20, 28, 28))
-	vb.add_child(win_card)
+	# The winner gets the big panel.
+	_win_panel = MangaPanel.make(TougeUIStyle.RED, TougeUIStyle.PAPER, 8.0)
+	_win_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_win_panel.size_flags_stretch_ratio = 1.7
+	_win_panel.climb = Vector2(0.0, 70.0)
+	_win_panel.pad = Vector4(34.0, 22.0, 34.0, 88.0)
+	_win_panel.add_art(TougeUIStyle.make_lines(Color(1.0, 1.0, 1.0, 0.60), false, 1.0, 0.24, 170.0))
+	vb.add_child(_win_panel)
+	_win_car = CarPortrait.make(36.0, Vector2i(1200, 700), 9.0)
+	_win_panel.add_art(_win_car)
+	_win_car.offset_top = 210.0
+	_win_car.offset_bottom = -120.0
 	var wvb := VBoxContainer.new()
-	wvb.add_theme_constant_override("separation", 10)
-	win_card.add_child(wvb)
-	wvb.add_child(TougeUIStyle.make_label(LocaleManager.tr_key("POST_TITLE"), 26, TougeUIStyle.ACCENT_GOLD, true, HORIZONTAL_ALIGNMENT_CENTER))
-	_lbl_winner = TougeUIStyle.make_label("", 52, TougeUIStyle.TEXT_PRIMARY, true, HORIZONTAL_ALIGNMENT_CENTER)
+	wvb.add_theme_constant_override("separation", 0)
+	_win_panel.add_child(wvb)
+	var tag := TougeUIStyle.make_tag(LocaleManager.tr_key("POST_WINNER"), TougeUIStyle.INK, TougeUIStyle.YELLOW, 34)
+	tag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	wvb.add_child(tag)
+	_lbl_winner = TougeUIStyle.make_title("", 140, TougeUIStyle.PAPER, 14)
 	wvb.add_child(_lbl_winner)
-	_lbl_reason = TougeUIStyle.make_label("", 28, TougeUIStyle.ACCENT_RED, true, HORIZONTAL_ALIGNMENT_CENTER)
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	wvb.add_child(spacer)
+	_lbl_reason = TougeUIStyle.make_title("", 42, TougeUIStyle.YELLOW, 9)
+	_lbl_reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	wvb.add_child(_lbl_reason)
-	_lbl_rivalry = TougeUIStyle.make_label("", 23, TougeUIStyle.TEXT_SECONDARY, false, HORIZONTAL_ALIGNMENT_CENTER)
+	_lbl_rivalry = TougeUIStyle.make_label("", 27, TougeUIStyle.PAPER, true)
+	_lbl_rivalry.add_theme_constant_override("outline_size", 10)
+	_lbl_rivalry.add_theme_color_override("font_outline_color", TougeUIStyle.INK)
 	wvb.add_child(_lbl_rivalry)
 
-	# 2x2 metrics grid
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 16)
+	var grid := HBoxContainer.new()
+	grid.add_theme_constant_override("separation", -8)
 	vb.add_child(grid)
+	_lbl_spd_val = _add_metric_card(grid, LocaleManager.tr_key("POST_PEAK_SPEED"))
+	_lbl_slip_val = _add_metric_card(grid, LocaleManager.tr_key("POST_PEAK_SLIP"))
+	_lbl_ot_val = _add_metric_card(grid, LocaleManager.tr_key("POST_OVERTAKES"))
+	_lbl_time_val = _add_metric_card(grid, LocaleManager.tr_key("POST_ELAPSED"))
 
-	_lbl_spd_val = _add_metric_card(grid, LocaleManager.tr_key("POST_PEAK_SPEED"), TougeUIStyle.ACCENT_RED)
-	_lbl_slip_val = _add_metric_card(grid, LocaleManager.tr_key("POST_PEAK_SLIP"), TougeUIStyle.ACCENT_CYAN)
-	_lbl_ot_val = _add_metric_card(grid, LocaleManager.tr_key("POST_OVERTAKES"), TougeUIStyle.ACCENT_GOLD)
-	_lbl_time_val = _add_metric_card(grid, LocaleManager.tr_key("POST_ELAPSED"), TougeUIStyle.ACCENT_GREEN)
-
-	# Highlights list
-	var hl_card := PanelContainer.new()
+	var hl_card := MangaPanel.make(Color(0.075, 0.085, 0.16), Color(TougeUIStyle.PAPER, 0.8), 5.0)
 	hl_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	hl_card.add_theme_stylebox_override("panel", TougeUIStyle.make_panel_style(TougeUIStyle.BG_CARD, TougeUIStyle.BORDER_SUBTLE, 18, 2, 2, 2, 2, 24, 22))
+	hl_card.dots = Color(0.20, 0.28, 0.55, 0.6)
+	hl_card.pad = Vector4(30.0, 22.0, 30.0, 22.0)
 	vb.add_child(hl_card)
 	var hvb := VBoxContainer.new()
-	hvb.add_theme_constant_override("separation", 14)
+	hvb.add_theme_constant_override("separation", 12)
 	hl_card.add_child(hvb)
-	hvb.add_child(TougeUIStyle.make_label(LocaleManager.tr_key("POST_HIGHLIGHTS_HEADER"), 28, TougeUIStyle.ACCENT_CYAN, true))
-	hvb.add_child(TougeUIStyle.make_divider(TougeUIStyle.ACCENT_CYAN, 2))
+	hvb.add_child(TougeUIStyle.make_title(LocaleManager.tr_key("POST_HIGHLIGHTS_HEADER"), 38, TougeUIStyle.YELLOW))
 	_highlights_box = VBoxContainer.new()
-	_highlights_box.add_theme_constant_override("separation", 12)
+	_highlights_box.add_theme_constant_override("separation", 10)
 	hvb.add_child(_highlights_box)
 
-	# Thumb-zone CTAs
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 24)
+	vb.add_child(top_row)
 	var btn_rematch := Button.new()
 	btn_rematch.text = LocaleManager.tr_key("BTN_REMATCH")
-	TougeUIStyle.style_button(btn_rematch, TougeUIStyle.ACCENT_RED, true, 138, 34)
+	btn_rematch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	TougeUIStyle.style_slab_button(btn_rematch, false, 124, 38)
 	btn_rematch.pressed.connect(func(): rematch_pressed.emit())
-	vb.add_child(btn_rematch)
+	top_row.add_child(btn_rematch)
+	var btn_hub := Button.new()
+	btn_hub.text = LocaleManager.tr_key("POST_BACK_HUB")
+	btn_hub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	TougeUIStyle.style_slab_button(btn_hub, false, 124, 38)
+	btn_hub.pressed.connect(func(): back_to_hub_pressed.emit())
+	top_row.add_child(btn_hub)
+
+	_btn_next = Button.new()
+	_btn_next.text = LocaleManager.tr_key("POST_NEXT_CHALLENGE")
+	TougeUIStyle.style_slab_button(_btn_next, true, 144, 50)
+	_btn_next.pressed.connect(func(): next_challenge_pressed.emit())
+	vb.add_child(_btn_next)
 
 	_btn_auto = Button.new()
 	_btn_auto.pressed.connect(_toggle_autoplay)
 	vb.add_child(_btn_auto)
 
-	var sub_row := HBoxContainer.new()
-	sub_row.add_theme_constant_override("separation", 16)
-	vb.add_child(sub_row)
 
-	_btn_next = Button.new()
-	_btn_next.text = LocaleManager.tr_key("POST_NEXT_CHALLENGE")
-	_btn_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	TougeUIStyle.style_button(_btn_next, TougeUIStyle.ACCENT_GOLD, false, 128, 28)
-	_btn_next.pressed.connect(func(): next_challenge_pressed.emit())
-	sub_row.add_child(_btn_next)
-
-	var btn_hub := Button.new()
-	btn_hub.text = LocaleManager.tr_key("POST_BACK_HUB")
-	btn_hub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	TougeUIStyle.style_button(btn_hub, TougeUIStyle.BORDER_SUBTLE, false, 128, 28)
-	btn_hub.pressed.connect(func(): back_to_hub_pressed.emit())
-	sub_row.add_child(btn_hub)
-
-
-func _add_metric_card(grid: GridContainer, title: String, accent: Color) -> Label:
-	var pc := PanelContainer.new()
-	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pc.add_theme_stylebox_override("panel", TougeUIStyle.make_accent_card(accent, TougeUIStyle.BG_CARD, 14, 20, 16))
-	grid.add_child(pc)
+func _add_metric_card(row: HBoxContainer, title: String) -> Label:
+	var panel := MangaPanel.make(TougeUIStyle.PAPER, TougeUIStyle.INK, 6.0)
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.lean = Vector2(22.0, 22.0)
+	panel.pad = Vector4(18.0, 12.0, 18.0, 12.0)
+	row.add_child(panel)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
-	pc.add_child(vb)
-	vb.add_child(TougeUIStyle.make_label(title, 22, TougeUIStyle.TEXT_MUTED, true))
-	var val := TougeUIStyle.make_label("—", 32, accent, true)
+	vb.add_theme_constant_override("separation", 0)
+	panel.add_child(vb)
+	var val := TougeUIStyle.make_title("—", 50, TougeUIStyle.RED, 0, TougeUIStyle.INK, HORIZONTAL_ALIGNMENT_CENTER)
 	vb.add_child(val)
+	var what := TougeUIStyle.make_label("", 24, TougeUIStyle.INK, true, HORIZONTAL_ALIGNMENT_CENTER)
+	what.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+	TougeUIStyle.fit(what, title, 24, 200.0)
+	vb.add_child(what)
 	return val
 
 
@@ -135,7 +149,9 @@ func show_results(da: DriverProfile, db: DriverProfile, stats: Dictionary) -> vo
 	var winner := da if w_slot == 0 else db
 	var reason_key := str(stats.get("finish_reason_key", "HUD_WIN_BY_FINISH"))
 
-	_lbl_winner.text = LocaleManager.tr_key(winner.name_key)
+	TougeUIStyle.fit(_lbl_winner, LocaleManager.tr_key(winner.name_key), 140, 930.0)
+	_win_panel.recolor(winner.get_page_color(), TougeUIStyle.PAPER)
+	_win_car.show_car(WorldSim.get_vehicle_by_id(winner.default_vehicle_id))
 	_lbl_reason.text = LocaleManager.tr_key(reason_key)
 	if reason_key == "HUD_WIN_BY_CLOSER":
 		var gaps: Array = stats["chase_gap_m"]
@@ -152,19 +168,19 @@ func show_results(da: DriverProfile, db: DriverProfile, stats: Dictionary) -> vo
 	var pk_slip: Array = stats.get("peak_slip_deg", [0.0, 0.0])
 	var best_spd := maxf(float(pk_spd[0]), float(pk_spd[1]))
 	var best_slip := maxf(float(pk_slip[0]), float(pk_slip[1]))
-	_lbl_spd_val.text = "%d km/h" % int(roundf(best_spd))
+	_lbl_spd_val.text = "%d" % int(roundf(best_spd))
 	_lbl_slip_val.text = "%.0f°" % best_slip
 	_lbl_ot_val.text = "%d" % int(stats.get("overtake_count", 0))
-	_lbl_time_val.text = "%.1f s" % float(stats.get("elapsed_s", 0.0))
+	_lbl_time_val.text = "%d:%04.1f" % [int(float(stats.get("elapsed_s", 0.0)) / 60.0), fmod(float(stats.get("elapsed_s", 0.0)), 60.0)]
 
 	for ch in _highlights_box.get_children():
 		ch.queue_free()
 	var hls: Array = stats.get("highlights", [])
 	if hls.is_empty():
-		_highlights_box.add_child(TougeUIStyle.make_label(LocaleManager.tr_key("POST_NO_HIGHLIGHTS"), 25, TougeUIStyle.TEXT_SECONDARY, false))
+		_highlights_box.add_child(TougeUIStyle.make_label(LocaleManager.tr_key("POST_NO_HIGHLIGHTS"), 30, TougeUIStyle.TEXT_SECONDARY, false))
 	else:
 		for line in hls:
-			var l := TougeUIStyle.make_label("▸ %s" % str(line), 25, TougeUIStyle.TEXT_PRIMARY, false)
+			var l := TougeUIStyle.make_label("▸ %s" % str(line), 30, TougeUIStyle.TEXT_PRIMARY, false)
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_highlights_box.add_child(l)
 	if int(stats.get("gamble_count", 0)) > 0:
@@ -188,7 +204,7 @@ func _toggle_autoplay() -> void:
 func _refresh_autoplay_ui() -> void:
 	var on := WorldSim.autoplay_enabled
 	_btn_auto.text = LocaleManager.tr_key("POST_AUTOPLAY_ON" if on else "POST_AUTOPLAY_OFF")
-	TougeUIStyle.style_chip_button(_btn_auto, on, TougeUIStyle.ACCENT_GREEN, 26)
+	TougeUIStyle.style_slab_button(_btn_auto, on, 100, 30, TougeUIStyle.YELLOW)
 	_btn_next.text = LocaleManager.tr_key("POST_NEXT_CHALLENGE")
 
 

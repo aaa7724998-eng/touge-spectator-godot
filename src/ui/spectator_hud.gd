@@ -40,6 +40,10 @@ var _card_a: Dictionary = {}
 var _card_b: Dictionary = {}
 var _cam_buttons: Array[Dictionary] = []
 var _btn_speed: Button
+var _role_tags: Array[PanelContainer] = []
+var _map: RoadMap
+var _sound: SoundWord
+var _rush: ColorRect
 var _rivalry_modal: RivalryAlertModal
 
 
@@ -93,77 +97,75 @@ func _build_hud() -> void:
 	# =========================================================
 	# BAND 1: TOP BROADCAST HEADER (~12-14%)
 	# =========================================================
-	var top_panel := PanelContainer.new()
-	top_panel.add_theme_stylebox_override("panel", TougeUIStyle.make_panel_style(Color(0.03, 0.05, 0.10, 0.88), TougeUIStyle.ACCENT_RED, 16, 2, 2, 2, 4, 22, 14))
+	var top_panel := MangaPanel.make(Color(TougeUIStyle.INK, 0.86), TougeUIStyle.PAPER, 5.0)
+	top_panel.climb = Vector2(0.0, 26.0)
+	top_panel.dots = Color(0.55, 0.05, 0.10, 0.55)
+	top_panel.pad = Vector4(24.0, 14.0, 24.0, 40.0)
 	main_vb.add_child(top_panel)
 
 	var top_vb := VBoxContainer.new()
 	top_vb.add_theme_constant_override("separation", 8)
 	top_panel.add_child(top_vb)
 
-	# Row 1: Track · Direction · Round | FPS/Thermal compact pill
 	var meta_row := HBoxContainer.new()
 	meta_row.add_theme_constant_override("separation", 12)
 	top_vb.add_child(meta_row)
-
-	_lbl_track_dir = TougeUIStyle.make_label("", 23, TougeUIStyle.ACCENT_GOLD, true)
+	_lbl_track_dir = TougeUIStyle.make_title("", 27, TougeUIStyle.YELLOW)
 	_lbl_track_dir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lbl_track_dir.clip_text = true
 	meta_row.add_child(_lbl_track_dir)
-
-	_lbl_fps_thermal = TougeUIStyle.make_label("", 20, TougeUIStyle.TEXT_SECONDARY, true, HORIZONTAL_ALIGNMENT_RIGHT)
+	_lbl_fps_thermal = TougeUIStyle.make_label("", 20, TougeUIStyle.TEXT_MUTED, true, HORIZONTAL_ALIGNMENT_RIGHT)
 	meta_row.add_child(_lbl_fps_thermal)
 
-	# Row 2: Driver A | GAP | Driver B
+	# Two names, and the only number that matters between them
 	var battle_row := HBoxContainer.new()
-	battle_row.add_theme_constant_override("separation", 12)
+	battle_row.add_theme_constant_override("separation", 14)
 	top_vb.add_child(battle_row)
+	for slot in range(2):
+		var side := VBoxContainer.new()
+		side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		side.add_theme_constant_override("separation", 2)
+		var tag := TougeUIStyle.make_tag("", TougeUIStyle.RED, TougeUIStyle.PAPER, 22)
+		tag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if slot == 0 else Control.SIZE_SHRINK_END
+		side.add_child(tag)
+		_role_tags.append(tag)
+		var who := TougeUIStyle.make_title("", 44, TougeUIStyle.PAPER, 0, TougeUIStyle.INK, HORIZONTAL_ALIGNMENT_LEFT if slot == 0 else HORIZONTAL_ALIGNMENT_RIGHT)
+		who.clip_text = true
+		side.add_child(who)
+		if slot == 0:
+			_lbl_name_a = who
+			battle_row.add_child(side)
+			_lbl_gap = TougeUIStyle.make_title("", 56, TougeUIStyle.YELLOW, 0, TougeUIStyle.INK, HORIZONTAL_ALIGNMENT_CENTER)
+			_lbl_gap.custom_minimum_size = Vector2(290, 0)
+			_lbl_gap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			battle_row.add_child(_lbl_gap)
+		else:
+			_lbl_name_b = who
+			battle_row.add_child(side)
 
-	_lbl_name_a = TougeUIStyle.make_label("", 26, TougeUIStyle.TEXT_PRIMARY, true)
-	_lbl_name_a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_lbl_name_a.clip_text = true
-	battle_row.add_child(_lbl_name_a)
-
-	_lbl_gap = TougeUIStyle.make_label("", 32, TougeUIStyle.ACCENT_CYAN, true, HORIZONTAL_ALIGNMENT_CENTER)
-	_lbl_gap.custom_minimum_size = Vector2(210, 0)
-	battle_row.add_child(_lbl_gap)
-
-	_lbl_name_b = TougeUIStyle.make_label("", 26, TougeUIStyle.TEXT_PRIMARY, true, HORIZONTAL_ALIGNMENT_RIGHT)
-	_lbl_name_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_lbl_name_b.clip_text = true
-	battle_row.add_child(_lbl_name_b)
-
-	_lbl_sector = TougeUIStyle.make_label("", 22, TougeUIStyle.TEXT_SECONDARY, true, HORIZONTAL_ALIGNMENT_CENTER)
+	_progress_bar = ProgressBar.new()
+	_progress_bar.max_value = 100.0
+	TougeUIStyle.style_slab_bar(_progress_bar, TougeUIStyle.RED, 12)
+	top_vb.add_child(_progress_bar)
+	_lbl_sector = TougeUIStyle.make_label("", 24, TougeUIStyle.TEXT_SECONDARY, true, HORIZONTAL_ALIGNMENT_CENTER)
 	top_vb.add_child(_lbl_sector)
 
-	# Row 3: Compact progress strip
-	_progress_bar = ProgressBar.new()
-	_progress_bar.min_value = 0.0
-	_progress_bar.max_value = 100.0
-	TougeUIStyle.style_progress_bar(_progress_bar, TougeUIStyle.ACCENT_RED, 10, 5)
-	top_vb.add_child(_progress_bar)
-
-	# Non-blocking toast strip docked immediately beneath header
+	# What is happening, right beneath the header
 	var toast_box := VBoxContainer.new()
 	toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_box.add_theme_constant_override("separation", 8)
 	main_vb.add_child(toast_box)
 
-	var badges_row := HBoxContainer.new()
-	badges_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badges_row.add_theme_constant_override("separation", 12)
-	toast_box.add_child(badges_row)
-
-	_lbl_slowmo = TougeUIStyle.make_label("● %s" % LocaleManager.tr_key("HUD_SLOWMO_BADGE"), 22, TougeUIStyle.ACCENT_RED, true)
+	_lbl_slowmo = TougeUIStyle.make_title("● %s" % LocaleManager.tr_key("HUD_SLOWMO_BADGE"), 26, TougeUIStyle.RED, 5)
 	_lbl_slowmo.visible = false
-	badges_row.add_child(_lbl_slowmo)
+	toast_box.add_child(_lbl_slowmo)
 
 	_callout_panel = PanelContainer.new()
 	_callout_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_callout_panel.visible = false
-	_callout_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_callout_panel.add_theme_stylebox_override("panel", TougeUIStyle.make_panel_style(Color(0.06, 0.07, 0.12, 0.90), TougeUIStyle.ACCENT_GOLD, 12, 6, 2, 2, 2, 18, 10))
+	_callout_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	toast_box.add_child(_callout_panel)
-	_lbl_callout = TougeUIStyle.make_label("", 28, TougeUIStyle.ACCENT_GOLD, true, HORIZONTAL_ALIGNMENT_CENTER)
+	_lbl_callout = TougeUIStyle.make_title("", 42, TougeUIStyle.INK, 0, TougeUIStyle.INK, HORIZONTAL_ALIGNMENT_CENTER)
 	_callout_panel.add_child(_lbl_callout)
 
 	_rivalry_modal = RivalryAlertModal.new()
@@ -180,11 +182,29 @@ func _build_hud() -> void:
 	mid_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	main_vb.add_child(mid_spacer)
 
-	_lbl_countdown = TougeUIStyle.make_label("", 172, TougeUIStyle.ACCENT_GOLD, true, HORIZONTAL_ALIGNMENT_CENTER)
+	_rush = TougeUIStyle.make_lines(Color(1.0, 1.0, 1.0, 0.45), false, 0.0, 0.62, 170.0)
+	add_child(_rush)
+	move_child(_rush, 0)
+	_rush.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_rush.visible = false
+
+	_sound = SoundWord.new()
+	mid_spacer.add_child(_sound)
+	_sound.anchor_right = 1.0
+	_sound.anchor_top = 0.0
+	_sound.anchor_bottom = 0.42
+
+	_map = RoadMap.new()
+	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_map.thick = 5.0
+	mid_spacer.add_child(_map)
+	_map.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_map.offset_right = 250.0
+	_map.offset_top = -250.0
+
+	_lbl_countdown = TougeUIStyle.make_title("", 330, TougeUIStyle.YELLOW, 26, TougeUIStyle.INK, HORIZONTAL_ALIGNMENT_CENTER)
 	_lbl_countdown.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_lbl_countdown.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_lbl_countdown.add_theme_constant_override("outline_size", 16)
-	_lbl_countdown.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.02, 0.95))
 	_lbl_countdown.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lbl_countdown.visible = false
 	mid_spacer.add_child(_lbl_countdown)
@@ -208,7 +228,7 @@ func _build_hud() -> void:
 
 	# Thumb-zone control dock
 	var dock := PanelContainer.new()
-	dock.add_theme_stylebox_override("panel", TougeUIStyle.make_panel_style(Color(0.03, 0.05, 0.10, 0.92), TougeUIStyle.BORDER_SUBTLE, 16, 2, 2, 2, 2, 14, 12))
+	dock.add_theme_stylebox_override("panel", TougeUIStyle.make_panel_style(Color(TougeUIStyle.INK, 0.90), Color(TougeUIStyle.PAPER, 0.5), 0, 3, 3, 3, 3, 22, 14))
 	bot_vb.add_child(dock)
 
 	var dock_vb := VBoxContainer.new()
@@ -217,7 +237,7 @@ func _build_hud() -> void:
 
 	# Camera chips row (5 modes, >=48dp tall)
 	var cam_row := HBoxContainer.new()
-	cam_row.add_theme_constant_override("separation", 8)
+	cam_row.add_theme_constant_override("separation", 14)
 	dock_vb.add_child(cam_row)
 
 	var cam_defs := [
@@ -232,7 +252,7 @@ func _build_hud() -> void:
 		b.text = LocaleManager.tr_key(str(cd[0]))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var m_val: BroadcastDirector.CameraMode = cd[1]
-		TougeUIStyle.style_chip_button(b, false, TougeUIStyle.ACCENT_RED, 23)
+		TougeUIStyle.style_slab_button(b, false, 104, 28, TougeUIStyle.YELLOW)
 		b.pressed.connect(func():
 			if broadcast_director != null:
 				broadcast_director.set_mode(m_val)
@@ -242,13 +262,13 @@ func _build_hud() -> void:
 
 	# Utility action row: Switch Focus | Speed | Hub
 	var util_row := HBoxContainer.new()
-	util_row.add_theme_constant_override("separation", 10)
+	util_row.add_theme_constant_override("separation", 18)
 	dock_vb.add_child(util_row)
 
 	var btn_swap := Button.new()
 	btn_swap.text = LocaleManager.tr_key("HUD_SWAP_SHORT")
 	btn_swap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	TougeUIStyle.style_button(btn_swap, TougeUIStyle.ACCENT_CYAN, false, 120, 26)
+	TougeUIStyle.style_slab_button(btn_swap, false, 108, 28)
 	btn_swap.pressed.connect(func():
 		if broadcast_director != null:
 			broadcast_director.toggle_focus_car()
@@ -258,7 +278,7 @@ func _build_hud() -> void:
 	_btn_speed = Button.new()
 	_btn_speed.text = LocaleManager.tr_key("HUD_SPEED_CTRL_FMT") % SimClock.user_speed_scale
 	_btn_speed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	TougeUIStyle.style_button(_btn_speed, TougeUIStyle.ACCENT_GOLD, false, 120, 26)
+	TougeUIStyle.style_slab_button(_btn_speed, false, 108, 28)
 	_btn_speed.pressed.connect(func():
 		SimClock.cycle_user_speed_scale()
 	)
@@ -267,15 +287,15 @@ func _build_hud() -> void:
 	var btn_hub := Button.new()
 	btn_hub.text = LocaleManager.tr_key("HUD_BACK_HUB")
 	btn_hub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	TougeUIStyle.style_button(btn_hub, TougeUIStyle.BORDER_SUBTLE, false, 120, 26)
+	TougeUIStyle.style_slab_button(btn_hub, false, 108, 28)
 	btn_hub.pressed.connect(func(): back_to_hub_pressed.emit())
 	util_row.add_child(btn_hub)
 
 
 func _build_driver_telemetry_card(slot: int, accent: Color) -> Dictionary:
-	var pc := PanelContainer.new()
+	var pc := MangaPanel.make(Color(TougeUIStyle.INK, 0.84), TougeUIStyle.PAPER, 4.0)
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pc.add_theme_stylebox_override("panel", TougeUIStyle.make_accent_card(accent, Color(0.04, 0.06, 0.12, 0.90), 14, 16, 12))
+	pc.pad = Vector4(20.0, 12.0, 20.0, 14.0)
 	pc.gui_input.connect(func(ev: InputEvent):
 		if (ev is InputEventMouseButton and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
 			if broadcast_director != null:
@@ -291,7 +311,8 @@ func _build_driver_telemetry_card(slot: int, accent: Color) -> Dictionary:
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_theme_constant_override("separation", 6)
 	vb.add_child(head)
-	var lbl_code := TougeUIStyle.make_label("", 22, accent, true)
+	var lbl_code := TougeUIStyle.make_title("", 26, TougeUIStyle.PAPER)
+	lbl_code.clip_text = true
 	lbl_code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(lbl_code)
 	var lbl_style := TougeUIStyle.make_label("", 20, TougeUIStyle.ACCENT_GOLD, true, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -301,16 +322,16 @@ func _build_driver_telemetry_card(slot: int, accent: Color) -> Dictionary:
 	spd_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	spd_row.add_theme_constant_override("separation", 8)
 	vb.add_child(spd_row)
-	var lbl_speed := TougeUIStyle.make_label("0", 42, TougeUIStyle.TEXT_PRIMARY, true)
+	var lbl_speed := TougeUIStyle.make_title("0", 64, TougeUIStyle.PAPER)
 	lbl_speed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spd_row.add_child(lbl_speed)
-	var lbl_gear := TougeUIStyle.make_label("G1", 28, TougeUIStyle.ACCENT_GOLD, true, HORIZONTAL_ALIGNMENT_RIGHT)
+	var lbl_gear := TougeUIStyle.make_title("1", 64, TougeUIStyle.YELLOW, 0, TougeUIStyle.INK, HORIZONTAL_ALIGNMENT_RIGHT)
 	lbl_gear.size_flags_vertical = Control.SIZE_SHRINK_END
 	spd_row.add_child(lbl_gear)
 
 	var bar_rpm := ProgressBar.new()
 	bar_rpm.max_value = 100.0
-	TougeUIStyle.style_progress_bar(bar_rpm, accent, 8, 4)
+	TougeUIStyle.style_slab_bar(bar_rpm, accent, 14)
 	vb.add_child(bar_rpm)
 
 	var therm_row := HBoxContainer.new()
@@ -331,7 +352,7 @@ func _build_driver_telemetry_card(slot: int, accent: Color) -> Dictionary:
 	bar_pressure.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar_pressure.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar_pressure.max_value = 100.0
-	TougeUIStyle.style_progress_bar(bar_pressure, TougeUIStyle.ACCENT_GOLD, 16, 6)
+	TougeUIStyle.style_slab_bar(bar_pressure, TougeUIStyle.YELLOW, 20)
 	stress_row.add_child(bar_pressure)
 
 	var foot := HBoxContainer.new()
@@ -345,7 +366,7 @@ func _build_driver_telemetry_card(slot: int, accent: Color) -> Dictionary:
 
 	return {
 		"root": pc,
-		"accent": accent,
+		"hue": accent,
 		"code": lbl_code,
 		"style": lbl_style,
 		"speed": lbl_speed,
@@ -366,7 +387,7 @@ func _add_small_bar(row: HBoxContainer, label_key: String, color: Color) -> Prog
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.max_value = 100.0
-	TougeUIStyle.style_progress_bar(bar, color, 10, 4)
+	TougeUIStyle.style_slab_bar(bar, color, 12)
 	row.add_child(bar)
 	return bar
 
@@ -380,9 +401,13 @@ func _show_tire_left(bar: ProgressBar, wear: float) -> void:
 func _update_driver_card(card: Dictionary, v: TougeVehicle, brain: AIDriverBrain, is_focused: bool) -> void:
 	if v == null or v.vehicle_spec == null or v.driver_profile == null:
 		return
-	var accent: Color = card["accent"]
-	var border := TougeUIStyle.ACCENT_GOLD if is_focused else accent
-	(card["root"] as PanelContainer).add_theme_stylebox_override("panel", TougeUIStyle.make_accent_card(border, Color(0.05, 0.07, 0.14, 0.94 if is_focused else 0.84), 14, 16, 12))
+	var hue := v.driver_profile.accent_color
+	var panel := card["root"] as MangaPanel
+	panel.dots = Color(hue, 0.20)
+	panel.recolor(Color(TougeUIStyle.INK, 0.84), TougeUIStyle.YELLOW if is_focused else Color(TougeUIStyle.PAPER, 0.7))
+	if card["hue"] != hue:
+		card["hue"] = hue
+		TougeUIStyle.style_slab_bar(card["rpm"], hue.lightened(0.15), 14)
 
 	var t := v.get_telemetry()
 	(card["code"] as Label).text = "%s · %s" % [LocaleManager.tr_key(v.driver_profile.name_key), v.vehicle_spec.chassis_code]
@@ -392,8 +417,8 @@ func _update_driver_card(card: Dictionary, v: TougeVehicle, brain: AIDriverBrain
 	elif v.is_gamble_active:
 		tag = LocaleManager.tr_key("TAG_GAMBLE")
 	(card["style"] as Label).text = tag
-	(card["speed"] as Label).text = "%d km/h" % int(roundf(float(t["speed_kmh"])))
-	(card["gear"] as Label).text = "G%d" % int(t["gear"])
+	(card["speed"] as Label).text = "%d" % int(roundf(float(t["speed_kmh"])))
+	(card["gear"] as Label).text = "%d" % int(t["gear"])
 	(card["rpm"] as ProgressBar).value = clampf((float(t["rpm"]) / maxf(float(t["redline_rpm"]), 1.0)) * 100.0, 0.0, 100.0)
 	_show_tire_left(card["front_tire"], float(t["front_wear"]))
 	_show_tire_left(card["rear_tire"], float(t["rear_wear"]))
@@ -445,8 +470,14 @@ func _process(delta: float) -> void:
 		role_a = "HUD_ROLE_LEAD" if int(snap["front_slot"]) == 0 else "HUD_ROLE_CHASE"
 		role_b = "HUD_ROLE_LEAD" if int(snap["front_slot"]) == 1 else "HUD_ROLE_CHASE"
 
-	_lbl_name_a.text = "[%s] %s" % [LocaleManager.tr_key(role_a), LocaleManager.tr_key(vehicle_a.driver_profile.name_key)]
-	_lbl_name_b.text = "%s [%s]" % [LocaleManager.tr_key(vehicle_b.driver_profile.name_key), LocaleManager.tr_key(role_b)]
+	for slot in range(2):
+		var driver := (vehicle_a if slot == 0 else vehicle_b).driver_profile
+		TougeUIStyle.fit(_lbl_name_a if slot == 0 else _lbl_name_b, LocaleManager.tr_key(driver.name_key), 44, 320.0)
+		var role := role_a if slot == 0 else role_b
+		TougeUIStyle.get_tag_label(_role_tags[slot]).text = LocaleManager.tr_key(role)
+		(_role_tags[slot].get_theme_stylebox("panel") as StyleBoxFlat).bg_color = driver.get_page_color()
+	_show_map(r)
+	_show_rush(focus_car)
 	_lbl_gap.text = LocaleManager.format_gap_meters(float(snap["gap_m"]))
 	_progress_bar.value = float(snap["progress_ratio"]) * 100.0
 
@@ -455,13 +486,14 @@ func _process(delta: float) -> void:
 	if st == RaceRuleController.State.COUNTDOWN:
 		var ct := float(snap["countdown_timer"])
 		var num := maxi(1, int(ceilf(ct)))
-		_lbl_countdown.text = str(num)
-		_lbl_countdown.modulate = TougeUIStyle.ACCENT_GOLD if num > 1 else TougeUIStyle.ACCENT_RED
+		TougeUIStyle.fit(_lbl_countdown, str(num), 420, 1000.0)
+		_lbl_countdown.modulate = Color.WHITE if num > 1 else Color(1.0, 0.35, 0.3)
 		_lbl_countdown.visible = true
 		_last_countdown_num = num
 	elif st == RaceRuleController.State.RACING and _last_countdown_num > 0:
-		_lbl_countdown.text = LocaleManager.tr_key("HUD_COUNTDOWN_GO")
-		_lbl_countdown.modulate = TougeUIStyle.ACCENT_GREEN
+		TougeUIStyle.fit(_lbl_countdown, LocaleManager.tr_key("HUD_COUNTDOWN_GO"), 300, 1000.0)
+		_lbl_countdown.modulate = Color.WHITE
+		_sound.shout(&"start", TougeUIStyle.PAPER, true)
 		_lbl_countdown.visible = true
 		_last_countdown_num = -1
 		get_tree().create_timer(0.65).timeout.connect(func():
@@ -481,7 +513,7 @@ func _sync_cam_button_highlights() -> void:
 	for item in _cam_buttons:
 		var b: Button = item["btn"]
 		var m: BroadcastDirector.CameraMode = item["mode"]
-		TougeUIStyle.style_chip_button(b, m == cur_mode, TougeUIStyle.ACCENT_RED, 23)
+		TougeUIStyle.style_slab_button(b, m == cur_mode, 104, 28, TougeUIStyle.YELLOW)
 
 
 func _on_camera_mode_changed(_mode_key: String, _is_auto: bool) -> void:
@@ -501,6 +533,31 @@ func _driver_name(slot: int) -> String:
 func _on_maneuver_triggered(slot: int, maneuver_id: StringName, label_key: String) -> void:
 	var col := TougeUIStyle.ACCENT_RED if maneuver_id in [&"final_gamble", &"mistake", &"wall_hit", &"understeer", &"cracked"] else TougeUIStyle.ACCENT_GOLD
 	_show_callout("%s　%s" % [_driver_name(slot), LocaleManager.tr_key(label_key)], col, 2.0)
+	_sound.shout(maneuver_id, TougeUIStyle.PAPER if col == TougeUIStyle.ACCENT_GOLD else TougeUIStyle.RED, slot == 0)
+
+
+## Where both cars are on the mountain.
+func _show_map(rule: RaceRule) -> void:
+	if WorldSim.track_data == null or vehicle_a.track_query == null:
+		return
+	_map.show_track(WorldSim.track_data)
+	var total := maxf(vehicle_a.track_query.total_length_m, 1.0)
+	var spots := []
+	for car: TougeVehicle in [vehicle_b, vehicle_a]:
+		var share := car.track_progress_m / total
+		if rule != null and rule.direction == RaceRule.Direction.UPHILL:
+			share = 1.0 - share
+		spots.append([share, car.driver_profile.accent_color, 11.0])
+	_map.show_spots(spots)
+
+
+## Lines rush in when it gets fast or when somebody is about to crack.
+func _show_rush(car: TougeVehicle) -> void:
+	var fast := smoothstep(105.0, 165.0, car.speed_kmh) * 0.7
+	var strain := smoothstep(0.7, 1.0, maxf(vehicle_a.pressure, vehicle_b.pressure)) * 0.8
+	var strength := maxf(fast, strain)
+	_rush.visible = strength > 0.02
+	(_rush.material as ShaderMaterial).set_shader_parameter("strength", strength)
 
 
 func _on_thermal_warning(slot: int, warning_key: String) -> void:
@@ -512,7 +569,9 @@ func _on_slowmo_changed(active: bool) -> void:
 
 
 func _show_callout(text: String, color: Color, dur: float) -> void:
-	_lbl_callout.text = text
-	_lbl_callout.add_theme_color_override("font_color", color)
+	TougeUIStyle.fit(_lbl_callout, text, 42, 930.0)
+	var alarm := color != TougeUIStyle.ACCENT_GOLD
+	_lbl_callout.add_theme_color_override("font_color", TougeUIStyle.PAPER if alarm else TougeUIStyle.INK)
+	_callout_panel.add_theme_stylebox_override("panel", TougeUIStyle.make_slab(TougeUIStyle.RED if alarm else TougeUIStyle.YELLOW, TougeUIStyle.INK, 6, 0.14, 34, 8))
 	_callout_panel.visible = true
 	_callout_timer = dur

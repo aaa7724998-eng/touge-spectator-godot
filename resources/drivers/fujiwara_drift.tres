@@ -11,6 +11,7 @@ team_key = "TEAM_AKINA_STARS"
 home_pass_id = &"akina"
 default_vehicle_id = &"ae86_fr"
 accent_color = Color(0.95, 0.96, 1, 1)
+page_color = Color(0.07, 0.17, 0.42, 1)
 aggression = 0.62
 focus = 0.94
 composure_under_pressure = 0.95

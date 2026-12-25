@@ -7,7 +7,9 @@ extends Control
 signal challenge_selected(driver_a: DriverProfile, driver_b: DriverProfile, rule: RaceRule, reason_key: String)
 
 var _safe: PortraitSafeArea
-var _lbl_turf: Label
+var _turf_row: HBoxContainer
+var _custom_stages: Array[MangaPanel] = []
+var _custom_cars: Array[CarPortrait] = []
 var _tab_feed_btn: Button
 var _tab_custom_btn: Button
 var _feed_view: Control
@@ -34,53 +36,44 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	# Subtle dark gradient-style scrim so 3D night touge still breathes behind the feed
 	var scrim := ColorRect.new()
 	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scrim.color = Color(0.02, 0.03, 0.07, 0.62)
+	scrim.color = Color(0.02, 0.02, 0.05, 0.55)
 	add_child(scrim)
 
 	_safe = PortraitSafeArea.new()
 	_safe.min_top_px = 56
-	_safe.min_bottom_px = 48
-	_safe.min_side_px = 32
+	_safe.min_bottom_px = 40
+	_safe.min_side_px = 28
 	add_child(_safe)
 
 	var main_vb := VBoxContainer.new()
-	main_vb.add_theme_constant_override("separation", 24)
+	main_vb.add_theme_constant_override("separation", 20)
 	_safe.add_child(main_vb)
 
-	# --- BRAND HEADER ---
-	var header_card := PanelContainer.new()
-	header_card.add_theme_stylebox_override("panel", TougeUIStyle.make_accent_card(TougeUIStyle.ACCENT_RED, Color(0.04, 0.05, 0.11, 0.90), 18, 28, 24))
-	main_vb.add_child(header_card)
-
+	# --- COVER ---
+	var cover := MangaPanel.make(TougeUIStyle.RED, TougeUIStyle.PAPER, 7.0)
+	cover.climb = Vector2(0.0, 34.0)
+	cover.dots = Color(0.35, 0.0, 0.03, 0.75)
+	cover.pad = Vector4(34.0, 22.0, 34.0, 44.0)
+	cover.add_art(TougeUIStyle.make_lines(Color(1.0, 1.0, 1.0, 0.30), true, 1.0, 0.0, 90.0))
+	main_vb.add_child(cover)
 	var hvb := VBoxContainer.new()
-	hvb.add_theme_constant_override("separation", 8)
-	header_card.add_child(hvb)
+	hvb.add_theme_constant_override("separation", 0)
+	cover.add_child(hvb)
+	var title := TougeUIStyle.make_title("", 176, TougeUIStyle.PAPER, 14)
+	TougeUIStyle.fit(title, LocaleManager.tr_key("HUB_TITLE"), 176, 900.0)
+	hvb.add_child(title)
+	hvb.add_child(TougeUIStyle.make_title(LocaleManager.tr_key("HUB_SUBTITLE"), 34, TougeUIStyle.YELLOW, 6))
 
-	var title_row := HBoxContainer.new()
-	title_row.add_theme_constant_override("separation", 16)
-	hvb.add_child(title_row)
+	# --- WHO RULES WHICH PASS ---
+	_turf_row = HBoxContainer.new()
+	_turf_row.add_theme_constant_override("separation", 10)
+	main_vb.add_child(_turf_row)
 
-	var title := TougeUIStyle.make_label(LocaleManager.tr_key("HUB_TITLE"), 54, TougeUIStyle.TEXT_PRIMARY, true)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_row.add_child(title)
-
-	var live_badge := TougeUIStyle.make_badge("LIVE · 9:20", TougeUIStyle.ACCENT_RED, 0.30, 22)
-	live_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	title_row.add_child(live_badge)
-
-	var sub := TougeUIStyle.make_label(LocaleManager.tr_key("HUB_SUBTITLE"), 26, TougeUIStyle.ACCENT_GOLD, true)
-	hvb.add_child(sub)
-
-	_lbl_turf = TougeUIStyle.make_label("", 24, TougeUIStyle.TEXT_SECONDARY, false)
-	_lbl_turf.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hvb.add_child(_lbl_turf)
-
-	# --- SEGMENTED TABS ---
+	# --- TABS ---
 	var tab_row := HBoxContainer.new()
-	tab_row.add_theme_constant_override("separation", 16)
+	tab_row.add_theme_constant_override("separation", 22)
 	main_vb.add_child(tab_row)
 
 	_tab_feed_btn = Button.new()
@@ -112,38 +105,44 @@ func _build_ui() -> void:
 	feed_vb.add_theme_constant_override("separation", 20)
 	scroll.add_child(feed_vb)
 
-	var feed_head_row := HBoxContainer.new()
-	feed_vb.add_child(feed_head_row)
-	var fh := TougeUIStyle.make_label(LocaleManager.tr_key("HUB_FEED_HEADER"), 28, TougeUIStyle.ACCENT_CYAN, true)
-	fh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	feed_head_row.add_child(fh)
+	_feed_list = VBoxContainer.new()
+	_feed_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_feed_list.add_theme_constant_override("separation", 22)
+	feed_vb.add_child(_feed_list)
 
 	var btn_refresh := Button.new()
 	btn_refresh.text = LocaleManager.tr_key("HUB_REFRESH_FEED")
-	TougeUIStyle.style_chip_button(btn_refresh, false, TougeUIStyle.ACCENT_CYAN, 24)
-	btn_refresh.custom_minimum_size = Vector2(210, 96)
+	TougeUIStyle.style_slab_button(btn_refresh, false, 104, 30)
 	btn_refresh.pressed.connect(refresh_feed)
-	feed_head_row.add_child(btn_refresh)
-
-	_feed_list = VBoxContainer.new()
-	_feed_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_feed_list.add_theme_constant_override("separation", 20)
-	feed_vb.add_child(_feed_list)
+	feed_vb.add_child(btn_refresh)
 
 	# Custom matchup view
-	var cust_panel := PanelContainer.new()
+	var cust_panel := MangaPanel.make(Color(TougeUIStyle.INK, 0.94), TougeUIStyle.PAPER, 6.0)
+	cust_panel.dots = Color(0.45, 0.05, 0.10, 0.55)
+	cust_panel.pad = Vector4(36.0, 30.0, 36.0, 30.0)
 	cust_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	cust_panel.add_theme_stylebox_override("panel", TougeUIStyle.make_panel_style(TougeUIStyle.BG_CARD, TougeUIStyle.BORDER_SUBTLE, 18, 3, 3, 3, 3, 28, 28))
 	cust_panel.visible = false
 	body.add_child(cust_panel)
 	_custom_view = cust_panel
 
 	var cvb := VBoxContainer.new()
-	cvb.add_theme_constant_override("separation", 26)
+	cvb.add_theme_constant_override("separation", 20)
 	cust_panel.add_child(cvb)
 
-	cvb.add_child(TougeUIStyle.make_label(LocaleManager.tr_key("HUB_CUSTOM_HEADER"), 34, TougeUIStyle.ACCENT_GOLD, true))
-	cvb.add_child(TougeUIStyle.make_divider(TougeUIStyle.ACCENT_GOLD, 3))
+	var pair := HBoxContainer.new()
+	pair.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pair.add_theme_constant_override("separation", 14)
+	cvb.add_child(pair)
+	for slot in range(2):
+		var stage := MangaPanel.make(TougeUIStyle.RED, TougeUIStyle.PAPER, 5.0)
+		stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		stage.lean = Vector2(0.0, 40.0) if slot == 0 else Vector2(40.0, 0.0)
+		stage.add_art(TougeUIStyle.make_lines(Color(1.0, 1.0, 1.0, 0.35), false, 1.0, 0.30, 90.0))
+		var picture := CarPortrait.make(38.0 if slot == 0 else -38.0, Vector2i(640, 400), 5.0)
+		stage.add_art(picture)
+		pair.add_child(stage)
+		_custom_stages.append(stage)
+		_custom_cars.append(picture)
 
 	_opt_driver_a = _add_picker(cvb, LocaleManager.tr_key("SETUP_CHALLENGER_A"))
 	_opt_driver_b = _add_picker(cvb, LocaleManager.tr_key("SETUP_CHALLENGER_B"))
@@ -168,6 +167,8 @@ func _build_ui() -> void:
 		_opt_track.add_item(LocaleManager.tr_key(t.name_key))
 	_opt_track.select(0)
 	_opt_track.item_selected.connect(_fill_rules)
+	for opt: OptionButton in [_opt_driver_a, _opt_driver_b]:
+		opt.item_selected.connect(func(_index: int): _show_custom_cars())
 	_fill_rules(0)
 
 	for fps in _fps_values:
@@ -178,7 +179,7 @@ func _build_ui() -> void:
 	# --- THUMB-ZONE PRIMARY CTA ---
 	_primary_cta = Button.new()
 	_primary_cta.custom_minimum_size = Vector2(0, 148)
-	TougeUIStyle.style_button(_primary_cta, TougeUIStyle.ACCENT_RED, true, 148, 36)
+	TougeUIStyle.style_slab_button(_primary_cta, true, 148, 50)
 	_primary_cta.pressed.connect(_on_primary_cta)
 	main_vb.add_child(_primary_cta)
 
@@ -191,9 +192,14 @@ func _add_picker(parent: VBoxContainer, label_text: String) -> OptionButton:
 	parent.add_child(vb)
 	vb.add_child(TougeUIStyle.make_label(label_text, 26, TougeUIStyle.TEXT_SECONDARY, true))
 	var opt := OptionButton.new()
-	opt.custom_minimum_size = Vector2(0, 120)
+	opt.custom_minimum_size = Vector2(0, 104)
+	for state: String in ["normal", "hover", "pressed"]:
+		opt.add_theme_stylebox_override(state, TougeUIStyle.make_slab(Color(0.14, 0.14, 0.18), Color(TougeUIStyle.PAPER, 0.6), 3, 0.10))
+	opt.get_popup().add_theme_font_override("font", TougeUIStyle.FONT_BOLD)
+	opt.get_popup().add_theme_font_size_override("font_size", 38)
+	opt.get_popup().add_theme_constant_override("v_separation", 34)
 	opt.add_theme_font_override("font", TougeUIStyle.FONT_BOLD)
-	opt.add_theme_font_size_override("font_size", 28)
+	opt.add_theme_font_size_override("font_size", 32)
 	opt.focus_mode = Control.FOCUS_NONE
 	vb.add_child(opt)
 	return opt
@@ -211,22 +217,15 @@ func _set_tab(show_custom: bool) -> void:
 	_showing_custom = show_custom
 	_feed_view.visible = not show_custom
 	_custom_view.visible = show_custom
-	TougeUIStyle.style_chip_button(_tab_feed_btn, not show_custom, TougeUIStyle.ACCENT_RED, 28)
-	TougeUIStyle.style_chip_button(_tab_custom_btn, show_custom, TougeUIStyle.ACCENT_GOLD, 28)
-	_tab_feed_btn.custom_minimum_size.y = 120.0
-	_tab_custom_btn.custom_minimum_size.y = 120.0
+	TougeUIStyle.style_slab_button(_tab_feed_btn, not show_custom, 108, 34, TougeUIStyle.YELLOW)
+	TougeUIStyle.style_slab_button(_tab_custom_btn, show_custom, 108, 34, TougeUIStyle.YELLOW)
+	if show_custom:
+		_show_custom_cars()
 	_primary_cta.text = LocaleManager.tr_key("HUB_START_CUSTOM" if show_custom else "HUB_ACCEPT_CHALLENGE")
 
 
 func refresh_feed() -> void:
-	if _lbl_turf != null:
-		var parts := PackedStringArray()
-		for t in WorldSim.tracks:
-			var owner_id := WorldSim.get_turf_owner_id(t)
-			var owner_key := WorldSim.get_driver_by_id(owner_id).name_key if owner_id != &"" else "HUB_TURF_NOBODY"
-			parts.append(LocaleManager.tr_key("HUB_TURF_ITEM") % [LocaleManager.tr_key(t.name_key), LocaleManager.tr_key(owner_key)])
-		_lbl_turf.text = LocaleManager.tr_key("HUB_TURF_BANNER") % "  ".join(parts)
-
+	_show_turf()
 	if _feed_list == null:
 		return
 	for ch in _feed_list.get_children():
@@ -239,69 +238,128 @@ func refresh_feed() -> void:
 		_feed_list.add_child(_build_challenge_card(item))
 
 
+func _show_custom_cars() -> void:
+	for slot in range(2):
+		var opt := _opt_driver_a if slot == 0 else _opt_driver_b
+		var driver := WorldSim.drivers[clampi(opt.selected, 0, WorldSim.drivers.size() - 1)]
+		_custom_stages[slot].recolor(driver.get_page_color(), TougeUIStyle.PAPER)
+		_custom_cars[slot].show_car(WorldSim.get_vehicle_by_id(driver.default_vehicle_id))
+
+
+## One small map per pass, with the name of whoever rules it.
+func _show_turf() -> void:
+	for old in _turf_row.get_children():
+		old.queue_free()
+	for track in WorldSim.tracks:
+		var ruler := WorldSim.get_driver_by_id(WorldSim.get_turf_owner_id(track)) if WorldSim.get_turf_owner_id(track) != &"" else null
+		var panel := MangaPanel.make(Color(TougeUIStyle.INK, 0.90), Color(TougeUIStyle.PAPER, 0.85), 4.0)
+		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		panel.pad = Vector4(8.0, 8.0, 8.0, 10.0)
+		_turf_row.add_child(panel)
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 0)
+		panel.add_child(box)
+		var map := RoadMap.new()
+		map.custom_minimum_size = Vector2(0.0, 92.0)
+		map.thick = 4.0
+		map.show_track(track)
+		box.add_child(map)
+		var room := 960.0 / WorldSim.tracks.size() - 34.0
+		var place := TougeUIStyle.make_title("", 26, TougeUIStyle.PAPER, 0, TougeUIStyle.INK, HORIZONTAL_ALIGNMENT_CENTER)
+		TougeUIStyle.fit(place, LocaleManager.tr_key(track.name_key), 26, room)
+		box.add_child(place)
+		var who := TougeUIStyle.make_label("", 24, ruler.accent_color.lightened(0.35) if ruler != null else TougeUIStyle.TEXT_MUTED, true, HORIZONTAL_ALIGNMENT_CENTER)
+		TougeUIStyle.fit(who, LocaleManager.tr_key(ruler.name_key if ruler != null else "HUB_TURF_NOBODY"), 24, room)
+		box.add_child(who)
+
+
 func _build_challenge_card(item: Dictionary) -> Control:
 	var da: DriverProfile = item["driver_a"]
 	var db: DriverProfile = item["driver_b"]
-	var va := WorldSim.get_vehicle_by_id(da.default_vehicle_id)
-	var vb := WorldSim.get_vehicle_by_id(db.default_vehicle_id)
 	var r: RaceRule = item["rule"]
 	var reason_key := str(item["reason_key"])
 	var tension := float(item.get("tension", 0.7))
 
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", TougeUIStyle.make_accent_card(da.accent_color, TougeUIStyle.BG_CARD, 18, 24, 22))
+	var card := VBoxContainer.new()
+	card.add_theme_constant_override("separation", 10)
 
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
-	card.add_child(box)
-
-	# Top metadata row
-	var meta := HBoxContainer.new()
-	meta.add_theme_constant_override("separation", 12)
-	box.add_child(meta)
-	meta.add_child(TougeUIStyle.make_badge(LocaleManager.tr_key(reason_key), TougeUIStyle.ACCENT_GOLD, 0.22, 21))
-	meta.add_child(TougeUIStyle.make_badge(LocaleManager.tr_key(r.get_direction_key()), TougeUIStyle.ACCENT_CYAN, 0.20, 21))
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	meta.add_child(spacer)
-	meta.add_child(TougeUIStyle.make_label("%s %d%%" % [LocaleManager.tr_key("HUB_TENSION_LABEL"), int(roundf(tension * 100.0))], 22, TougeUIStyle.ACCENT_RED, true))
-
-	# Matchup title
-	var matchup := TougeUIStyle.make_label(
-		"%s (%s)  VS  %s (%s)" % [
-			LocaleManager.tr_key(da.name_key),
-			va.chassis_code if va != null else "",
-			LocaleManager.tr_key(db.name_key),
-			vb.chassis_code if vb != null else "",
-		],
-		31,
-		TougeUIStyle.TEXT_PRIMARY,
-		true
-	)
-	matchup.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(matchup)
-
-	# Rule & teaser quote
-	var q_key := "QUOTE_%s_ATK" % String(da.driver_id).to_upper()
-	var quote := TougeUIStyle.make_label("「%s」" % LocaleManager.tr_key(q_key), 24, TougeUIStyle.TEXT_SECONDARY, false)
-	quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(quote)
+	# Two cars nose to nose, a slanted gutter between them.
+	var scene := Control.new()
+	scene.custom_minimum_size = Vector2(0.0, 372.0)
+	card.add_child(scene)
+	for slot in range(2):
+		var driver := da if slot == 0 else db
+		var half := MangaPanel.make(driver.get_page_color(), TougeUIStyle.PAPER, 6.0)
+		half.lean = Vector2(0.0, 90.0) if slot == 0 else Vector2(90.0, 0.0)
+		half.add_art(TougeUIStyle.make_lines(Color(1.0, 1.0, 1.0, 0.28), true, 1.0, 0.0, 80.0))
+		scene.add_child(half)
+		half.anchor_left = 0.0 if slot == 0 else 0.5
+		half.anchor_right = 0.5 if slot == 0 else 1.0
+		half.anchor_bottom = 1.0
+		half.offset_left = 0.0 if slot == 0 else -38.0
+		half.offset_right = 38.0 if slot == 0 else 0.0
+		half.dots = Color(0.0, 0.0, 0.0, 0.5)
+		var picture := CarPortrait.make(42.0 if slot == 0 else -42.0, Vector2i(640, 400), 5.0)
+		half.add_art(picture)
+		picture.offset_top = 6.0
+		picture.offset_bottom = -72.0
+		picture.show_car(WorldSim.get_vehicle_by_id(driver.default_vehicle_id))
+		var align := HORIZONTAL_ALIGNMENT_LEFT if slot == 0 else HORIZONTAL_ALIGNMENT_RIGHT
+		var who := TougeUIStyle.make_title("", 54, TougeUIStyle.PAPER, 9, TougeUIStyle.INK, align)
+		TougeUIStyle.fit(who, LocaleManager.tr_key(driver.name_key), 54, 390.0)
+		scene.add_child(who)
+		who.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		who.offset_left = 26.0
+		who.offset_right = -26.0
+		who.offset_top = -86.0
+		who.offset_bottom = -10.0
+	var star := Burst.new()
+	star.fill = TougeUIStyle.YELLOW
+	star.line_px = 5.0
+	scene.add_child(star)
+	star.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	star.offset_left = -92.0
+	star.offset_right = 92.0
+	star.offset_top = -84.0
+	star.offset_bottom = 84.0
+	var versus := TougeUIStyle.make_title("VS", 62, TougeUIStyle.RED, 6, TougeUIStyle.INK, HORIZONTAL_ALIGNMENT_CENTER)
+	versus.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	star.add_child(versus)
+	versus.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var reason := TougeUIStyle.make_tag(LocaleManager.tr_key(reason_key), TougeUIStyle.YELLOW, TougeUIStyle.INK, 28)
+	reason.position = Vector2(18.0, 14.0)
+	scene.add_child(reason)
+	var heat := TougeUIStyle.make_tag("%s %d%%" % [LocaleManager.tr_key("HUB_TENSION_LABEL"), int(roundf(tension * 100.0))], TougeUIStyle.RED, TougeUIStyle.PAPER, 26)
+	scene.add_child(heat)
+	heat.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	heat.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	heat.offset_top = 14.0
+	heat.offset_right = -18.0
 
 	var foot := HBoxContainer.new()
-	foot.add_theme_constant_override("separation", 14)
-	box.add_child(foot)
-	var rule_lbl := TougeUIStyle.make_label("%s · %s" % [LocaleManager.tr_key((item["track"] as TougeTrackData).name_key), LocaleManager.tr_key(r.name_key)], 23, TougeUIStyle.TEXT_MUTED, true)
-	rule_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rule_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	foot.add_child(rule_lbl)
+	foot.add_theme_constant_override("separation", 22)
+	card.add_child(foot)
+	var note := MangaPanel.make(Color(TougeUIStyle.INK, 0.92), Color(TougeUIStyle.PAPER, 0.6), 4.0)
+	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	note.pad = Vector4(22.0, 10.0, 22.0, 12.0)
+	foot.add_child(note)
+	var lines := VBoxContainer.new()
+	lines.alignment = BoxContainer.ALIGNMENT_CENTER
+	lines.add_theme_constant_override("separation", 2)
+	note.add_child(lines)
+	var where := TougeUIStyle.make_title("", 32, TougeUIStyle.YELLOW)
+	TougeUIStyle.fit(where, "%s · %s" % [LocaleManager.tr_key((item["track"] as TougeTrackData).name_key), LocaleManager.tr_key(r.get_direction_key())], 32, 600.0)
+	lines.add_child(where)
+	var how := TougeUIStyle.make_label("", 25, TougeUIStyle.TEXT_SECONDARY, false)
+	TougeUIStyle.fit(how, LocaleManager.tr_key(r.name_key), 25, 600.0)
+	lines.add_child(how)
 
 	var btn := Button.new()
 	btn.text = LocaleManager.tr_key("HUB_ACCEPT_CHALLENGE")
-	btn.custom_minimum_size = Vector2(260, 112)
-	TougeUIStyle.style_button(btn, TougeUIStyle.ACCENT_RED, true, 112, 26)
+	btn.custom_minimum_size = Vector2(300, 116)
+	TougeUIStyle.style_slab_button(btn, true, 116, 34)
 	btn.pressed.connect(func(): challenge_selected.emit(da, db, r, reason_key))
 	foot.add_child(btn)
-
 	return card
 
 

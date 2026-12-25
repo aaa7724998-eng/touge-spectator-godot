@@ -11,6 +11,7 @@ team_key = "TEAM_RED_SUNS"
 home_pass_id = &"akagi"
 default_vehicle_id = &"fc3s_fr"
 accent_color = Color(0.95, 0.95, 1, 1)
+page_color = Color(0.33, 0.13, 0.46, 1)
 aggression = 0.62
 focus = 0.97
 composure_under_pressure = 0.95
