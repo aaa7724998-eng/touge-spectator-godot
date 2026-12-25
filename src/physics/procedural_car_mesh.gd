@@ -199,6 +199,7 @@ static func build_car_visuals(spec: VehicleSpec) -> Dictionary:
 
 	return {
 		"root": root,
+		"paints": [paint_mat, materials[CarBodyBuilder.Part.SECOND], lid_mat],
 		"headlight_rig": hl_rig,
 		"brake_material": brake_mat,
 		"tail_material": tail_mat,

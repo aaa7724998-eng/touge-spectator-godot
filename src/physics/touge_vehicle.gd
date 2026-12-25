@@ -71,6 +71,7 @@ var tires := SimcadeTireModel.new()
 # Scene nodes
 var _visual_chassis: Node3D = null
 var _headlight_rig: Node3D = null
+var _paints: Array[ShaderMaterial] = []
 var _brake_mat: ShaderMaterial = null
 var _tail_mat: StandardMaterial3D = null
 var _wheel_pivots: Array[Node3D] = []
@@ -202,6 +203,7 @@ func _build_visuals() -> void:
 	var built := ProceduralCarMesh.build_car_visuals(vehicle_spec)
 	_visual_chassis.add_child(built["root"])
 	_headlight_rig = built["headlight_rig"]
+	_paints.assign(built["paints"])
 	_brake_mat = built["brake_material"]
 	_tail_mat = built["tail_material"]
 	_wheel_pivots = built["wheel_pivots"]
@@ -717,6 +719,10 @@ func _update_visuals(delta: float, forward_speed: float, lateral_speed: float) -
 	if lamps_on != brake_lamps_on:
 		brake_lamps_on = lamps_on
 		_show_brake_lamps()
+
+	var lamp := MountainScenery.get_lamp_light(track_query, track_progress_m, lateral_offset_m)
+	for paint in _paints:
+		paint.set_shader_parameter("lamp", lamp)
 
 	if _headlight_rig != null:
 		_headlight_rig.visible = headlights_on

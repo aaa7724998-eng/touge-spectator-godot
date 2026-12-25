@@ -12,12 +12,13 @@ var _road_cells: Dictionary = {}   # Vector2i -> samples of the road in that squ
 
 const ROAD_CELL_M: float = 74.0
 const SLOPE_REACH_M: float = 28.0
-const WALL_HEIGHT_M: float = 1.15
 const WALL_COLLISION_HEIGHT_M: float = 5.0   # invisible above the rail: nobody leaves the road
 const GATE_CELL_M: float = 0.9
 const GATE_HEIGHT_M: float = 6.4
-const WALL_THICKNESS_M: float = 0.45
 const ROAD_SHADER := preload("res://shaders/road_asphalt_touge.gdshader")
+const ROADSIDE_SHADER := preload("res://shaders/roadside.gdshader")
+const HILL_WALL_M: float = 1.5           # retaining wall on the mountain side
+const RAIL: Array[Vector2] = [Vector2(0.10, 0.44), Vector2(0.02, 0.50), Vector2(0.09, 0.60), Vector2(0.02, 0.70), Vector2(0.10, 0.77)]   # guard rail: outwards, up
 
 
 func build_track(data: TougeTrackData) -> TrackQueryService:
@@ -39,7 +40,10 @@ func build_track(data: TougeTrackData) -> TrackQueryService:
 	_index_road()
 	_compute_slope_edges()
 	_build_road_and_walls()
-	_build_scenery_multimeshes()
+	var props := Node3D.new()
+	props.name = "PropMultiMeshes"
+	add_child(props)
+	MountainScenery.new().build(props, track_data.track_id, query_service, _slope_edge, _is_on_road)
 	_build_finish_gates()
 	_build_valley_lights()
 	_build_trackside_camera_markers()
@@ -114,14 +118,17 @@ func _build_road_and_walls() -> void:
 	var road_mat := ShaderMaterial.new()
 	road_mat.shader = ROAD_SHADER
 
-	var wall_mat := StandardMaterial3D.new()
-	wall_mat.albedo_color = Color(0.76, 0.80, 0.88)
-	wall_mat.roughness = 0.65
-	wall_mat.metallic = 0.15
-
-	var skirt_mat := StandardMaterial3D.new()
-	skirt_mat.albedo_color = Color(0.06, 0.08, 0.11)
-	skirt_mat.roughness = 0.95
+	var look := MountainScenery.get_look(track_data.track_id)
+	road_mat.set_shader_parameter("leaves", look["leaves"])
+	road_mat.set_shader_parameter("leaf_color", look["leaf_road"])
+	var beside: Array[ShaderMaterial] = []   # wall, rail, hillside
+	for kind in range(3):
+		var mat := ShaderMaterial.new()
+		mat.shader = ROADSIDE_SHADER
+		mat.set_shader_parameter("kind", kind)
+		mat.set_shader_parameter("ground", look["ground"])
+		mat.set_shader_parameter("ground_two", look["ground_two"])
+		beside.append(mat)
 
 	var chunk_step := 120  # samples per chunk (240 m)
 	var start_idx := 0
@@ -131,11 +138,12 @@ func _build_road_and_walls() -> void:
 		var end_idx := mini(start_idx + chunk_step, n - 1)
 		var st_road := SurfaceTool.new()
 		st_road.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var st_wall := SurfaceTool.new()
-		st_wall.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var tools: Array[SurfaceTool] = []
+		for _kind in range(3):
+			var tool := SurfaceTool.new()
+			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+			tools.append(tool)
 		var fence := PackedVector3Array()
-		var st_skirt := SurfaceTool.new()
-		st_skirt.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 		for i in range(start_idx, end_idx):
 			var s0 := query_service.get_downhill_sample(i)
@@ -152,8 +160,8 @@ func _build_road_and_walls() -> void:
 			var gr0 := 1.0 if (g0 == TrackSector.GutterSide.RIGHT or g0 == TrackSector.GutterSide.BOTH) else 0.0
 			var gl1 := 1.0 if (g1 == TrackSector.GutterSide.LEFT or g1 == TrackSector.GutterSide.BOTH) else 0.0
 			var gr1 := 1.0 if (g1 == TrackSector.GutterSide.RIGHT or g1 == TrackSector.GutterSide.BOTH) else 0.0
-			var c0 := Color(gl0, gr0, 0.0, 1.0)
-			var c1 := Color(gl1, gr1, 0.0, 1.0)
+			var c0 := Color(gl0, gr0, hw0 / 10.0, 0.5 + float(s0["curvature"]))
+			var c1 := Color(gl1, gr1, hw1 / 10.0, 0.5 + float(s1["curvature"]))
 
 			var p0l: Vector3 = s0["pos"] - s0["right"] * hw0
 			var p0r: Vector3 = s0["pos"] + s0["right"] * hw0
@@ -165,27 +173,14 @@ func _build_road_and_walls() -> void:
 			# Road quad (CW facing +Y upward in Godot)
 			_add_quad_colored(st_road, p0l, p1l, p1r, p0r, Vector2(0, v0), Vector2(0, v1), Vector2(1, v1), Vector2(1, v0), up0, c0, c1)
 
-			# Left & right low-friction guardrail barrier walls (CW facing inward)
-			var wl0b := p0l
-			var wl0t := p0l + up0 * WALL_HEIGHT_M
-			var wl1b := p1l
-			var wl1t := p1l + up1 * WALL_HEIGHT_M
-			_add_quad(st_wall, wl0b, wl0t, wl1t, wl1b, s0["right"])
-
-			var wr0b := p0r
-			var wr0t := p0r + up0 * WALL_HEIGHT_M
-			var wr1b := p1r
-			var wr1t := p1r + up1 * WALL_HEIGHT_M
-			_add_quad(st_wall, wr1b, wr1t, wr0t, wr0b, -s0["right"])
+			for side: float in [-1.0, 1.0]:
+				_add_roadside(tools, i, side, s0, s1)
 
 			for edge: Array in [[p0l, p1l], [p0r, p1r]]:
 				var top0: Vector3 = edge[0] + up0 * WALL_COLLISION_HEIGHT_M
 				var top1: Vector3 = edge[1] + up1 * WALL_COLLISION_HEIGHT_M
 				fence.append_array([edge[0], top0, top1, edge[0], top1, edge[1]])
 
-			# Hillside on both edges; between two switchback legs it meets halfway (CW facing +Y)
-			_add_quad(st_skirt, _slope_edge(i, -1.0), _slope_edge(i + 1, -1.0), p1l, p0l, Vector3.UP)
-			_add_quad(st_skirt, p0r, p1r, _slope_edge(i + 1, 1.0), _slope_edge(i, 1.0), Vector3.UP)
 
 		var chunk_body := StaticBody3D.new()
 		chunk_body.name = "RoadChunk_%d" % chunk_num
@@ -208,12 +203,12 @@ func _build_road_and_walls() -> void:
 		road_col.shape = road_shape
 		chunk_body.add_child(road_col)
 
-		var wall_mesh := st_wall.commit()
-		var wall_mi := MeshInstance3D.new()
-		wall_mi.mesh = wall_mesh
-		wall_mi.material_override = wall_mat
-		wall_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		chunk_body.add_child(wall_mi)
+		for kind in range(3):
+			var part := MeshInstance3D.new()
+			part.mesh = tools[kind].commit()
+			part.material_override = beside[kind]
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			chunk_body.add_child(part)
 
 		var wall_shape := ConcavePolygonShape3D.new()
 		wall_shape.set_faces(fence)
@@ -222,15 +217,63 @@ func _build_road_and_walls() -> void:
 		wall_col.shape = wall_shape
 		chunk_body.add_child(wall_col)
 
-		var skirt_mesh := st_skirt.commit()
-		var skirt_mi := MeshInstance3D.new()
-		skirt_mi.mesh = skirt_mesh
-		skirt_mi.material_override = skirt_mat
-		skirt_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		chunk_body.add_child(skirt_mi)
-
 		start_idx = end_idx
 		chunk_num += 1
+
+
+## What closes the road off next to one sample: a wall with the hill above it, or a rail with the drop behind it.
+func _add_roadside(tools: Array[SurfaceTool], i: int, side: float, s0: Dictionary, s1: Dictionary) -> void:
+	var samples: Array[Dictionary] = [s0, s1]
+	var edge: Array[Vector3] = []
+	var outer: Array[Vector3] = []
+	var tone: Array[Color] = []
+	var along: Array[float] = []
+	for k in range(2):
+		var s := samples[k]
+		edge.append(s["pos"] + s["right"] * float(s["width"]) * 0.5 * side)
+		outer.append(_slope_edge(i + k, side))
+		tone.append(Color(1.0 if side > 0.0 else 0.0, 0.0, float(s["width"]) / 20.0))
+		along.append(float(s["distance_m"]))
+	var out_dir: Vector3 = s0["right"] * side
+	var hill := outer[0].y - edge[0].y > 1.2
+	if hill:
+		var top := Vector3.UP * HILL_WALL_M
+		_add_strip(tools[0], edge[0], edge[0] + top, edge[1] + top, edge[1], along, 0.0, HILL_WALL_M, -out_dir, tone)
+		var cap := out_dir * 0.3
+		_add_strip(tools[0], edge[0] + top, edge[0] + top + cap, edge[1] + top + cap, edge[1] + top, along, HILL_WALL_M, HILL_WALL_M, Vector3.UP, tone)
+		for k in range(2):
+			edge[k] += top + cap
+			outer[k].y = maxf(outer[k].y, edge[k].y)
+	else:
+		for step in range(RAIL.size() - 1):
+			var a := RAIL[step]
+			var b := RAIL[step + 1]
+			var tilt := (-out_dir + Vector3.UP * signf(b.x - a.x) * 0.9).normalized()
+			_add_strip(tools[1], edge[0] + out_dir * a.x + Vector3.UP * a.y, edge[0] + out_dir * b.x + Vector3.UP * b.y,
+				edge[1] + out_dir * b.x + Vector3.UP * b.y, edge[1] + out_dir * a.x + Vector3.UP * a.y, along, a.y, b.y, tilt, tone)
+	# Rolling ground instead of one flat ramp
+	var from := edge
+	for step in range(1, 4):
+		var t := step / 3.0
+		var to: Array[Vector3] = []
+		for k in range(2):
+			var p := edge[k].lerp(outer[k], t)
+			if step < 3:
+				p.y += (sin(along[k] * 0.11 + side) + sin(along[k] * 0.047 + 2.0)) * 0.018 * edge[k].distance_to(outer[k])
+			to.append(p)
+		var normal := (to[0] - from[0]).cross(from[1] - from[0]).normalized()
+		if normal.y < 0.0:
+			normal = -normal
+		_add_strip(tools[2], from[0], to[0], to[1], from[1], along, from[0].y - edge[0].y + HILL_WALL_M, to[0].y - edge[0].y + HILL_WALL_M, normal, tone)
+		from = to
+
+
+func _add_strip(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, along: Array[float], low: float, high: float, normal: Vector3, tone: Array[Color]) -> void:
+	for corner: Array in [[a, 0, low], [b, 0, high], [c, 1, high], [a, 0, low], [c, 1, high], [d, 1, low]]:
+		tool.set_normal(normal)
+		tool.set_color(tone[corner[1]])
+		tool.set_uv(Vector2(along[corner[1]], corner[2]))
+		tool.add_vertex(corner[0])
 
 
 ## A checkered line and gantry at both ends of the pass: one is the finish going down, the other
@@ -351,22 +394,6 @@ func _is_on_road(pos: Vector3, margin: float) -> bool:
 	return false
 
 
-func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3) -> void:
-	st.set_normal(normal)
-	st.add_vertex(a)
-	st.set_normal(normal)
-	st.add_vertex(b)
-	st.set_normal(normal)
-	st.add_vertex(c)
-
-	st.set_normal(normal)
-	st.add_vertex(a)
-	st.set_normal(normal)
-	st.add_vertex(c)
-	st.set_normal(normal)
-	st.add_vertex(d)
-
-
 func _add_quad_colored(
 	st: SurfaceTool,
 	a: Vector3, b: Vector3, c: Vector3, d: Vector3,
@@ -403,96 +430,6 @@ func _add_quad_colored(
 	st.set_uv(uvd)
 	st.set_color(col_cd)
 	st.add_vertex(d)
-
-
-func _build_scenery_multimeshes() -> void:
-	var n := query_service.get_sample_count()
-	if n < 10:
-		return
-
-	var props_root := Node3D.new()
-	props_root.name = "PropMultiMeshes"
-	add_child(props_root)
-
-	# 1. Overhead emissive warm streetlamps every ~42 m (zero dynamic OmniLight cost!)
-	var lamp_pole_transforms: Array[Transform3D] = []
-	var lamp_bulb_transforms: Array[Transform3D] = []
-	# 2. Corner chevron reflector boards on sharp curves
-	var chevron_transforms: Array[Transform3D] = []
-	# 3. Stylized mountain pine trees along slopes
-	var tree_transforms: Array[Transform3D] = []
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 863200
-
-	for i in range(0, n, 21):
-		var s := query_service.get_downhill_sample(i)
-		var hw := float(s["width"]) * 0.5
-		var side_sign := 1.0 if ((i / 21) % 2 == 0) else -1.0
-		var base_p: Vector3 = s["pos"] + s["right"] * (hw + 0.55) * side_sign
-		var up_v := Vector3.UP
-		var fwd_v: Vector3 = s["tangent"]
-		var r_v := fwd_v.cross(up_v).normalized()
-		var basis := Basis(r_v * side_sign, up_v, fwd_v * side_sign)
-		lamp_pole_transforms.append(Transform3D(basis, base_p + Vector3.UP * 3.2))
-		lamp_bulb_transforms.append(Transform3D(Basis.IDENTITY, base_p - s["right"] * (1.2 * side_sign) + Vector3.UP * 6.35))
-
-	for i in range(0, n, 4):
-		var s := query_service.get_downhill_sample(i)
-		var curv := float(s["curvature"])
-		if absf(curv) > 0.018:
-			var outside := -1.0 if curv > 0.0 else 1.0
-			var hw := float(s["width"]) * 0.5
-			var cp: Vector3 = s["pos"] + s["right"] * (hw + 0.35) * outside + Vector3.UP * 1.45
-			var fwd_v: Vector3 = s["tangent"]
-			var r_v := fwd_v.cross(Vector3.UP).normalized()
-			chevron_transforms.append(Transform3D(Basis(r_v, Vector3.UP, -fwd_v), cp))
-
-	for i in range(0, n, 5):
-		var s := query_service.get_downhill_sample(i)
-		var hw := float(s["width"]) * 0.5
-		for side in [-1.0, 1.0]:
-			if rng.randf() < 0.72:
-				var edge: Vector3 = s["pos"] + s["right"] * (hw * side)
-				var foot := edge.lerp(_slope_edge(i, side), rng.randf_range(0.14, 0.95))
-				if _is_on_road(foot, 2.6):
-					continue
-				var tp := foot + Vector3.UP * 3.2
-				var sc := rng.randf_range(0.75, 1.45)
-				tree_transforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3(sc, sc * 1.15, sc)), tp))
-
-	# Lamp poles
-	var pole_mesh := BoxMesh.new()
-	pole_mesh.size = Vector3(0.18, 6.4, 0.18)
-	var pole_mat := StandardMaterial3D.new()
-	pole_mat.albedo_color = Color(0.24, 0.27, 0.33)
-	_spawn_multimesh(props_root, "LampPoles", pole_mesh, pole_mat, lamp_pole_transforms)
-
-	# Glowing amber sodium-vapor bulbs
-	var bulb_mesh := BoxMesh.new()
-	bulb_mesh.size = Vector3(0.85, 0.22, 0.36)
-	var bulb_mat := StandardMaterial3D.new()
-	bulb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bulb_mat.albedo_color = Color(2.4, 1.75, 0.72)
-	_spawn_multimesh(props_root, "LampBulbs", bulb_mesh, bulb_mat, lamp_bulb_transforms)
-
-	# Glowing yellow/orange corner chevrons
-	var chev_mesh := BoxMesh.new()
-	chev_mesh.size = Vector3(0.95, 0.58, 0.1)
-	var chev_mat := StandardMaterial3D.new()
-	chev_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	chev_mat.albedo_color = Color(1.6, 0.86, 0.14)
-	_spawn_multimesh(props_root, "Chevrons", chev_mesh, chev_mat, chevron_transforms)
-
-	# Stylized mountain pines (cones)
-	var tree_mesh := CylinderMesh.new()
-	tree_mesh.top_radius = 0.08
-	tree_mesh.bottom_radius = 2.4
-	tree_mesh.height = 7.4
-	tree_mesh.radial_segments = 6
-	var tree_mat := StandardMaterial3D.new()
-	tree_mat.albedo_color = Color(0.05, 0.12, 0.11)
-	tree_mat.roughness = 0.9
-	_spawn_multimesh(props_root, "MountainPines", tree_mesh, tree_mat, tree_transforms)
 
 
 ## Town lights far below: they give the eye a horizon, so climbs and drops read as height.

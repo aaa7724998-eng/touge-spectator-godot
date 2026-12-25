@@ -15,6 +15,7 @@ var game_flow: GameFlowController = null
 var active_camera: Camera3D = null
 var moon_light: DirectionalLight3D = null
 var world_env: WorldEnvironment = null
+var _sky_mat: ShaderMaterial = null
 
 var _current_driver_a: DriverProfile
 var _current_driver_b: DriverProfile
@@ -35,8 +36,13 @@ func _setup_environment() -> void:
 	world_env = WorldEnvironment.new()
 	world_env.name = "WorldEnvironment"
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.025, 0.035, 0.085)
+	env.background_mode = Environment.BG_SKY
+	env.sky = Sky.new()
+	env.sky.radiance_size = Sky.RADIANCE_SIZE_32
+	_sky_mat = ShaderMaterial.new()
+	_sky_mat.shader = preload("res://shaders/night_sky.gdshader")
+	env.sky.sky_material = _sky_mat
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED   # the paint mirrors a sky of its own
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.18, 0.24, 0.40)
 	env.ambient_light_energy = 0.85
@@ -47,7 +53,8 @@ func _setup_environment() -> void:
 	env.glow_hdr_threshold = 1.08
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.05, 0.07, 0.14)
-	env.fog_density = 0.0042
+	env.fog_density = 0.0036
+	env.fog_sky_affect = 0.0
 	world_env.environment = env
 	add_child(world_env)
 
@@ -60,6 +67,7 @@ func _setup_environment() -> void:
 	moon_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	moon_light.directional_shadow_max_distance = 120.0
 	add_child(moon_light)
+	_sky_mat.set_shader_parameter("moon_dir", moon_light.basis.z)
 
 
 func _setup_track() -> void:
@@ -73,6 +81,7 @@ func use_track(track: TougeTrackData) -> void:
 	if track_builder != null:
 		remove_child(track_builder)
 	WorldSim.track_data = track
+	_sky_mat.set_shader_parameter("ridge_seed", float(hash(String(track.track_id)) % 97))
 	track_builder = _built_tracks.get(track.track_id)
 	if track_builder == null:
 		track_builder = TougeTrackBuilder.new()

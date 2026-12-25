@@ -124,7 +124,7 @@ func _show_road() -> void:
 	var stage := _make_stage()
 	for t in WorldSim.tracks:
 		if String(t.track_id) == String(_args.get("track", "akina")):
-			stage.use_track(t)
+			stage.stage_matchup_preview(WorldSim.drivers[0], WorldSim.drivers[1], WorldSim.get_rules_for(t)[0])
 	stage.game_flow._hide_all()
 	stage.set_process(false)
 	stage.broadcast_director.set_process(false)
@@ -142,3 +142,4 @@ func _show_road() -> void:
 		camera.look_at(stage.track_query.point_at(at + 14.0, 0.0) + Vector3.UP * 0.8)
 		camera.reset_physics_interpolation()
 		await _shoot("road_%s_%d" % [_args.get("track", "akina"), int(at)], 8)
+		print("LOOK draws %d, triangles %d" % [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])

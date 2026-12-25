@@ -10,6 +10,7 @@ uniform vec4 door = vec4(0.0);          // z front, z rear, y low, y high
 uniform float back_door = -9.0;         // z of the rear edge of a rear door
 uniform vec4 bonnet = vec4(0.0);        // half width, z front, z rear, z of the boot lid
 uniform vec2 bumper = vec2(-9.0);       // top edge of the front and the rear bumper
+uniform float lamp = 0.0;               // street lamp above the car: how bright
 uniform float shine : hint_range(0.0, 1.0) = 0.85;
 
 varying vec3 place;
@@ -57,5 +58,6 @@ void fragment() {
 	ROUGHNESS = 0.42;
 	METALLIC = 0.0;
 	SPECULAR = 0.5;
-	EMISSION = seen * fresnel * shine + colour * vec3(0.030, 0.036, 0.055);
+	EMISSION = seen * fresnel * shine + colour * vec3(0.030, 0.036, 0.055)
+		+ colour * vec3(1.0, 0.70, 0.36) * lamp * (0.25 + 0.75 * clamp((INV_VIEW_MATRIX * vec4(n, 0.0)).y, 0.0, 1.0));
 }
