@@ -297,6 +297,16 @@ func point_at(active_dist_m: float, lat_m: float) -> Vector3:
 	return _positions[i].lerp(_positions[j], t) + _rights[i].lerp(_rights[j], t) * lat
 
 
+## The way the road goes, interpolated (sample_at snaps to 2 m samples: whatever follows it moves in steps).
+func tangent_at(active_dist_m: float) -> Vector3:
+	var is_up := active_direction == RaceRule.Direction.UPHILL
+	var d := clampf(active_dist_m, 0.0, total_length_m)
+	var f := (total_length_m - d if is_up else d) / SAMPLE_STEP_M
+	var i := clampi(int(f), 0, _tangents.size() - 1)
+	var way := _tangents[i].lerp(_tangents[mini(i + 1, _tangents.size() - 1)], clampf(f - float(i), 0.0, 1.0)).normalized()
+	return -way if is_up else way
+
+
 ## Signed centreline curvature (+ = right turn in the active direction), without building a sample.
 func curvature_at(active_dist_m: float) -> float:
 	return _sample_line(_curvatures, active_dist_m)

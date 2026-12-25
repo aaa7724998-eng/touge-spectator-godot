@@ -93,7 +93,9 @@ func _carry(delta: float) -> void:
 	var angle := plan._read(_at, DriftPlan.Field.ANGLE)
 	var lat := plan._read(_at, DriftPlan.Field.PLACE)
 	_at += speed * cos(heading + angle) / (1.0 - lat * _stage.track_query.curvature_at(_at)) * delta
-	var spot := _stage.track_query.get_spawn_transform(_at, plan._read(_at, DriftPlan.Field.PLACE))
+	var way := _stage.track_query.tangent_at(_at)
+	var beside := way.cross(Vector3.UP).normalized()
+	var spot := Transform3D(Basis(beside, beside.cross(way), -way), _stage.track_query.point_at(_at, lat) + Vector3.UP * 0.72)
 	spot.basis = spot.basis.rotated(spot.basis.y.normalized(), -plan._read(_at, DriftPlan.Field.HEADING))
 	car.global_transform = spot
 	car.linear_velocity = (-spot.basis.z).rotated(spot.basis.y.normalized(), -plan._read(_at, DriftPlan.Field.ANGLE)) * plan.speed_at(_at)

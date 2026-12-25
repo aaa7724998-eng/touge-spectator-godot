@@ -8,6 +8,9 @@ extends Node
 enum CameraMode { AUTO, CHASE, HELICOPTER, TRACKSIDE, BUMPER_WHEEL, SHOWCASE, GRID_INTRO }
 
 const CAMERA_PITCH_FOLLOW: float = 0.25
+const EASE_PLACE: float = 5.0              # per second
+const EASE_LOOK: float = 6.0
+const HANG_BACK_S: float = 0.16            # faster cars pull away from the camera a little
 
 var active_camera: Camera3D = null
 var vehicle_a: TougeVehicle = null
@@ -25,6 +28,13 @@ var _max_shot_dur: float = 7.6
 var _elapsed: float = 0.0
 var _cut_snap: bool = true
 var _showcase_angle: float = 0.0
+var _offset: Vector3 = Vector3.ZERO        # from the car to the camera
+var _look: Vector3 = Vector3.ZERO          # from the car to where the camera looks
+var _followed: TougeVehicle = null
+var _followed_at: Vector3 = Vector3.ZERO
+var _beside_road: Vector3 = Vector3.ZERO
+var _wheel_side: float = 1.0
+var _still: bool = false                   # beside the road, it does not travel along
 
 
 func setup(
@@ -40,6 +50,7 @@ func setup(
 	track_builder = builder
 	track_query = query
 	if active_camera != null:
+		active_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF  # it moves with the picture, not the physics
 		active_camera.keep_aspect = Camera3D.KEEP_WIDTH
 		active_camera.fov = 52.0
 	if not EventBus.maneuver_triggered.is_connected(_on_maneuver_triggered):
@@ -188,14 +199,23 @@ func _update_camera_transform(dt: float) -> void:
 	var target_car := get_focus_vehicle()
 	var other_car := vehicle_b if target_car == vehicle_a else vehicle_a
 
-	var fwd := -target_car.global_transform.basis.z
-	var right := target_car.global_transform.basis.x
+	# Where the cars are drawn: between two physics ticks. Anything else and they shiver in the picture.
+	var target_xf := target_car.get_global_transform_interpolated()
+	var target_at := target_xf.origin
+	var other_at := other_car.get_global_transform_interpolated().origin
+	var fwd := -target_xf.basis.z
+	var right := target_xf.basis.x
 	var up := Vector3.UP
+	var lead_xf := target_xf if lead_car == target_car else other_car.get_global_transform_interpolated()
+	var lead_at := lead_xf.origin
+	var chase_at := target_at if chase_car == target_car else other_at
+	var a_at := target_at if target_car == vehicle_a else other_at
+	var b_at := other_at if target_car == vehicle_a else target_at
 
 	var sample_tan := fwd
 	if track_query != null:
-		var s := track_query.sample_at(target_car.track_progress_m)
-		sample_tan = (s["tangent"] as Vector3).normalized()
+		var ahead_m := (target_at - target_car.global_position).dot(track_query.tangent_at(target_car.track_progress_m))
+		sample_tan = track_query.tangent_at(target_car.track_progress_m + ahead_m)
 	var road_right := sample_tan.cross(up).normalized()
 	if road_right.length_squared() < 0.001:
 		road_right = right
@@ -203,58 +223,77 @@ func _update_camera_transform(dt: float) -> void:
 	# so the road visibly falls away on a descent and rises into the frame on a climb.
 	sample_tan = Vector3(sample_tan.x, sample_tan.y * CAMERA_PITCH_FOLLOW, sample_tan.z).normalized()
 
-	var desired_pos := target_car.global_position - sample_tan * 9.5 + up * 4.5
-	var look_target := target_car.global_position + sample_tan * 8.0 + up * 0.8
+	var desired_pos := target_at - sample_tan * 9.5 + up * 4.5
+	var look_target := target_at + sample_tan * 8.0 + up * 0.8
 	var desired_fov := 52.0
 
 	match current_shot:
 		CameraMode.SHOWCASE:
-			var mid_s := vehicle_a.global_position.lerp(vehicle_b.global_position, 0.5)
+			var mid_s := a_at.lerp(b_at, 0.5)
 			var orbit_offset := road_right * (sin(_showcase_angle) * 7.8) - sample_tan * (cos(_showcase_angle) * 6.5 + 4.5) + up * 4.2
 			desired_pos = mid_s + orbit_offset
 			look_target = mid_s + sample_tan * 3.0 + up * 0.9
 			desired_fov = 50.0
 		CameraMode.GRID_INTRO:
-			var mid_g := vehicle_a.global_position.lerp(vehicle_b.global_position, 0.5)
+			var mid_g := a_at.lerp(b_at, 0.5)
 			desired_pos = mid_g - sample_tan * 11.2 + road_right * 2.8 + up * 4.4
 			look_target = mid_g + sample_tan * 9.0 + up * 0.85
 			desired_fov = 52.0
 		CameraMode.CHASE:
 			# Portrait vertical stack: anchor behind trailing car (lower-mid) -> lead car (center) -> corner ahead (upper-mid)
-			var pair_dist := lead_car.global_position.distance_to(chase_car.global_position)
+			var pair_dist := lead_at.distance_to(chase_at)
 			if pair_dist < 28.0:
-				var anchor := chase_car.global_position
-				var lead_fwd := (-lead_car.global_transform.basis.z).normalized()
+				var anchor := chase_at
+				var lead_fwd := (-lead_xf.basis.z).normalized()
 				desired_pos = anchor - sample_tan * 9.6 + road_right * (chase_car.slip_angle_deg * 0.035 + 1.1) + up * 4.65
-				look_target = anchor.lerp(lead_car.global_position, 0.62) + lead_fwd * 6.5 + up * 0.9
+				look_target = anchor.lerp(lead_at, 0.62) + lead_fwd * 6.5 + up * 0.9
 				desired_fov = clampf(50.0 + target_car.speed_kmh * 0.045, 50.0, 56.0)
 			else:
-				desired_pos = target_car.global_position - sample_tan * 9.2 + road_right * (target_car.slip_angle_deg * 0.04 + 0.8) + up * 4.4
-				look_target = target_car.global_position + sample_tan * 8.5 + up * 0.85
+				desired_pos = target_at - sample_tan * 9.2 + road_right * (target_car.slip_angle_deg * 0.04 + 0.8) + up * 4.4
+				look_target = target_at + sample_tan * 8.5 + up * 0.85
 				desired_fov = clampf(50.0 + target_car.speed_kmh * 0.05, 50.0, 56.0)
 		CameraMode.HELICOPTER:
 			# Align helicopter vertically along track tangent so mountain corners climb up the 9:20 portrait frame
-			var mid_p := target_car.global_position.lerp(other_car.global_position, 0.45 if target_car.global_position.distance_to(other_car.global_position) < 42.0 else 0.0)
+			var mid_p := target_at.lerp(other_at, 0.45 if target_at.distance_to(other_at) < 42.0 else 0.0)
 			desired_pos = mid_p - sample_tan * 15.5 + road_right * 7.5 + up * 22.0
 			look_target = mid_p + sample_tan * 10.5
 			desired_fov = 46.0
 		CameraMode.TRACKSIDE:
 			desired_pos = _find_nearest_apex_cam_pos(target_car)
-			look_target = target_car.global_position.lerp(other_car.global_position, 0.35 if target_car.global_position.distance_to(other_car.global_position) < 32.0 else 0.0) + up * 0.8
-			desired_fov = clampf(40.0 + desired_pos.distance_to(target_car.global_position) * 0.14, 38.0, 48.0)
+			if desired_pos.distance_squared_to(_beside_road) > 1.0:
+				_cut_snap = true   # the next bend is the next camera, not a flight to it
+			_beside_road = desired_pos
+			look_target = target_at.lerp(other_at, 0.35 if target_at.distance_to(other_at) < 32.0 else 0.0) + up * 0.8
+			desired_fov = clampf(40.0 + desired_pos.distance_to(target_at) * 0.14, 38.0, 48.0)
 		CameraMode.BUMPER_WHEEL:
-			var side_sign := -1.0 if target_car.slip_angle_deg >= 0.0 else 1.0
-			desired_pos = target_car.global_position + right * (2.65 * side_sign) - fwd * 1.1 + up * 1.15
-			look_target = target_car.global_position + fwd * 1.8 + up * 0.55
+			if _cut_snap or _followed != target_car:
+				_wheel_side = -1.0 if target_car.slip_angle_deg >= 0.0 else 1.0   # one side for the whole shot
+				_cut_snap = true
+			desired_pos = target_at + right * (2.65 * _wheel_side) - fwd * 1.1 + up * 1.15
+			look_target = target_at + fwd * 1.8 + up * 0.55
 			desired_fov = 54.0
 
-	if _cut_snap:
-		active_camera.global_position = desired_pos
+	var still := current_shot == CameraMode.TRACKSIDE
+	var follow := Vector3.ZERO if still else target_at   # the camera travels with the car; only its place around it is eased
+	if follow != Vector3.ZERO:
+		desired_pos -= target_car.linear_velocity * HANG_BACK_S
+	if _cut_snap or _still != still:
+		_offset = desired_pos - follow
+		_look = look_target - target_at
 		active_camera.fov = desired_fov
 		_cut_snap = false
 	else:
-		active_camera.global_position = active_camera.global_position.lerp(desired_pos, clampf(dt * 6.0, 0.0, 1.0))
-		active_camera.fov = lerpf(active_camera.fov, desired_fov, clampf(dt * 4.8, 0.0, 1.0))
+		if _followed != target_car:
+			_offset += _followed_at - follow if not still else Vector3.ZERO   # another car: glide over from here
+			_look += _followed_at - target_at
+		_offset = _offset.lerp(desired_pos - follow, 1.0 - exp(-dt * EASE_PLACE))
+		_look = _look.lerp(look_target - target_at, 1.0 - exp(-dt * EASE_LOOK))
+		active_camera.fov = lerpf(active_camera.fov, desired_fov, 1.0 - exp(-dt * 4.8))
+	_followed = target_car
+	_followed_at = target_at
+	_still = still
+	active_camera.global_position = follow + _offset
+	look_target = target_at + _look
 
 	if active_camera.global_position.distance_squared_to(look_target) > 0.05:
 		active_camera.look_at(look_target, up)
@@ -272,4 +311,5 @@ func _find_nearest_apex_cam_pos(car: TougeVehicle) -> Vector3:
 				best_pos = p
 		if best_d < 16000.0:
 			return best_pos
-	return car.global_position + car.global_transform.basis.x * 9.0 + Vector3.UP * 3.8
+	var drawn := car.get_global_transform_interpolated()
+	return drawn.origin + drawn.basis.x * 9.0 + Vector3.UP * 3.8

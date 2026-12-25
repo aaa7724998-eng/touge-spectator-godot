@@ -34,6 +34,8 @@ before anything about two cars is tuned. Never balance win rates by making a car
   it in the game and learns again wherever it went wrong (20 minutes). Re-run after changing a road, a car, the tires or a
   style, and commit the `*_practiced.tres`.
 - `tools/drift_experiment.py build/practice_irohazaka.json`: from a big slide to the point where the nose pushes, angle by angle
+- `tools/camera_lab.tscn -- --mode=1` with `--fixed-fps 90`: does the picture shake? Screenshots cannot show it. Run after touching
+  the camera or anything it follows (`tangent_at`, never `sample_at`: that one moves in 2 m steps); under 1 px is smooth
 - Headless cannot see rendering: for UI or visual work, also take a real screenshot.
 
 ## Where balance lives
