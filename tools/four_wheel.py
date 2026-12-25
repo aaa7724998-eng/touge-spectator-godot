@@ -30,7 +30,7 @@ CHUNK, LAP = 420, 70    # samples solved at a time, and shared with the next
 
 # The three ways to drive, for car["way"] (tools/run_styles.sh). In peaks of slip, 1 = 100 % static friction:
 # what the rear should reach in a hairpin, what the front should, and how much missing it hurts. The clock decides the rest.
-WAYS = {"grip": None, "rally": (3.0, 0.8, 0.06), "edge": (1.25, 0.97, 0.06)}
+WAYS = {"grip": None, "rally": (3.0, 0.8, 0.06), "edge": (1.03, 1.0, 0.02)}
 
 
 def build(car):
@@ -46,6 +46,13 @@ def build(car):
         up = 1 - (1 - ca.fmin(ax / m["edge_from"], 1 - 1e-4)) ** m["rise"]
         u = ca.fmin(ca.fmax((ax - m["edge_to"]) / (m["full"] - m["edge_to"]), 0), 1)
         return x / ax * (up - (1 - m["kinetic"]) * u * u * (3 - 2 * u))
+
+    def creep(x):
+        gain, first, full, last, end = m["creep"]
+        ax = ca.sqrt(x * x + 1e-4)
+        rise = lambda q: q * q * (3 - 2 * q)
+        inside = lambda q: ca.fmin(ca.fmax(q, 0), 1)
+        return 1 + gain * rise(inside((ax - first) / (full - first))) * (1 - rise(inside((ax - last) / (end - last))))
 
     def axle(load, side_g, stiff, rated):
         rolled = side_g * mass * G * m["cg"] / m["track"] * stiff
@@ -64,16 +71,18 @@ def build(car):
         gf, gr = axle(front, side_g, m["roll"], m["front_rated"]), axle(weight - front, side_g, 1 - m["roll"], m["rear_rated"])
         lf = drive * m["front_drive"] - stop * m["bias"]
         lr = drive * (1 - m["front_drive"]) - stop * (1 - m["bias"])
-        left_f, left_r = gf * gf * 0.97 - lf * lf, gr * gr * 0.97 - lr * lr
         front_slip = (steer - ca.atan2(vy + a * r, vx)) / m["peak"]
+        rear_slip = -ca.atan2(vy - b * r, vx) / m["peak"]
+        gf, gr = gf * creep(front_slip), gr * creep(rear_slip)
+        left_f, left_r = gf * gf * 0.97 - lf * lf, gr * gr * 0.97 - lr * lr
         yf = ca.sqrt(ca.fmax(left_f, 1.0)) * share(front_slip)
-        yr = ca.sqrt(ca.fmax(left_r, 1.0)) * share(-ca.atan2(vy - b * r, vx) / m["peak"])
+        yr = ca.sqrt(ca.fmax(left_r, 1.0)) * share(rear_slip)
         fx = lf * ca.cos(steer) - yf * ca.sin(steer) + lr - 0.42 * v * v - mass * G * up * ca.cos(be)
         fy = yf * ca.cos(steer) + lf * ca.sin(steer) + yr + mass * G * up * ca.sin(be)
         ds = v * ca.cos(xi + be) / (1 - lat * k)
         dx = ca.vertcat((fx * ca.cos(be) + fy * ca.sin(be)) / mass, (fy * ca.cos(be) - fx * ca.sin(be)) / (mass * v) - r,
                         (a * (yf * ca.cos(steer) + lf * ca.sin(steer)) - b * yr) / (m["inertia"] * mass), v * ca.sin(xi + be), r - k * ds)
-        return dx / ds, 1 / ds, left_f / (gf * gf), left_r / (gr * gr), front_slip, -ca.atan2(vy - b * r, vx) / m["peak"]
+        return dx / ds, 1 / ds, left_f / (gf * gf), left_r / (gr * gr), front_slip, rear_slip
 
     X_, U_, k_, up_ = ca.SX.sym("x", 5), ca.SX.sym("u", 3), ca.SX.sym("k"), ca.SX.sym("up")
     fit = np.polyfit(speeds[4:56], np.array(car["push"])[4:56], 8)
@@ -104,6 +113,9 @@ def drive(job):
     used = ((0.99 if car.get("way") else NOSE) - CARE_NOSE * care) * car["feel"] ** 4
     most = m["edge_from"] * (1 - (1 - used) ** (1 / m["rise"]))   # peaks of front slip
 
+    if way or car.get("way"):
+        # Grip stays below the state in between, rally's nose too; on the edge the front lives in it.
+        most = np.full(n, 1.06 if car["way"] == "edge" else m["creep"][1])
     f = build(car)
 
     out = np.zeros((9, n))
@@ -125,13 +137,14 @@ def drive(job):
             # Static friction up to its very end is grip. Beyond it is kinetic, and that they never do; how close they
             # dare to go is a matter of feel.
             grips = m["edge_from"] * (1 - (1 - min(car["feel"] ** 4, 0.995)) ** (1 / m["rise"]))
+            grips = min(grips, m["creep"][1])
             o.subject_to(o.bounded(-grips, ca.vec(tail), grips))
         miss = 0
         if way:
             inside, deep = np.sign(ahead[first:last]), np.abs(ahead[first:last])
             miss = way[2] * ca.sumsqr(ca.fmax(deep * way[0] - ca.vec(tail) * inside, 0)) + way[2] * ca.sumsqr(ca.fmax(np.abs(tight[first:last]) * way[1] - ca.vec(nose) * inside, 0))
             if car["way"] == "edge":
-                miss += way[2] * ca.sumsqr(ca.fmax(ca.fabs(ca.vec(tail)) - 1.5, 0))
+                miss += way[2] * ca.sumsqr(ca.fmax(ca.fabs(ca.vec(tail)) - 1.1, 0))
         lean = HALF_LENGTH * ca.sin(X[4, :])
         reach = HALF_WIDTH
         for s in (1, -1):
@@ -150,11 +163,16 @@ def drive(job):
         o.set_initial(X[2, :], guess * k)
         o.set_initial(U[0, :], k * m["wheelbase"])
         o.set_initial(U[1, :], 0.3)
-        o.solver("ipopt", {"print_time": 0}, {"max_iter": 500, "print_level": 0, "sb": "yes", "tol": 1e-4, "acceptable_tol": 1e-3, "acceptable_iter": 5, "max_cpu_time": 150.0})
+        if "guess" in car:              # another lap to start from
+            o.set_initial(X, car["guess"][:5, first:last])
+            o.set_initial(U, car["guess"][5:8, first:last])
+        o.solver("ipopt", {"print_time": 0}, {"max_iter": car.get("tries", 500), "print_level": 0, "sb": "yes", "tol": 1e-4, "acceptable_tol": 1e-3, "acceptable_iter": 5, "max_cpu_time": 400.0})
         try:
             o.solve()
         except RuntimeError:
             bad += 1
+            if "tries" in car:
+                print(name, o.stats()["return_status"], o.stats()["iter_count"], flush=True)
         value = o.debug.value
         got = np.vstack([value(X), value(U)])
         out[:8, first:last] = got

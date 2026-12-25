@@ -97,6 +97,7 @@ func _describe(query: TrackQueryService, driver: DriverProfile, in_drain: bool, 
 		"mu": SimcadeTireModel.MU * tires.get_tire_grip_multiplier(), "load_sens": SimcadeTireModel.LOAD_SENSITIVITY,
 		"kinetic": SimcadeTireModel.KINETIC, "peak": SimcadeTireModel.PEAK_SLIP_RAD, "edge_from": SimcadeTireModel.EDGE_FROM,
 		"edge_to": SimcadeTireModel.EDGE_TO, "rise": SimcadeTireModel.EDGE_RISE, "full": SimcadeTireModel.FULL_SLIDE,
+		"creep": [SimcadeTireModel.CREEP_GAIN, SimcadeTireModel.CREEP_FROM, SimcadeTireModel.CREEP_FULL.x, SimcadeTireModel.CREEP_FULL.y, SimcadeTireModel.CREEP_TO],
 	}
 	car["brake"] = RacingLinePlanner.get_planned_decel(driver, spec, tires)
 	car["traction"] = SimcadeTireModel.get_drive_limit(spec)

@@ -5,6 +5,7 @@ extends Node
 ## --ideal: the car is carried along the practised lap itself, nobody drives. To judge the lap before the driver.
 ## Args: --lap=file.bin (merge_four_wheel.py --bins) --title=text --track=irohazaka --from=1050 --to=2150 [--csv=file]
 
+const ZOOM: float = 2.4
 const LEAD_IN_M: float = 30.0
 const HIGH_VIEW: Array[Vector2] = [Vector2(1590, 1830), Vector2(2050, 2400)]
 
@@ -106,6 +107,7 @@ func _carry(delta: float) -> void:
 func _show_panel() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 50
+	layer.transform = Transform2D(0.0, Vector2.ONE * ZOOM, 0.0, Vector2.ZERO)
 	add_child(layer)
 	_text = Label.new()
 	_text.position = Vector2(20, 16)
@@ -114,14 +116,13 @@ func _show_panel() -> void:
 	_text.add_theme_color_override("font_outline_color", Color.BLACK)
 	layer.add_child(_text)
 	_bars = Control.new()
-	_bars.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_bars.draw.connect(_draw_bars)
 	layer.add_child(_bars)
 
 
 ## 100 = all of the static friction. Below it grip, above it the tire slides.
 func _draw_bars() -> void:
-	var size := _bars.get_viewport_rect().size
+	var size := _bars.get_viewport_rect().size / ZOOM
 	var wide := size.x - 130.0
 	for i in range(2):
 		var use := _front if i == 0 else _rear
