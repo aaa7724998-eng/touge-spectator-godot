@@ -130,7 +130,7 @@ func has_edge() -> bool:
 
 func _read(dist_m: float, field: int) -> float:
 	var f := clampf(dist_m / PracticedLines.DRIFT_STEP_M, 0.0, _drift.size() / FIELDS - 1.001)
-	var i := int(f)
+	var i := maxi(int(f), 0)
 	return lerpf(_drift[i * FIELDS + field], _drift[(i + 1) * FIELDS + field], f - i)
 
 

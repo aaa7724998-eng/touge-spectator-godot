@@ -132,7 +132,11 @@ static func get_force(grip_n: float, asked_n: float, slip: float) -> Vector2:
 	var along := asked_n
 	if absf(asked_n) > grip_n * 0.98:
 		along = signf(asked_n) * grip_n * lerpf(0.98, KINETIC, clampf(absf(asked_n) / grip_n - 0.98, 0.0, 0.4) / 0.4)  # spinning or locked
-	return Vector2(along, -sqrt(maxf(grip_n * grip_n - along * along, 0.0)) * get_side_share(slip))
+	var side := sqrt(maxf(grip_n * grip_n - along * along, 0.0)) * get_side_share(slip)
+	if asked_n < 0.0:
+		# A locked wheel no longer steers or holds: it is dragged along the way the car goes.
+		side = lerpf(side, grip_n * KINETIC * sin(clampf(slip * PEAK_SLIP_RAD, -PI * 0.5, PI * 0.5)), clampf(-asked_n / grip_n - 0.98, 0.0, 0.4) / 0.4)
+	return Vector2(along, -side)
 
 
 ## 0 = the tire holds, 1 = it slides.

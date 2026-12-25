@@ -84,9 +84,10 @@ const NOSE_BITE: float = 95.0              # m/s² per radian of front slip
 const FOOT_SPEED: float = 0.35
 const FOOT_TOO_FAST: float = 0.9
 const FOOT_ANGLE: float = 2.0              # pedal per radian of missing angle
-const FOOT_CATCH: float = 9.0              # and per radian too much
+const FOOT_CATCH: float = 6.0              # and per radian too much
 const BRAKE_CATCH: float = 7.0
-const FOOT_AHEAD_S: float = 0.15
+const FOOT_AHEAD_S: float = 0.25
+const MISSING_COUNTS: float = 0.02         # radians of missing angle that excuse a fast swing
 const FOOT_LIFT: float = 1.0               # pedal per peak of slip the nose is short of
 const TRUST: float = 1.0
 const PEDAL_LAG_S: float = 0.07
@@ -1063,7 +1064,8 @@ func _drive_by_heart() -> Vector2:
 	# The right foot holds the angle. Tail further out than practised, or on its way there: less gas, or less brake, so the
 	# rear tires get their sideways grip back. Not far enough: more gas.
 	var tail := signf(angle) if absf(angle) > absf(known_angle) else signf(known_angle)
-	var too_far := (angle - known_angle) * tail - (yaw_right - drift_plan._read(at, DriftPlan.Field.YAW)) * tail * FOOT_AHEAD_S
+	# A tail that is late but already swinging too fast is not late: what it swings with counts in full.
+	var too_far := maxf((angle - known_angle) * tail, -MISSING_COUNTS) - (yaw_right - drift_plan._read(at, DriftPlan.Field.YAW)) * tail * FOOT_AHEAD_S
 	if pedal > 0.0:
 		pedal = clampf(pedal - too_far * (FOOT_CATCH if too_far > 0.0 else FOOT_ANGLE), 0.0, 1.0)
 	else:
