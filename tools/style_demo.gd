@@ -1,0 +1,146 @@
+extends Node
+
+## One way of driving, alone on a piece of road, with what the front and the rear tires are doing on the screen. For
+## judging grip, rally and the edge in between by eye. The lap comes from four_wheel.py ("way" in the practice file).
+## Args: --lap=file.bin (merge_four_wheel.py --bins) --title=text --track=irohazaka --from=1050 --to=2150 [--csv=file]
+
+const LEAD_IN_M: float = 30.0
+const HIGH_VIEW: Array[Vector2] = [Vector2(1590, 1830), Vector2(2050, 2400)]
+
+var _stage: RaceStage = null
+var _args: Dictionary = {}
+var _from: float = 1050.0
+var _to: float = 2150.0
+var _ticks: int = 0
+var _time: float = 0.0
+var _hits: int = 0
+var _bars: Control = null
+var _text: Label = null
+var _front: float = 0.0
+var _rear: float = 0.0
+var _high: bool = false
+var _rows: PackedStringArray = ["m,t,v,lat,angle,front,rear,throttle,brake,steer"]
+var _last_m: int = -1
+
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		_args[arg.get_slice("=", 0).trim_prefix("--")] = arg.get_slice("=", 1)
+	_from = float(_args.get("from", "1050"))
+	_to = float(_args.get("to", "2150"))
+	WorldSim.auto_challenges_enabled = false
+	WorldSim.persistence_enabled = false
+	SimClock.set_process(false)
+	_stage = (load("res://scenes/main.tscn") as PackedScene).instantiate() as RaceStage
+	add_child(_stage)
+
+
+func _start() -> void:
+	var track := WorldSim.get_track_by_id(StringName(_args.get("track", "irohazaka")))
+	var lap := FileAccess.get_file_as_bytes(_args["lap"])
+	var place := PackedFloat32Array()
+	for at in range(int(lap.size() / 2.0 / DriftPlan.FIELDS)):
+		place.append(lap.decode_half((at * DriftPlan.FIELDS + DriftPlan.Field.PLACE) * 2))
+	var known: PracticedLines = track.practiced
+	var line := PackedFloat32Array()
+	var every := PracticedLines.STEP_M / PracticedLines.DRIFT_STEP_M
+	for i in range(known.get_line(&"fujiwara", RaceRule.Direction.DOWNHILL, known.road_length_m).size()):
+		line.append(place[mini(int(i * every), place.size() - 1)])
+	known.lines["fujiwara_dh"] = line
+	known.drifts["fujiwara_dh"] = lap
+	var rule := WorldSim.rules[3].on_track(track)
+	rule.direction = RaceRule.Direction.DOWNHILL
+	rule.enable_dramatic_slowmo = false
+	var driver := WorldSim.get_driver_by_id(&"fujiwara")
+	_stage.start_race(driver, driver, rule, 5, false)
+	_stage.rule_controller.begin_race_immediately()
+	_stage.rule_controller.process_mode = Node.PROCESS_MODE_DISABLED
+	_stage.game_flow._hide_all()
+	_stage.hud.visible = false
+	_stage.brain_a.drift_plan.learn_hands(FileAccess.get_file_as_bytes(String(_args["lap"]).replace(".bin", ".hands")))
+	var other := _stage.vehicle_b
+	_stage.brain_a.opponent = null
+	_stage.brain_b.process_mode = Node.PROCESS_MODE_DISABLED
+	other.place_on_track(_to + 800.0, 0.0)
+	other.process_mode = Node.PROCESS_MODE_DISABLED
+	other.visible = false
+	var car := _stage.vehicle_a
+	var at := _from - LEAD_IN_M
+	var plan := _stage.brain_a.drift_plan
+	car.place_on_track(at, plan._read(at, DriftPlan.Field.PLACE))
+	car.rotate(car.global_transform.basis.y, -plan._read(at, DriftPlan.Field.HEADING))
+	var angle := plan._read(at, DriftPlan.Field.ANGLE)
+	car.linear_velocity = (-car.global_transform.basis.z).rotated(car.global_transform.basis.y, -angle) * plan.speed_at(at)
+	_stage.broadcast_director.set_grid_intro_mode(false)
+	_stage.broadcast_director.set_focus_car(0)
+	_stage.broadcast_director.set_mode(BroadcastDirector.CameraMode.CHASE)
+	_show_panel()
+
+
+func _show_panel() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 50
+	add_child(layer)
+	_text = Label.new()
+	_text.position = Vector2(20, 16)
+	_text.add_theme_font_size_override("font_size", 26)
+	_text.add_theme_constant_override("outline_size", 8)
+	_text.add_theme_color_override("font_outline_color", Color.BLACK)
+	layer.add_child(_text)
+	_bars = Control.new()
+	_bars.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bars.draw.connect(_draw_bars)
+	layer.add_child(_bars)
+
+
+## 100 = all of the static friction. Below it grip, above it the tire slides.
+func _draw_bars() -> void:
+	var size := _bars.get_viewport_rect().size
+	var wide := size.x - 130.0
+	for i in range(2):
+		var use := _front if i == 0 else _rear
+		var top := size.y - 96.0 + i * 40.0
+		_bars.draw_rect(Rect2(100, top, wide, 26), Color(0, 0, 0, 0.55))
+		var colour := Color(0.3, 0.8, 1.0) if use < 0.95 else (Color(0.4, 1.0, 0.4) if use < 1.4 else Color(1.0, 0.55, 0.15))
+		_bars.draw_rect(Rect2(100, top, wide * clampf(use / 4.0, 0.0, 1.0), 26), colour)
+		_bars.draw_string(ThemeDB.fallback_font, Vector2(14, top + 21), "FRONT" if i == 0 else "REAR", HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
+	_bars.draw_line(Vector2(100 + wide * 0.25, size.y - 104), Vector2(100 + wide * 0.25, size.y - 22), Color.WHITE, 3.0)
+	_bars.draw_string(ThemeDB.fallback_font, Vector2(82 + wide * 0.25, size.y - 110), "100%", HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
+
+
+func _physics_process(delta: float) -> void:
+	_ticks += 1
+	if _ticks < 5:
+		return
+	if _ticks == 5:
+		_start()
+		return
+	var car := _stage.vehicle_a
+	var spec := car.vehicle_spec
+	var basis := car.global_transform.basis
+	var side := car.linear_velocity.dot(basis.x)
+	var ahead := maxf(car.linear_velocity.dot(-basis.z), 3.0)
+	var yaw := -car.angular_velocity.dot(basis.y)
+	var nose := atan2(side + yaw * spec.wheelbase_m * (1.0 - spec.front_weight), ahead) - deg_to_rad(car.steer_input * TougeVehicle.MAX_STEER_DEG)
+	var tail := atan2(side - yaw * spec.wheelbase_m * spec.front_weight, ahead)
+	var smooth := clampf(delta * 12.0, 0.0, 1.0)
+	_front = lerpf(_front, absf(nose) / SimcadeTireModel.PEAK_SLIP_RAD, smooth)
+	_rear = lerpf(_rear, absf(tail) / SimcadeTireModel.PEAK_SLIP_RAD, smooth)
+	var at := car.track_progress_m
+	if at >= _from:
+		_time += delta
+		if int(at) > _last_m:
+			_last_m = int(at)
+			_rows.append("%.1f,%.3f,%.2f,%.2f,%.2f,%.3f,%.3f,%.2f,%.2f,%.2f" % [at, _time, car.speed_mps, car.lateral_offset_m, car.slip_angle_deg, _front, _rear, car.throttle_input, car.brake_input, car.steer_input * 32.0])
+	_hits = car.wall_hits
+	_text.text = "%s\n%.1f s   %d km/h   %d°" % [_args.get("title", ""), _time, int(car.speed_kmh), int(absf(car.slip_angle_deg))]
+	_bars.queue_redraw()
+	var high := HIGH_VIEW.any(func(part: Vector2) -> bool: return at >= part.x and at < part.y)
+	if high != _high:
+		_high = high
+		_stage.broadcast_director.set_mode(BroadcastDirector.CameraMode.HELICOPTER if high else BroadcastDirector.CameraMode.CHASE)
+	if at >= _to or _time > 120.0:
+		print("DEMO %s: %.2f s, wall hits %d" % [_args.get("title", ""), _time, _hits])
+		if _args.has("csv"):
+			FileAccess.open(_args["csv"], FileAccess.WRITE).store_string("\n".join(_rows))
+		get_tree().quit()

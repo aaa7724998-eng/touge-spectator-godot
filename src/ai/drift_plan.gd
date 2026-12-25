@@ -31,6 +31,10 @@ var _four_wheel: PackedByteArray = PackedByteArray()
 enum Field { SPEED, ANGLE, YAW, PLACE, HEADING, FRONT_SLIP, PEDAL }
 const FIELDS: int = 7
 var _drift: PackedFloat32Array = PackedFloat32Array()
+## What hands and feet do together, HANDS numbers per spot: practised wheel (rad) and pedal, then for each of them what
+## it takes per unit the car is off in speed, angle, turning, place, direction, wheel, pedal (four_wheel.py).
+const HANDS: int = 16
+var hands: PackedFloat32Array = PackedFloat32Array()
 var _angles: PackedFloat32Array = PackedFloat32Array()
 
 
@@ -122,6 +126,18 @@ func learn(lap: PackedByteArray) -> void:
 	_drift.resize(lap.size() / 2)
 	for i in range(_drift.size()):
 		_drift[i] = lap.decode_half(i * 2)
+
+
+func learn_hands(numbers: PackedByteArray) -> void:
+	hands.resize(numbers.size() / 2)
+	for i in range(hands.size()):
+		hands[i] = numbers.decode_half(i * 2)
+
+
+func read_hands(dist_m: float, field: int) -> float:
+	var f := clampf(dist_m / PracticedLines.DRIFT_STEP_M, 0.0, hands.size() / HANDS - 1.001)
+	var i := int(f)
+	return lerpf(hands[i * HANDS + field], hands[(i + 1) * HANDS + field], f - i)
 
 
 func has_edge() -> bool:

@@ -77,6 +77,10 @@ const EDGE_WORTH_FROM: float = 0.80
 const EDGE_WORTH_FULL: float = 0.92
 const FRONT_MOST: float = 1.05            # peaks of slip, the front tires' edge
 ## The nose goes where it is needed first; the place on the road is put right in passing.
+const HANDS_LAG_S: float = 0.05            # the same as in four_wheel.py
+const FEET_LAG_S: float = 0.09
+const OFF_SPEED: float = 2.0
+const OFF_PLACE_M: float = 1.0
 const NOSE_PLACE: float = 5.0              # m/s² per metre beside the line
 const NOSE_TURN: float = 6.0               # m/s² per m/s of leaving it
 const EYES_AHEAD_M: float = 1.5          # of the front axle
@@ -1059,6 +1063,22 @@ func _drive_by_heart() -> Vector2:
 	var wanted := drift_plan._read(at + speed * PEDAL_LAG_S, DriftPlan.Field.FRONT_SLIP) + pull / NOSE_BITE
 	var slip := clampf(wanted, -most, most)
 	var front_travel := atan2(vehicle.linear_velocity.dot(basis.x) + yaw_right * to_front, maxf(vehicle.linear_velocity.dot(fwd), 3.0))
+
+	if not drift_plan.hands.is_empty():
+		# How the car is off, and what hands and feet do about it together.
+		var off := PackedFloat32Array([
+			clampf(speed - known_speed, -OFF_SPEED, OFF_SPEED), angle - known_angle, yaw_right - drift_plan._read(at, DriftPlan.Field.YAW),
+			clampf(vehicle.lateral_offset_m - _lat_shift - drift_plan._read(at, DriftPlan.Field.PLACE), -OFF_PLACE_M, OFF_PLACE_M), heading - known_heading,
+			vehicle.steer_input * deg_to_rad(TougeVehicle.MAX_STEER_DEG) - drift_plan.read_hands(at, 0),
+			vehicle.throttle_input - vehicle.brake_input - drift_plan.read_hands(at, 1),
+		])
+		var wheel := drift_plan.read_hands(at + speed * HANDS_LAG_S, 0)
+		var foot := drift_plan.read_hands(at + speed * FEET_LAG_S, 1)
+		for i in range(7):
+			wheel -= drift_plan.read_hands(at, 2 + i) * off[i]
+			foot -= drift_plan.read_hands(at, 9 + i) * off[i]
+		wheel = clampf(wheel, front_travel - most, front_travel + most)
+		return Vector2(clampf(wheel / deg_to_rad(TougeVehicle.MAX_STEER_DEG), -1.0, 1.0), clampf(foot, -1.0, 1.0))
 
 	var pedal := drift_plan._read(at + speed * PEDAL_LAG_S, DriftPlan.Field.PEDAL) + (known_speed - speed) * (FOOT_SPEED if speed < known_speed else FOOT_TOO_FAST)
 	# The right foot holds the angle. Tail further out than practised, or on its way there: less gas, or less brake, so the

@@ -28,6 +28,11 @@ MISTAKE_M, BEFORE_M = 1.3, 110.0        # this far off the line is one; what led
 CHUNK, LAP = 420, 70    # samples solved at a time, and shared with the next
 
 
+# The three ways to drive, for car["way"] (tools/run_styles.sh). In peaks of slip, 1 = 100 % static friction:
+# what the rear should reach in a hairpin, what the front should, and how much missing it hurts. The clock decides the rest.
+WAYS = {"grip": None, "rally": (3.0, 0.8, 0.06), "edge": (1.25, 0.97, 0.06)}
+
+
 def drive(job):
     name, car = job[:2]
     m = car["model"]
@@ -41,7 +46,14 @@ def drive(job):
     for at in job[2]:
         care[max(int((at - BEFORE_M) / DS), 0):int((at + 20) / DS)] += 1
     care = np.minimum(np.convolve(np.pad(care, 10, "edge"), np.ones(21) / 21, "valid"), 4)
-    used = (NOSE - CARE_NOSE * care) * car["feel"] ** 4
+    way = WAYS.get(car.get("way"))
+    # How much of a bend it is; the tail is already coming out a car length or two before it.
+    tight = np.clip((np.abs(curv) - 1 / 90) / (1 / 28 - 1 / 90), 0, 1) * np.sign(curv)
+    ahead = tight.copy()
+    for i in range(1, 6):
+        early = np.roll(tight, -i) * (1 - i / 7)
+        ahead = np.where(np.abs(early) > np.abs(ahead), early, ahead)
+    used = ((0.99 if car.get("way") == "edge" else NOSE) - CARE_NOSE * care) * car["feel"] ** 4
     most = m["edge_from"] * (1 - (1 - used) ** (1 / m["rise"]))   # peaks of front slip
 
     def share(x):
@@ -103,6 +115,12 @@ def drive(job):
             # dare to go is a matter of feel.
             grips = m["edge_from"] * (1 - (1 - min(car["feel"] ** 4, 0.995)) ** (1 / m["rise"]))
             o.subject_to(o.bounded(-grips, ca.vec(tail), grips))
+        miss = 0
+        if way:
+            inside, deep = np.sign(ahead[first:last]), np.abs(ahead[first:last])
+            miss = way[2] * ca.sumsqr(ca.fmax(deep * way[0] - ca.vec(tail) * inside, 0)) + way[2] * ca.sumsqr(ca.fmax(np.abs(tight[first:last]) * way[1] - ca.vec(nose) * inside, 0))
+            if car["way"] == "edge":
+                miss += way[2] * ca.sumsqr(ca.fmax(ca.fabs(ca.vec(tail)) - 1.5, 0))
         lean = HALF_LENGTH * ca.sin(X[4, :])
         reach = HALF_WIDTH
         for s in (1, -1):
@@ -115,7 +133,7 @@ def drive(job):
         turn = U[:, 1:] - U[:, :-1]
         o.subject_to(o.bounded(-WHEEL_RATE * DS, ca.vec(turn[0, :] * X[0, 1:]), WHEEL_RATE * DS))
         o.subject_to(X[:, 0] == start) if first else o.subject_to(X[0, 0] == start[0])
-        o.minimize(DS * ca.sum2(dt) + 0.4 * ca.sumsqr(turn[0, :]) + 0.02 * ca.sumsqr(turn[1:, :]) + 0.004 * ca.sum2(U[1, :] * U[2, :]))
+        o.minimize(miss + DS * ca.sum2(dt) + 0.4 * ca.sumsqr(turn[0, :]) + 0.02 * ca.sumsqr(turn[1:, :]) + 0.004 * ca.sum2(U[1, :] * U[2, :]))
         guess = np.minimum(np.sqrt(0.75 * G / np.maximum(np.abs(k), 1e-3)), 20)
         o.set_initial(X[0, :], guess)
         o.set_initial(X[2, :], guess * k)
@@ -137,7 +155,51 @@ def drive(job):
     front_travel = np.arctan2(out[0] * np.sin(out[1]) + a * out[2], out[0] * np.cos(out[1]))
     out[8] = out[5] - front_travel
     took = float(np.sum(2 * DS / (out[0, 1:] + out[0, :-1]) * (1 - (out[3, 1:] * curv[1:]))))
-    return name, took, bad, out
+    corrections = learn_corrections(f, out, curv, slope) if car.get("way") else None
+    return name, took, bad, out, corrections
+
+
+# How far off each thing may be before it hurts as much as the others: speed, angle, turning, place, direction.
+OFF = np.array([1.5, 0.10, 0.4, 0.4, 0.10])
+HANDS, FEET = 0.10, 0.4                     # and how much the wheel (rad) and the pedals may move to put it right
+HANDS_LAG, FEET_LAG = 0.05, 0.09            # seconds: AIDriverBrain, the last lines of _physics_process
+FINE = 4                                    # steps per sample
+
+
+def learn_corrections(f, out, curv, slope):
+    """What hands and feet do together when the car is not where, or not how, it was practised: linear, for every sample
+    of the lap, worked out backwards from the end (time-varying LQR) on the very car that was practised with.
+    Rows: wheel and pedal, columns: speed, angle, turning, place, direction, wheel and pedal as they are now."""
+    n = out.shape[1]
+    X_, U_ = ca.SX.sym("x", 5), ca.SX.sym("u", 3)
+    k_, up_ = ca.SX.sym("k"), ca.SX.sym("up")
+    dx = f(X_, U_, k_, up_)[0]
+    slopes = ca.Function("j", [X_, U_, k_, up_], [ca.jacobian(dx, X_), ca.jacobian(dx, U_)]).map(n)
+    a_all, b_all = (np.array(j) for j in slopes(out[:5], out[5:8], ca.DM(curv).T, ca.DM(slope).T))
+    q = np.diag(np.concatenate([1 / OFF ** 2, [0, 0]])) * DS / FINE
+    r = np.diag([1 / HANDS ** 2, 1 / FEET ** 2]) * DS / FINE
+    p, gains = q * 20, np.zeros((n, 2, 7))
+    for i in range(n - 1, -1, -1):
+        a5, b3 = a_all[:, 5 * i:5 * i + 5], b_all[:, 3 * i:3 * i + 3]
+        per_m = 1 / max(out[0, i], 4)
+        whole, reach = np.zeros((9, 9)), np.zeros((7, 2))
+        whole[:5, :5] = a5
+        whole[:5, 5] = b3[:, 0]
+        whole[:5, 6] = b3[:, 1] if out[6, i] >= out[7, i] else -b3[:, 2]
+        whole[5, 5], whole[6, 6] = -per_m / HANDS_LAG, -per_m / FEET_LAG
+        whole[5, 7], whole[6, 8] = per_m / HANDS_LAG, per_m / FEET_LAG
+        step = whole * DS / FINE
+        e, term = np.eye(9), np.eye(9)
+        for j in range(1, 9):
+            term = term @ step / j
+            e = e + term
+        a, b = e[:7, :7], e[:7, 7:]
+        for _ in range(FINE):
+            gain = np.linalg.solve(r + b.T @ p @ b, b.T @ p @ a)
+            p = q + a.T @ p @ (a - b @ gain)
+            p = (p + p.T) / 2
+        gains[i] = gain
+    return gains
 
 
 def find_mistakes(path):
@@ -173,8 +235,11 @@ def main():
         jobs.append((name, car, care.get(name, [])))
     json.dump(care, open(memory, "w"))
     with Pool(min(len(jobs), os.cpu_count() or 4) or 1) as pool:
-        for name, took, bad, out in pool.imap_unordered(drive, jobs):
+        for name, took, bad, out, corrections in pool.imap_unordered(drive, jobs):
             np.save(os.path.join(sys.argv[2], "%s__%s.npy" % (road, name)), out)
+            if corrections is not None:
+                # practised wheel and pedal, then the corrections
+                np.hstack([out[5][:, None], (out[6] - out[7])[:, None], corrections.reshape(len(corrections), 14)]).astype("<f2").tofile(os.path.join(sys.argv[2], "%s__%s.hands" % (road, name)))
             print("%-10s %-14s %.2f s, biggest angle %.1f deg, %d mistakes in mind%s" % (road, name, took, np.degrees(np.abs(out[1]).max()), len(care.get(name, [])), " (%d parts NOT solved)" % bad if bad else ""), flush=True)
 
 
