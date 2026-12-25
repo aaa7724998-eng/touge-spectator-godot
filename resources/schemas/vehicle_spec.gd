@@ -64,7 +64,7 @@ enum Drivetrain { FR, FF, AWD, MR }
 
 ## Every part gives something and takes something: factors on the car's own numbers.
 const SETUPS: Dictionary = {
-	"TURBO_BIG": {"peak_torque_nm": 1.05, "turbo_full_boost_rpm": 1.5, "turbo_spool_rate": 0.55},
+	"TURBO_BIG": {"peak_torque_nm": 1.03, "turbo_full_boost_rpm": 1.5, "turbo_spool_rate": 0.55},
 	"TURBO_QUICK": {"peak_torque_nm": 0.97, "turbo_full_boost_rpm": 0.65, "turbo_spool_rate": 1.8},
 	"GEARS_SHORT": {"final_drive_ratio": 1.08},
 	"GEARS_LONG": {"final_drive_ratio": 0.93},
