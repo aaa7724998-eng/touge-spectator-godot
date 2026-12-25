@@ -102,18 +102,10 @@ const LOAD_SENSITIVITY: float = 0.20        # pressed harder, rubber grips less 
 const KINETIC: float = 0.86                 # a tire that only slides holds this much of the most
 const PEAK_SLIP_RAD: float = 0.1396         # 8 degrees: all of the static friction, 100 %. Until here it is grip. A road tire on a
                                             # mountain; a racing slick would be there at 5, and the worse the tire the later
-const EDGE_FROM: float = 1.0                # times that. Beyond it the tire slides, and for a long way (to 15 degrees) it holds
-const EDGE_TO: float = 1.9                  # as much as ever: there the angle of the car is free. That is where the four-wheel
-                                            # drift lives: the tail slides further than the nose, just enough to need no lock
-const FULL_SLIDE: float = 4.0               # only then static turns into kinetic friction, at 32 degrees all of it
+const EDGE_FROM: float = 1.0                # times that. Beyond it the tire slides, and on a clean road it holds a little
+const EDGE_TO: float = 1.0                  # less with every degree: 1 % at 12 degrees, 3 % at 15, all of KINETIC at 32
+const FULL_SLIDE: float = 4.0
 const EDGE_RISE: float = 2.0
-## The state between sticking and sliding, 98 to 102 %: rubber grips most while it only just creeps, more than when it
-## holds still and more than when it slides. The same for every tire of every car, for driving, braking and cornering.
-## The size is chosen, not measured. Four tires in it at once is the fastest there is; staying in it is the hard part.
-const CREEP_GAIN: float = 0.05
-const CREEP_FROM: float = 0.86              # 98 % of the static friction, in peaks of slip
-const CREEP_FULL: Vector2 = Vector2(1.0, 1.9)
-const CREEP_TO: float = 2.4
 const TRACK_M: float = 1.46
 
 
@@ -135,15 +127,9 @@ static func get_slip_for(share: float) -> float:
 	return signf(share) * EDGE_FROM * (1.0 - pow(1.0 - minf(absf(share), 0.999), 1.0 / EDGE_RISE))
 
 
-static func get_creep(slip: float) -> float:
-	var ax := absf(slip)
-	return 1.0 + CREEP_GAIN * smoothstep(CREEP_FROM, CREEP_FULL.x, ax) * (1.0 - smoothstep(CREEP_FULL.y, CREEP_TO, ax))
-
-
 ## One budget: what driving and braking take is gone for cornering.
 ## Returns (along the wheel, sideways). asked_n: drive or brake force, slip in peaks.
 static func get_force(grip_n: float, asked_n: float, slip: float) -> Vector2:
-	grip_n *= get_creep(slip)
 	var along := asked_n
 	if absf(asked_n) > grip_n * 0.98:
 		along = signf(asked_n) * grip_n * lerpf(0.98, KINETIC, clampf(absf(asked_n) / grip_n - 0.98, 0.0, 0.4) / 0.4)  # spinning or locked

@@ -28,11 +28,9 @@ MISTAKE_M, BEFORE_M = 1.3, 110.0        # this far off the line is one; what led
 CHUNK, LAP = 420, 70    # samples solved at a time, and shared with the next
 
 
-# The three ways to drive, for car["way"] (tools/run_styles.sh). In peaks of slip, 1 = 100 % static friction:
-# what the rear should reach in a hairpin, what the front should, and how much missing it hurts. The clock decides the rest.
-WAYS = {"grip": None, "rally": (2.7, 0.8, 0.06), "edge": (1.0, 1.0, 0.02)}
-
-
+# car["way"], to compare ways of driving on one road: "best" has no rule at all, the clock decides every angle.
+# "grip" keeps the habit from a clean road, "zero" keeps the front wheels pointing straight on. Nobody is told an angle.
+GRIP_HABIT = 0.1396     # rad of slip at the rear: SimcadeTireModel.PEAK_SLIP_RAD
 STILL_HANDS = 0.5
 
 
@@ -49,13 +47,6 @@ def build(car):
         up = 1 - (1 - ca.fmin(ax / m["edge_from"], 1 - 1e-4)) ** m["rise"]
         u = ca.fmin(ca.fmax((ax - m["edge_to"]) / (m["full"] - m["edge_to"]), 0), 1)
         return x / ax * (up - (1 - m["kinetic"]) * u * u * (3 - 2 * u))
-
-    def creep(x):
-        gain, first, full, last, end = m["creep"]
-        ax = ca.sqrt(x * x + 1e-4)
-        rise = lambda q: q * q * (3 - 2 * q)
-        inside = lambda q: ca.fmin(ca.fmax(q, 0), 1)
-        return 1 + gain * rise(inside((ax - first) / (full - first))) * (1 - rise(inside((ax - last) / (end - last))))
 
     def axle(load, side_g, stiff, rated):
         rolled = side_g * mass * G * m["cg"] / m["track"] * stiff
@@ -76,7 +67,6 @@ def build(car):
         lr = drive * (1 - m["front_drive"]) - stop * (1 - m["bias"])
         front_slip = (steer - ca.atan2(vy + a * r, vx)) / m["peak"]
         rear_slip = -ca.atan2(vy - b * r, vx) / m["peak"]
-        gf, gr = gf * creep(front_slip), gr * creep(rear_slip)
         left_f, left_r = gf * gf * 0.97 - lf * lf, gr * gr * 0.97 - lr * lr
         yf = ca.sqrt(ca.fmax(left_f, 1.0)) * share(front_slip)
         yr = ca.sqrt(ca.fmax(left_r, 1.0)) * share(rear_slip)
@@ -106,19 +96,14 @@ def drive(job):
     for at in job[2]:
         care[max(int((at - BEFORE_M) / DS), 0):int((at + 20) / DS)] += 1
     care = np.minimum(np.convolve(np.pad(care, 10, "edge"), np.ones(21) / 21, "valid"), 4)
-    way = WAYS.get(car.get("way"))
-    # How much of a bend it is; the tail is already coming out a car length or two before it.
+    way = car.get("way")
+    # How much of a bend it is
     tight = np.clip((np.abs(curv) - 1 / 90) / (1 / 28 - 1 / 90), 0, 1) * np.sign(curv)
-    ahead = tight.copy()
-    for i in range(1, 6):
-        early = np.roll(tight, -i) * (1 - i / 7)
-        ahead = np.where(np.abs(early) > np.abs(ahead), early, ahead)
     used = ((0.99 if car.get("way") else NOSE) - CARE_NOSE * care) * car["feel"] ** 4
     most = m["edge_from"] * (1 - (1 - used) ** (1 / m["rise"]))   # peaks of front slip
 
-    if way or car.get("way"):
-        # Grip stays below the state in between, rally's nose too; on the edge the front lives in it.
-        most = np.full(n, 1.5 if car["way"] == "edge" else m["creep"][1])
+    if way:
+        most = np.full(n, 4.0)      # no rule about slip: the clock decides
     f = build(car)
 
     out = np.zeros((9, n))
@@ -140,15 +125,12 @@ def drive(job):
             # Static friction up to its very end is grip. Beyond it is kinetic, and that they never do; how close they
             # dare to go is a matter of feel.
             grips = m["edge_from"] * (1 - (1 - min(car["feel"] ** 4, 0.995)) ** (1 / m["rise"]))
-            grips = min(grips, m["creep"][1])
             o.subject_to(o.bounded(-grips, ca.vec(tail), grips))
         miss = 0
-        if way:
-            inside, deep = np.sign(ahead[first:last]), np.abs(ahead[first:last])
-            miss = way[2] * ca.sumsqr(ca.fmax(deep * way[0] - ca.vec(tail) * inside, 0)) + way[2] * ca.sumsqr(ca.fmax(np.abs(tight[first:last]) * way[1] - ca.vec(nose) * inside, 0))
-            if car["way"] == "edge":
-                # Zero counter: all four slide, the angle alone takes the car round and the front wheels point straight on.
-                miss += car.get("still", STILL_HANDS) * ca.sumsqr(np.abs(tight[first:last]) * ca.vec(U[0, :]))
+        if way == "grip":           # the habit from a clean road: the tail never slides further than is fastest there
+            o.subject_to(o.bounded(-GRIP_HABIT, ca.vec(tail) * m["peak"], GRIP_HABIT))
+        if way == "zero":           # all four slide, the angle takes the car round, the front wheels point straight on
+            miss = STILL_HANDS * ca.sumsqr(np.abs(tight[first:last]) * ca.vec(U[0, :]))
         lean = HALF_LENGTH * ca.sin(X[4, :])
         reach = HALF_WIDTH
         for s in (1, -1):
