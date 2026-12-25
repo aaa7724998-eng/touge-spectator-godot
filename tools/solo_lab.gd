@@ -7,7 +7,7 @@ extends Node
 
 const COLUMNS: String = "m,t,lat,line,v,target,slip,want_slip,steer,yaw,throttle,brake,use,front_slide,rear_slide,curv,line_curv,width,phase,gutter,assist,front_wear,rear_wear,tire_temp,brake_temp"
 const START_WAIT: int = 5
-const MAX_SEC: float = 170.0
+const MAX_SEC: float = 700.0
 
 var _stage: RaceStage = null
 var _cars: PackedInt32Array = [0, 1]

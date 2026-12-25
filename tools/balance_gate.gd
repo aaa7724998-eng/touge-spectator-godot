@@ -332,9 +332,10 @@ func _judge() -> bool:
 			for k in range(3):
 				sum[k] += int(r["attacks"][id][k])
 	# Measured from where the cars are, never from what the drivers say they are trying.
+	var laps := maxf(all.reduce(func(sum: float, r: Dictionary) -> float: return sum + float(r["elapsed_s"]), 0.0) / 90.0, 1.0)  # passes differ a lot in length
 	_check(fails, "corners entered side by side per match", float(beside_corners) / all.size(), MIN_BESIDE_CORNERS, 9.0, false)
-	_check(fails, "seconds side by side per match", beside_s / all.size(), MIN_BESIDE_S, 30.0, false)
-	_check(fails, "seconds nose to tail per match", bump_s / all.size(), 0.0, MAX_BUMP_S, false)
+	_check(fails, "seconds side by side per 90 s of racing", beside_s / laps, MIN_BESIDE_S, 30.0, false)
+	_check(fails, "seconds nose to tail per 90 s of racing", bump_s / laps, 0.0, MAX_BUMP_S, false)
 	print("       per match: side by side %.1f s, corners entered side by side %.1f, nose to tail contact %.1f s" % [beside_s / all.size(), float(beside_corners) / all.size(), bump_s / all.size()])
 	print("       attacks [tried, got alongside, got past] %s" % tally)
 	for id in SIGNATURE_MOVES:

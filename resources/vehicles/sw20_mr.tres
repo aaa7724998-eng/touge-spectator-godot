@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://resources/schemas/vehicle_spec.gd" id="1_schema"]
 
 [sub_resource type="Curve" id="Curve_sw20"]
-_data = [Vector2(0, 0.52), 0.0, 0.7, 0, 0, Vector2(0.42, 0.86), 0.6, 0.6, 0, 0, Vector2(0.75, 1), 0.0, -0.25, 0, 0, Vector2(1, 0.87), -0.5, 0.0, 0, 0]
+_data = [Vector2(0, 0.52), 0.0, 0.7, 0, 0, Vector2(0.42, 0.95), 0.5, 0.5, 0, 0, Vector2(0.75, 1), 0.0, -0.25, 0, 0, Vector2(1, 0.87), -0.5, 0.0, 0, 0]
 point_count = 4
 
 [resource]
@@ -19,7 +19,7 @@ mass_kg = 1220.0
 center_of_mass_offset = Vector3(0, -0.35, 0.18)
 front_torque_ratio = 0.0
 lsd_lock_factor = 0.66
-peak_torque_nm = 220.0
+peak_torque_nm = 200.0
 idle_rpm = 950.0
 redline_rpm = 8200.0
 shift_up_rpm = 7850.0
@@ -30,6 +30,7 @@ final_drive_ratio = 4.28
 has_turbo = true
 turbo_max_boost_mult = 1.25
 turbo_spool_rate = 2.6
+turbo_full_boost_rpm = 3600.0
 front_weight = 0.44
 cg_height_m = 0.48
 wheelbase_m = 2.4
@@ -38,7 +39,6 @@ rear_tire_load_n = 3650.0
 front_roll_share = 0.6
 optimal_drift_slip_deg = 28.0
 drift_assist_damping = 0.74
-tire_thermal_gain_rate = 0.14
 max_brake_force_n = 14200.0
 brake_bias_front = 0.65
 brake_heat_kj_per_k = 9.6

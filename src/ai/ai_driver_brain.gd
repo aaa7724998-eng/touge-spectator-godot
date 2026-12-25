@@ -37,6 +37,10 @@ const GUTTER_BLOCKED_SHIFT_M: float = 0.9
 const LANE_WIDTH_M: float = 2.15       # car width plus a little daylight
 const ALONGSIDE_GAP_M: float = 6.0
 const CLEAR_LATERAL_M: float = 1.7       # far enough apart sideways to drive past
+const LOOSE_TAIL_DEG: float = 7.0
+const ACROSS_DEG: float = 40.0           # stopped this far across the road: back out
+const BACKING_S: float = 1.4
+const PRESSURE_ROAD_M: float = 2000.0    # on a longer pass drivers pace their nerves
 const PASS_EFFORT: float = 0.055         # how much of what is held back goes into a pass
 ## A chaser whose nose has reached the leader's rear wheel has earned a lane; until then the leader
 ## may shut the door, but only once per corner: every move sideways costs speed.
@@ -131,6 +135,7 @@ var _wide_m: float = 0.0
 var _shift_rate: float = 0.0  # m/s the car moves sideways off its line
 var _path_yaw_rate: float = 0.0
 var _stuck_timer: float = 0.0
+var _backing_s: float = 0.0
 var _handbrake_s: float = 0.0       # > 0: FF driver has the handbrake up to turn the nose in
 var _pull_straight_s: float = 0.0   # then the driven front wheels drag the car straight
 var _handbrake_rest_s: float = 0.0
@@ -185,6 +190,7 @@ func setup(
 	_plan = {}
 	_shift_rate = 0.0
 	_path_yaw_rate = 0.0
+	_backing_s = 0.0
 	_stuck_timer = 0.0
 	_handbrake_s = 0.0
 	_pull_straight_s = 0.0
@@ -506,6 +512,7 @@ func _physics_process(delta: float) -> void:
 	if form.try_all_out(progress_ratio, opponent_gap_m):
 		EventBus.maneuver_triggered.emit(vehicle.slot_index, &"all_out", "MOVE_ALL_OUT")
 	var intensity := (1.3 if form.all_out else 1.0) * (1.25 if opponent_dark else 1.0) * lerpf(1.0, 0.85, _rally)
+	intensity *= sqrt(PRESSURE_ROAD_M / maxf(track_query.total_length_m, PRESSURE_ROAD_M))
 	if absf(opponent_gap_m) < 900.0:
 		pressure.update(delta, -opponent_gap_m, driver_profile.composure_under_pressure, rivalry_tension, intensity)
 	vehicle.pressure = pressure.level
@@ -747,15 +754,28 @@ func _physics_process(delta: float) -> void:
 	if vehicle.wall_recovery_s > 0.0:
 		throttle = minf(throttle, lerpf(0.25, 1.0, vehicle.vehicle_spec.knock_resistance))
 
-	if vehicle.speed_mps < 2.2:
+	# The tail is going somewhere nobody sent it, after a knock or on the brakes: off the brakes first,
+	# the rear tires need their weight and their grip back.
+	var loose := absf(vehicle.slip_angle_deg) - absf(target_slip_deg)
+	if loose > LOOSE_TAIL_DEG and vehicle.speed_mps > 5.0 and not want_handbrake:
+		brake *= 1.0 - 0.85 * smoothstep(LOOSE_TAIL_DEG, LOOSE_TAIL_DEG * 2.0, loose)
+
+	_backing_s = maxf(0.0, _backing_s - delta)
+	if vehicle.speed_mps < 2.2 or _backing_s > 0.0:
 		_stuck_timer += delta
-		if _stuck_timer > 1.5:
+		if _stuck_timer > 0.8 and _backing_s <= 0.0 and vehicle.heading_error_deg > ACROSS_DEG:
+			_backing_s = BACKING_S
+			_stuck_timer = -1.0
+		if _stuck_timer > 1.5 or _backing_s > 0.0 or vehicle.heading_error_deg > ACROSS_DEG:
+			var road: Vector3 = track_query.sample_at(vehicle.track_progress_m)["tangent"]
+			var towards_road := signf(road.dot(vehicle.global_transform.basis.x))
 			throttle = 1.0
 			brake = 0.0
 			want_handbrake = false
-			steer = clampf(-vehicle.lateral_offset_m * 0.20, -0.5, 0.5)
+			steer = towards_road * (-1.0 if _backing_s > 0.0 else 1.0) if vehicle.heading_error_deg > 15.0 else clampf(-vehicle.lateral_offset_m * 0.20, -0.5, 0.5)
 	else:
 		_stuck_timer = 0.0
+	vehicle.reversing = _backing_s > 0.0
 
 	# Hands move faster in corners than on the straights
 	var steer_rate := lerpf(1.6, 5.5, clampf(maxf(abs_curv_now, absf(float(plan["line_curvature"]))) / 0.03, 0.0, 1.0))

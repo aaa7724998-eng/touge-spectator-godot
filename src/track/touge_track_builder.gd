@@ -8,7 +8,9 @@ var query_service: TrackQueryService = null
 var trackside_cameras: Array[Dictionary] = []
 
 var _slope_edges: PackedVector3Array = PackedVector3Array()
+var _road_cells: Dictionary = {}   # Vector2i -> samples of the road in that square
 
+const ROAD_CELL_M: float = 74.0
 const SLOPE_REACH_M: float = 28.0
 const WALL_HEIGHT_M: float = 1.15
 const WALL_COLLISION_HEIGHT_M: float = 5.0   # invisible above the rail: nobody leaves the road
@@ -34,6 +36,7 @@ func build_track(data: TougeTrackData) -> TrackQueryService:
 	add_child(query_service)
 	query_service.bake_from_curve(centerline_path.curve, track_data)
 
+	_index_road()
 	_compute_slope_edges()
 	_build_road_and_walls()
 	_build_scenery_multimeshes()
@@ -276,6 +279,27 @@ func _slope_edge(i: int, side: float) -> Vector3:
 	return _slope_edges[i * 2 + (0 if side < 0.0 else 1)]
 
 
+## Passes are kilometres long: looking for other legs nearby must not mean looking at all of them.
+func _index_road() -> void:
+	_road_cells.clear()
+	var points := query_service.get_positions()
+	for i in range(points.size()):
+		var cell := Vector2i(int(floorf(points[i].x / ROAD_CELL_M)), int(floorf(points[i].z / ROAD_CELL_M)))
+		if not _road_cells.has(cell):
+			_road_cells[cell] = PackedInt32Array()
+		_road_cells[cell].append(i)
+
+
+func _get_road_near(pos: Vector3) -> PackedInt32Array:
+	var found := PackedInt32Array()
+	var x := int(floorf(pos.x / ROAD_CELL_M))
+	var z := int(floorf(pos.z / ROAD_CELL_M))
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			found.append_array(_road_cells.get(Vector2i(x + dx, z + dz), PackedInt32Array()))
+	return found
+
+
 func _compute_slope_edges() -> void:
 	var n := query_service.get_sample_count()
 	var road_pts := query_service.get_positions()
@@ -283,6 +307,7 @@ func _compute_slope_edges() -> void:
 	_slope_edges.resize(n * 2)
 	for i in range(n):
 		var s := query_service.get_downhill_sample(i)
+		var near := _get_road_near(s["pos"])
 		var half_w := float(s["width"]) * 0.5
 		var curv := float(s["curvature"])
 		for side: float in [-1.0, 1.0]:
@@ -295,8 +320,8 @@ func _compute_slope_edges() -> void:
 				reach = minf(reach, maxf(0.5, 1.0 / absf(curv) - half_w) * 0.96)
 			# Another leg of the road nearby: slope towards it and meet halfway.
 			var best := INF
-			for j in range(0, n, 3):
-				if absi(j - i) < 14:
+			for j in near:
+				if j % 3 != 0 or absi(j - i) < 14:
 					continue
 				var to_other := road_pts[j] - edge
 				var flat := Vector2(to_other.x, to_other.z)
@@ -317,7 +342,7 @@ func _compute_slope_edges() -> void:
 func _is_on_road(pos: Vector3, margin: float) -> bool:
 	var road_pts := query_service.get_positions()
 	var road_widths := query_service.get_widths()
-	for j in range(0, road_pts.size(), 2):
+	for j in _get_road_near(pos):
 		var reach := road_widths[j] * 0.5 + margin
 		var dx := road_pts[j].x - pos.x
 		var dz := road_pts[j].z - pos.z

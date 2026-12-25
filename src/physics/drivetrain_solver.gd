@@ -3,6 +3,9 @@ extends RefCounted
 
 const WHEEL_RADIUS_M: float = 0.31
 const DRIVETRAIN_EFFICIENCY: float = 0.90
+## First gear is for pulling away. Nobody drops into it on the move: out of a hairpin every engine has to
+## pull from low revs in second, and there a turbo is still asleep.
+const FIRST_GEAR_BELOW_MPS: float = 5.0
 
 var current_gear: int = 1
 var current_rpm: float = 1200.0
@@ -15,6 +18,16 @@ func reset(spec: VehicleSpec) -> void:
 	current_rpm = spec.idle_rpm if spec != null else 1000.0
 	turbo_boost = 0.0
 	_shift_cooldown = 0.0
+
+
+## In the gear a driver would be in at this speed, coming down on the brakes.
+func settle(spec: VehicleSpec, speed_mps: float) -> void:
+	reset(spec)
+	var wheel_rpm := speed_mps / (TAU * WHEEL_RADIUS_M) * 60.0 * spec.final_drive_ratio
+	current_gear = spec.gear_ratios.size()
+	while current_gear > (1 if speed_mps < FIRST_GEAR_BELOW_MPS else 2) and wheel_rpm * spec.gear_ratios[current_gear - 1] <= spec.shift_down_rpm:
+		current_gear -= 1
+	current_rpm = maxf(spec.idle_rpm, wheel_rpm * spec.gear_ratios[current_gear - 1])
 
 
 func step(spec: VehicleSpec, speed_mps: float, throttle: float, dt: float, wheelspin: float = 0.0) -> Dictionary:
@@ -37,7 +50,7 @@ func step(spec: VehicleSpec, speed_mps: float, throttle: float, dt: float, wheel
 		if current_rpm >= spec.shift_up_rpm and current_gear < ratio_count:
 			current_gear += 1
 			_shift_cooldown = 0.18
-		elif current_rpm <= spec.shift_down_rpm and current_gear > 1:
+		elif current_rpm <= spec.shift_down_rpm and (current_gear > 2 or (current_gear == 2 and speed_mps < FIRST_GEAR_BELOW_MPS)):
 			current_gear -= 1
 			_shift_cooldown = 0.22
 
@@ -45,8 +58,7 @@ func step(spec: VehicleSpec, speed_mps: float, throttle: float, dt: float, wheel
 
 	# Turbo spool & lag simulation
 	if spec.has_turbo:
-		var rpm_norm := clampf((current_rpm - spec.idle_rpm) / maxf(spec.redline_rpm - spec.idle_rpm, 100.0), 0.0, 1.0)
-		var boost_target := clampf((rpm_norm - 0.28) * 1.45, 0.0, 1.0) * throttle
+		var boost_target := smoothstep(spec.turbo_full_boost_rpm * 0.4, spec.turbo_full_boost_rpm, current_rpm) * throttle
 		var rate := spec.turbo_spool_rate if boost_target > turbo_boost else 3.8
 		turbo_boost = lerpf(turbo_boost, boost_target, clampf(dt * rate, 0.0, 1.0))
 	else:

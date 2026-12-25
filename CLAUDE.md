@@ -25,16 +25,19 @@ before anything about two cars is tuned. Never balance win rates by making a car
 - `GODOT=godot tools/run_balance_gate.sh 1`: win rates and drama. Run after touching AI, rules, drivers or vehicles.
   Prints wins per driver and road. Add a `track/rule` substring (`2 irohazaka/sudden`) for a quick tuning run.
 - `tools/solo_lab.tscn -- --track=myogi --cars=0,1 --direction=0` then `python3 tools/solo_lab.py build/solo` (`--plot` for pictures):
-  how each driver takes each bend alone. `--gutter` hooks every hairpin. Run before the gates; it takes seconds.
+  how each driver takes each bend alone. `--gutter` hooks every hairpin. Run before the gates; it takes a minute or two.
 - `GODOT=godot tools/run_duel_lab.sh [tracks] [seed]`: how the car behind drives: when and where it brakes compared with the
   leader (following / passing), bumps, side by side, walls. `duel_lab.tscn -- --tracks=myogi --trace=nakazato,fujiwara`
   prints one chase as text. Use it before the balance gate when touching anything about two cars.
 - `GODOT=godot tools/run_practice.sh` (numpy, numba): each driver relearns their own fastest line on every road
-  (3 minutes; add a driver id for one of them). Re-run after changing a road, a car's grip/power/brakes or a style, and
+  (5 minutes; add a driver id for one of them). Re-run after changing a road, a car's grip/power/brakes or a style, and
   commit the `*_practiced.tres`.
 - Headless cannot see rendering: for UI or visual work, also take a real screenshot.
 
 ## Where balance lives
+- `tools/draw_road.py`: the outlines of the passes. Akina (7552 m), Akagi (5804 m) and Irohazaka (5130 m) are traced from
+  the arcade maps at their official length; Myogi and Usui are drawn after their character (no map found). It writes sectors
+  and segments; then practise again. A race takes three to five minutes: tires, brakes and nerves are tuned for that
 - `resources/tracks/<id>.tres`: a road is data: `segments` (sector, length, radius, grade), direction(s), tactic, tires,
   owner. `RaceRule.on_track()` puts a rule on a road; the rule then carries the road through every signal and rematch.
 - `LiveLine`: the line when the road is not free. A detour from the practised line, solved again every few ticks inside
@@ -52,6 +55,8 @@ before anything about two cars is tuned. Never balance win rates by making a car
 - `RacingLinePlanner.compute_target_state()`: backward speed profile on the friction circle. It is the dearest code in the
   game, so the brain replans every `PLAN_EVERY_TICKS` only. Phones have about 8 ms per tick for everything.
 - `AIDriverBrain._get_wall_ease()`: lift when the tail is carried towards the barrier
+- `DrivetrainSolver.FIRST_GEAR_BELOW_MPS`: nobody drops into first on the move, so out of a hairpin every engine pulls from
+  low revs in second and a turbo is still asleep. This is why the AE86 wins hairpins downhill and the GT-R straights
 - `src/ai/race_form.gd`: form spread, stalking, cruise vs all-out effort. Effort is a share of what the car can do
   (`AIDriverBrain._get_effort()`): pressure and a pass eat into the reserve, nothing goes beyond it, no leader waits
 - `src/ai/driver_pressure.gd`: fills for a leader with a car behind and for a chaser losing touch; it adds

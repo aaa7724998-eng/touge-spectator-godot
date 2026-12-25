@@ -30,6 +30,7 @@ enum Drivetrain { FR, FF, AWD, MR }
 @export var has_turbo: bool = false
 @export var turbo_max_boost_mult: float = 1.35
 @export var turbo_spool_rate: float = 2.2
+@export var turbo_full_boost_rpm: float = 4000.0
 
 @export_group("Simcade Tire, Drift & Brakes")
 ## Share of the weight on the front wheels, and how high it sits.
@@ -45,7 +46,6 @@ enum Drivetrain { FR, FF, AWD, MR }
 @export_range(0.0, 1.0) var knock_resistance: float = 0.0
 @export var optimal_drift_slip_deg: float = 24.0
 @export var drift_assist_damping: float = 0.72
-@export var tire_thermal_gain_rate: float = 0.14
 @export var max_brake_force_n: float = 11500.0
 @export var brake_bias_front: float = 0.64
 ## What the discs can swallow: the iron of the front pair, which does most of the work.
@@ -90,9 +90,7 @@ func get_push_at(speed_mps: float) -> float:
 		var engine := DrivetrainSolver.new()
 		var most := SimcadeTireModel.get_drive_limit(self)
 		for v in range(0, 61):
-			engine.reset(self)
-			for _k in range(60):
-				engine.step(self, float(v), 0.0, 0.02)
+			engine.settle(self, float(v))
 			var force := 0.0
 			for _k in range(40):
 				force = float(engine.step(self, float(v), 1.0, 0.02)["total_drive_force_n"])

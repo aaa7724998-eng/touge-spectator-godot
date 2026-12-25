@@ -5,7 +5,7 @@ extends Node
 ## See tools/run_duel_lab.sh. Args: --shard=0/4 --tracks=akina,usui --seed=1 [--trace=a,b (driver ids)]
 
 const START_WAIT: int = 5
-const MAX_SEC: float = 170.0
+const MAX_SEC: float = 700.0
 const BRAKE_ON: float = 0.25
 const BRAKE_REST_S: float = 0.8            # off the brakes this long: the next touch is a new braking point
 const PAIR_WINDOW_S: float = 1.6           # both cars braking for the same bend

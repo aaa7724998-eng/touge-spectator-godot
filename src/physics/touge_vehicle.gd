@@ -6,6 +6,7 @@ var throttle_input: float = 0.0
 var brake_input: float = 0.0
 var steer_input: float = 0.0          # -1.0 left .. +1.0 right
 var handbrake_input: bool = false
+var reversing: bool = false       # backing out after ending up across the road
 var headlights_on: bool = true
 var race_frozen: bool = false
 
@@ -315,6 +316,7 @@ func place_on_track(dist_m: float, lat_offset_m: float) -> void:
 	slip_angle_deg = 0.0
 	heading_error_deg = 0.0
 	forward_speed_mps = 0.0
+	reversing = false
 	speed_mps = 0.0
 	speed_kmh = 0.0
 	is_drifting = false
@@ -430,7 +432,9 @@ func _physics_process(delta: float) -> void:
 	var dt_out := drivetrain.step(vehicle_spec, forward_speed, throttle_input, delta, SLIDE_WHEELSPIN * rear_slide * throttle_input * (1.0 - vehicle_spec.front_torque_ratio))
 	var front_torque_ratio: float = float(dt_out["front_ratio"])
 	var total_drive_force: float = float(dt_out["total_drive_force_n"]) * tires.get_drive_wear_mult(front_torque_ratio)
-	if throttle_input > 0.05:
+	if reversing:
+		total_drive_force *= -0.5
+	elif throttle_input > 0.05:
 		full_drive_n = lerpf(full_drive_n, total_drive_force / throttle_input, clampf(delta * 15.0, 0.0, 1.0))
 
 	# Tuned compliant suspension so all 4 wheels stay planted across trimesh seams
@@ -603,7 +607,7 @@ func _physics_process(delta: float) -> void:
 			angular_velocity -= up_dir * (yaw_rate * 0.3)
 
 	# Update tire & brake thermal model + emit HUD warnings
-	tires.step_thermals(vehicle_spec, avg_slip_norm, braked_n * speed_mps, speed_mps, wear_multiplier, delta)
+	tires.step_thermals(vehicle_spec, avg_slip_norm, braked_n * speed_mps, speed_mps, delta)
 	tires.step_wear(front_slip, rear_slip, brake_input, throttle_input, front_torque_ratio, speed_mps, following, wear_multiplier, delta, front_work_n / (2.0 * vehicle_spec.front_tire_load_n), rear_work_n / (2.0 * vehicle_spec.rear_tire_load_n))
 	_warn_worn(0, tires.front_wear, "WARN_FRONT_WORN")
 	_warn_worn(1, tires.rear_wear, "WARN_REAR_WORN")

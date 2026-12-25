@@ -10,6 +10,7 @@ var _use_counts: Dictionary = {}
 
 # Each repeat of the same move makes it less attractive, so races show a varied repertoire.
 const GUTTER_REPEAT_PENALTY: float = 0.4  # a trump card, not a habit: once or twice a race
+const REPEAT_FORGOTTEN_S: float = 40.0
 const REPEAT_PENALTY: float = 0.09
 
 # The drain only grips in low-speed hairpins (R < 22 m); drifting only pays in tight corners.
@@ -61,6 +62,8 @@ func evaluate(
 		active_label_key = ""
 		maneuver_timer = 0.0
 
+	for id: StringName in _use_counts:
+		_use_counts[id] = float(_use_counts[id]) * (1.0 - dt / REPEAT_FORGOTTEN_S)  # a long pass: old tricks are new again
 	var newly_triggered := false
 	var abs_curv := float(curv_ahead["abs_curvature"])
 	var signed_curv := float(curv_ahead["signed_curvature"])
@@ -119,14 +122,14 @@ func evaluate(
 			var chosen: Dictionary = {}
 			for cand in scores:
 				var penalty := GUTTER_REPEAT_PENALTY if cand["id"] == &"gutter_hook" else REPEAT_PENALTY
-				var score := float(cand["score"]) - penalty * float(int(_use_counts.get(cand["id"], 0)))
+				var score := float(cand["score"]) - penalty * float(_use_counts.get(cand["id"], 0.0))
 				if score > best_score:
 					best_score = score
 					chosen = cand
 
 			if not chosen.is_empty():
 				active_maneuver = chosen["id"]
-				_use_counts[active_maneuver] = int(_use_counts.get(active_maneuver, 0)) + 1
+				_use_counts[active_maneuver] = float(_use_counts.get(active_maneuver, 0.0)) + 1.0
 				active_label_key = chosen["key"]
 				maneuver_timer = float(chosen["dur"])
 				cooldown_timer = float(chosen["dur"]) + rng.randf_range(3.6, 6.8)

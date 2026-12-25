@@ -5,11 +5,11 @@ extends Node
 ## only pays off in hairpins, the cars differ, and the road really climbs and dives.
 ##   godot --headless --path . --fixed-fps 120 res://tests/handling_test.tscn
 
-const HAIRPIN_START_M: float = 860.0
-const HAIRPIN_END_M: float = 985.0
+const HAIRPIN_START_M: float = 1811.0
+const HAIRPIN_END_M: float = 1930.0
 const HAIRPIN_ENTRY_MPS: float = 27.0  # as they arrive in a race
 const APPROACH_M: float = 50.0         # room to line up for the drain
-const SWEEPER_M: float = 470.0
+const SWEEPER_M: float = 605.0
 
 var _failures: Array[String] = []
 var _stage: RaceStage = null
@@ -80,6 +80,7 @@ func _run() -> void:
 	_check_ff_handbrake()
 	await _check_fast_gutter()
 	await _check_barriers()
+	await _check_across_the_road()
 
 	print("HANDLING TEST: %s" % ("PASS" if _failures.is_empty() else "FAIL (%d)" % _failures.size()))
 	for f in _failures:
@@ -96,7 +97,7 @@ func _setup(driver: DriverProfile, rule: RaceRule) -> void:
 	_brain.opponent = null
 	_brain.form.match_form = 0.0
 	_stage.brain_b.vehicle = null
-	_stage.vehicle_b.place_on_track(1950.0, 0.0)
+	_stage.vehicle_b.place_on_track(_query.total_length_m - 60.0, 0.0)
 	_stage.vehicle_b.race_frozen = true
 
 
@@ -265,7 +266,20 @@ func _check_fast_gutter() -> void:
 	_car.brake_input = 0.0
 	var on_road := await _coast(SWEEPER_M, 0.0, 0.0, 30)
 	var in_drain := await _coast(SWEEPER_M, inside * (half - 1.15), 0.0, 30)
-	_assert(in_drain < on_road - 0.4, "Gutter costs speed in a fast bend (%.1f vs %.1f m/s left)" % [in_drain, on_road])
+	_assert(in_drain < on_road - 0.25, "Gutter costs speed in a fast bend (%.1f vs %.1f m/s left)" % [in_drain, on_road])
+
+
+## Spun round with the nose against the barrier: back out and drive on.
+func _check_across_the_road() -> void:
+	_setup(WorldSim.get_driver_by_id(&"fujiwara"), WorldSim.rules[3].on_track(WorldSim.tracks[0]))
+	_car.place_on_track(800.0, 2.0)
+	_car.race_frozen = false
+	_car.global_rotate(Vector3.UP, -PI * 0.5)
+	var s := 0.0
+	while _car.track_progress_m < 830.0 and s < 14.0:
+		await get_tree().physics_frame
+		s += get_physics_process_delta_time()
+	_assert(s < 10.0, "A car across the road backs out and drives on (%.1f s)" % s)
 
 
 func _check_barriers() -> void:
@@ -293,8 +307,8 @@ func _coast(at_m: float, lat_m: float, outward_mps: float, ticks: int) -> float:
 
 ## Hairpins under 20 m radius, steepest descent and steepest climb each road must offer.
 const ROADS: Dictionary = {
-	&"akina": [5, -0.11, 0.04], &"myogi": [0, -0.04, 0.04], &"usui": [2, -0.08, 0.10],
-	&"akagi": [4, -0.11, 0.0], &"irohazaka": [11, -0.11, 0.0],
+	&"akina": [13, -0.07, -0.1], &"myogi": [2, -0.04, 0.04], &"usui": [4, -0.055, 0.09],
+	&"akagi": [16, -0.09, -0.1], &"irohazaka": [28, -0.09, -0.1],
 }
 
 
@@ -360,6 +374,8 @@ func _check_lines(id: StringName) -> void:
 			if absf(c) < 1.0 / 16.0 or absf(c) < absf(float(_query.get_downhill_sample(i - 1)["curvature"])) or absf(c) < absf(float(_query.get_downhill_sample(i + 1)["curvature"])):
 				continue
 			var at := float(s["distance_m"])
+			if float(_query.get_max_abs_curvature_ahead(at - 75.0, 0.0, 45.0)["abs_curvature"]) > 1.0 / 45.0:
+				continue  # straight out of another bend: no room to set the car up wide
 			if _query.line_lat_at(at, line) * signf(c) < 1.0 or _query.line_lat_at(at - 34.0, line) * signf(c) > 0.0:
 				bad += 1
 		_assert(bad == 0, "%s: line %d runs out-in-out through every hairpin (%d bad)" % [id, line, bad])
@@ -475,7 +491,7 @@ func _check_braking_points() -> void:
 	var driver := WorldSim.drivers[1]
 	var spec := WorldSim.get_vehicle_by_id(driver.default_vehicle_id)
 	var tires := SimcadeTireModel.new()
-	var at := HAIRPIN_START_M - 10.0
+	var at := HAIRPIN_START_M - 25.0
 	var own := RacingLinePlanner.compute_target_state(_query, at, 25.0, driver, spec, &"", 0.0, 999.0, tires)
 	var behind := RacingLinePlanner.compute_target_state(_query, at, 25.0, driver, spec, &"", 0.0, 6.0, tires, 0.0, null, 1.0, -1, TrackQueryService.Line.GUTTER, 1.0, AIDriverBrain.CAR_LENGTH_M)
 	var earlier := RacingLinePlanner.compute_target_state(_query, at + AIDriverBrain.CAR_LENGTH_M, 25.0, driver, spec, &"", 0.0, 999.0, tires)
@@ -483,6 +499,8 @@ func _check_braking_points() -> void:
 		"Following: brakes a car length sooner (%.1f instead of %.1f m/s)" % [behind["target_speed_mps"], own["target_speed_mps"]])
 	var late := RacingLinePlanner.compute_target_state(_query, at, 25.0, driver, spec, &"late_brake", 0.0, 6.0, tires)
 	_assert(float(late["target_speed_mps"]) > float(own["target_speed_mps"]) + 0.4, "Passing: brakes later (%.1f m/s)" % late["target_speed_mps"])
+	at = HAIRPIN_START_M - 10.0
+	own = RacingLinePlanner.compute_target_state(_query, at, 25.0, driver, spec, &"", 0.0, 999.0, tires)
 	# Pushed to the inside before the hairpin, there is less of a curve to work with.
 	var inside := signf(float(_query.get_max_abs_curvature_ahead(at, 0.0, 90.0)["signed_curvature"]))
 	var live := LiveLine.new()

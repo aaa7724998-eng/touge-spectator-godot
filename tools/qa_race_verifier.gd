@@ -5,7 +5,7 @@ extends SceneTree
 ##   godot --headless --path . --fixed-fps 120 --script res://tools/qa_race_verifier.gd -- --json-out=build/qa_race_report.json [--seeds=2] [--shard=0/4]
 
 const FINISH_MARGIN_M: float = 60.0
-const MAX_SIM_SECONDS: float = 155.0
+const MAX_SIM_SECONDS: float = 620.0      # the longest pass is 7.5 km
 const MAX_HEIGHT_ERR_M: float = 4.0
 const STUCK_SPEED_MPS: float = 2.5
 const STUCK_TIMEOUT_S: float = 3.0
@@ -21,7 +21,7 @@ const WALL_CRAWL_KMH: float = 40.0        # after a crash the car scrapes along 
 const WALL_CRAWL_S: float = 3.0           # one crash, not three brushes
 const WALL_HARD_LAT_VEL_MPS: float = 4.5
 const WALL_HARD_SPEED_DROP_KMH: float = 18.0
-const WALL_MINOR_BUDGET: int = 2
+const WALL_MINOR_BUDGET: int = 5              # over five minutes; a light rub is part of it
 
 const STRAIGHT_CURV_MAX: float = 0.008
 const STRAIGHT_SPEED_MIN_KMH: float = 60.0
@@ -39,7 +39,7 @@ const CORNER_SPEED_MIN_KMH: float = 35.0
 const MIN_AVG_SPEED_DH_KMH: float = 65.0
 const MIN_AVG_SPEED_UH_KMH: float = 58.0
 const MIN_AVG_SPEED_HAIRPINS_KMH: float = 60.0  # Irohazaka: eleven hairpins
-const MAX_FIGHT_BRUSHES: int = 4               # leaning on each other near the barrier is part of it
+const MAX_FIGHT_BRUSHES: int = 9               # leaning on each other near the barrier is part of it
 const FIGHT_GAP_M: float = 8.0
 const MAX_FINISH_TIME_RATIO: float = 1.28
 

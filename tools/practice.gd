@@ -77,11 +77,8 @@ func _describe(query: TrackQueryService, driver: DriverProfile, in_drain: bool) 
 	# Full throttle through the gears, sampled at whole m/s.
 	var engine := DrivetrainSolver.new()
 	for v in range(0, 60):
-		engine.reset(spec)
+		engine.settle(spec, float(v))
 		var force := 0.0
-		for _k in range(60):  # find the gear, off the throttle as in a bend
-			engine.step(spec, float(v), 0.0, 0.02)
-		engine.turbo_boost = 0.0
 		for _k in range(ENGINE_STEPS):  # then the first second and a bit of full throttle, turbo lag included
 			force += float(engine.step(spec, float(v), 1.0, 0.02)["total_drive_force_n"]) / ENGINE_STEPS
 		car["accel"].append(force / spec.mass_kg * POWER_USED - TougeVehicle.ROLLING_LOSS * v)

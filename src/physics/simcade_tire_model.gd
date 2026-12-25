@@ -21,6 +21,9 @@ const WEAR_REAR_SLIP: float = 0.10
 const WEAR_REAR_POWER: float = 0.0020
 const WEAR_ROLLING: float = 0.0015
 const WEAR_FRONT_FOLLOWING: float = 0.35  # extra front wear right behind another car
+const TIRE_HEATING: float = 0.16
+const TIRE_COOLING: float = 0.02
+const TIRE_COOLING_AIR: float = 0.0008
 const BRAKE_HOT_K: float = 650.0          # brake_temp 1 = this much hotter than the night air
 const BRAKE_COOLING: float = 0.003
 const BRAKE_COOLING_AIR: float = 0.0005
@@ -76,15 +79,15 @@ func get_brake_fade_multiplier() -> float:
 	return 1.0 - BRAKE_FADE_MOST * smoothstep(0.45, 1.0, brake_temp)
 
 
-func step_thermals(spec: VehicleSpec, avg_slip_ratio: float, braking_power_w: float, speed_mps: float, wear_mult: float, dt: float) -> void:
-	var cooling := (0.015 + speed_mps * 0.0010) * dt
-	var rolling_heat := clampf(speed_mps / 45.0, 0.0, 1.0) * 0.036 * wear_mult * dt
-	var tire_heat_in := avg_slip_ratio * (spec.tire_thermal_gain_rate * 1.9) * wear_mult * dt + rolling_heat
-	tire_temp = clampf(tire_temp + tire_heat_in - cooling * 0.80, 0.24, 1.0)
+func step_thermals(spec: VehicleSpec, avg_slip_ratio: float, braking_power_w: float, speed_mps: float, dt: float) -> void:
+	# Working rubber warms up, the night air cools it: a hard driven tire settles in its window, one that
+	# is slid all the time goes over it.
+	var heat := avg_slip_ratio * TIRE_HEATING + clampf(speed_mps / 45.0, 0.0, 1.0) * 0.012
+	tire_temp = clampf(tire_temp + (heat - (tire_temp - 0.15) * (TIRE_COOLING + speed_mps * TIRE_COOLING_AIR)) * dt, 0.15, 1.0)
 
 	# Every bit of speed the brakes take ends up in the discs. A heavy car on a long descent brings more
 	# of it than its discs can swallow; air carries it off, the faster the better.
-	brake_temp += braking_power_w * wear_mult * dt / (spec.brake_heat_kj_per_k * 1000.0) / BRAKE_HOT_K
+	brake_temp += braking_power_w * dt / (spec.brake_heat_kj_per_k * 1000.0) / BRAKE_HOT_K
 	brake_temp = clampf(brake_temp - (brake_temp - 0.10) * (BRAKE_COOLING + speed_mps * BRAKE_COOLING_AIR) * dt, 0.10, 1.0)
 
 

@@ -29,7 +29,7 @@ def line_of(c, lo, hi):
 
 
 @njit(cache=True)
-def lap(lat, x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, rear_share, drag, v, limit):
+def lap(lat, x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, rear_share, drag, start, v, limit):
     """Lap time plus a price for leaving the road and for jerking the wheel."""
     n = len(lat)
     k = np.zeros(n)
@@ -58,7 +58,7 @@ def lap(lat, x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, t
         k[i] = 2 * np.arctan2(ax * bz - az * bx, ax * bx + az * bz) / (np.hypot(ax, az) + np.hypot(bx, bz))
     for i in range(n):
         limit[i] = min(MAX_SPEED, np.sqrt((mu[i] + hooked[i]) * 9.81 / max(abs(k[i]), 1e-4)))
-    v[0] = 1.0
+    v[0] = min(limit[0], start)
     for i in range(1, n):
         s = v[i - 1]
         side = min(s / limit[i - 1], 1.0)
@@ -83,21 +83,21 @@ def lap(lat, x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, t
 
 
 @njit(cache=True)
-def practise(c, args_v, sweeps, x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, rear_share, drag):
+def practise(c, hold, sweeps, x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, rear_share, drag, start):
     n = len(lo)
     v, limit = np.zeros(n), np.zeros(n)
-    best, _ = lap(line_of(c, lo, hi), x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, rear_share, drag, v, limit)
+    best, _ = lap(line_of(c, lo, hi), x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, rear_share, drag, start, v, limit)
     step, laps = 0.8, 0
     while step > 0.015 and laps < sweeps:
         before = best
         for width in (6, 4, 3, 2, 1):      # whole corners first, then details
-            for j in range(1, len(c) - 1):
+            for j in range(hold, len(c) - hold):
                 for sign in (1.0, -1.0):
                     old = c.copy()
                     for w in range(-width + 1, width):
                         if 0 <= j + w < len(c):
                             c[j + w] += sign * step * (1 - abs(w) / width)
-                    now, _ = lap(line_of(c, lo, hi), x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, rear_share, drag, v, limit)
+                    now, _ = lap(line_of(c, lo, hi), x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, rear_share, drag, start, v, limit)
                     laps += 1
                     if now < best - 1e-6:
                         best = now
@@ -115,10 +115,23 @@ def find_line(job):
     mid = (a["lo"] + a["hi"]) / 2
     knots = n // KNOT + 4
     c = np.interp((np.arange(knots) - 1) * KNOT, np.arange(n), mid)
-    order = [a[k] for k in ("x", "z", "rx", "rz", "lo", "hi", "mu", "slope", "slip", "drain", "rail", "accel", "brake", "traction", "rear_share", "drag")]
+    order = [a[k] for k in ("x", "z", "rx", "rz", "lo", "hi", "mu", "slope", "slip", "drain", "rail", "accel", "brake", "traction", "rear_share", "drag")] + [1.0]
     v, limit = np.zeros(n), np.zeros(n)
     first = lap(line_of(c, a["lo"], a["hi"]), *order, v, limit)[1]
-    laps = practise(c, 0, 400000, *order)
+    # A pass is kilometres long and a bend only cares about its neighbours: practise a few bends at a time,
+    # starting a little before and stopping a little after the ones being learned.
+    laps, size, step = 0, 240 // KNOT, 140 // KNOT
+    for _ in range(2):
+        for k in range(0, max(knots - 60 // KNOT, 1), step):
+            end = min(k + size, knots)
+            part = c[k:end].copy()
+            i0, i1 = k * KNOT, min((end - 4) * KNOT, n)
+            if i1 - i0 < 20:
+                break
+            here = [q[i0:i1].copy() if isinstance(q, np.ndarray) and len(q) == n else q for q in order]
+            here[-1] = 1.0 if k == 0 else 30.0            # already rolling
+            laps += practise(part, 1 if end == knots or k == 0 else 4, 400000, *here)
+            c[k:end] = part
     line = line_of(c, a["lo"], a["hi"])
     return name, first, lap(line, *order, v, limit)[1], laps, line
 
