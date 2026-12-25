@@ -164,7 +164,7 @@ func _physics_process(delta: float) -> void:
 			_last_m = int(at)
 			_rows.append("%.1f,%.3f,%.2f,%.2f,%.2f,%.3f,%.3f,%.2f,%.2f,%.2f" % [at, _time, car.speed_mps, car.lateral_offset_m, car.slip_angle_deg, _front, _rear, car.throttle_input, car.brake_input, car.steer_input * 32.0])
 	_hits = car.wall_hits
-	_text.text = "%s\n%.1f s   %d km/h   %d°" % [_args.get("title", ""), _time, int(car.speed_kmh), int(absf(car.slip_angle_deg))]
+	_text.text = "%s\n%.1f s   %d km/h\nbody %d°   wheel %+d°" % [_args.get("title", ""), _time, int(car.speed_kmh), int(roundf(absf(car.slip_angle_deg))), int(roundf(car.steer_input * TougeVehicle.MAX_STEER_DEG * signf(_stage.track_query.curvature_at(at))))]
 	_bars.queue_redraw()
 	var high := HIGH_VIEW.any(func(part: Vector2) -> bool: return at >= part.x and at < part.y)
 	if high != _high:

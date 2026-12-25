@@ -30,7 +30,10 @@ CHUNK, LAP = 420, 70    # samples solved at a time, and shared with the next
 
 # The three ways to drive, for car["way"] (tools/run_styles.sh). In peaks of slip, 1 = 100 % static friction:
 # what the rear should reach in a hairpin, what the front should, and how much missing it hurts. The clock decides the rest.
-WAYS = {"grip": None, "rally": (3.0, 0.8, 0.06), "edge": (1.03, 1.0, 0.02)}
+WAYS = {"grip": None, "rally": (2.7, 0.8, 0.06), "edge": (1.0, 1.0, 0.02)}
+
+
+STILL_HANDS = 0.5
 
 
 def build(car):
@@ -115,7 +118,7 @@ def drive(job):
 
     if way or car.get("way"):
         # Grip stays below the state in between, rally's nose too; on the edge the front lives in it.
-        most = np.full(n, 1.06 if car["way"] == "edge" else m["creep"][1])
+        most = np.full(n, 1.5 if car["way"] == "edge" else m["creep"][1])
     f = build(car)
 
     out = np.zeros((9, n))
@@ -144,7 +147,8 @@ def drive(job):
             inside, deep = np.sign(ahead[first:last]), np.abs(ahead[first:last])
             miss = way[2] * ca.sumsqr(ca.fmax(deep * way[0] - ca.vec(tail) * inside, 0)) + way[2] * ca.sumsqr(ca.fmax(np.abs(tight[first:last]) * way[1] - ca.vec(nose) * inside, 0))
             if car["way"] == "edge":
-                miss += way[2] * ca.sumsqr(ca.fmax(ca.fabs(ca.vec(tail)) - 1.1, 0))
+                # Zero counter: all four slide, the angle alone takes the car round and the front wheels point straight on.
+                miss += car.get("still", STILL_HANDS) * ca.sumsqr(np.abs(tight[first:last]) * ca.vec(U[0, :]))
         lean = HALF_LENGTH * ca.sin(X[4, :])
         reach = HALF_WIDTH
         for s in (1, -1):

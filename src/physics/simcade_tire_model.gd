@@ -100,18 +100,20 @@ const LOAD_SENSITIVITY: float = 0.20        # pressed harder, rubber grips less 
 ## while the rest still bites. That is where a tire holds most. It is a narrow place, and it can only be
 ## reached by letting the tire slip more than a careful driver likes.
 const KINETIC: float = 0.86                 # a tire that only slides holds this much of the most
-const PEAK_SLIP_RAD: float = 0.096          # 5.5 degrees: all of the static friction, 100 %. Until here it is grip
-const EDGE_FROM: float = 1.0                # times that. Beyond it the tire slides and static turns into kinetic friction:
-const EDGE_TO: float = 1.15                 # first a little of the rubber (between grip and slide, hardly any loss),
-const FULL_SLIDE: float = 3.2               # and at 18 degrees all of it
+const PEAK_SLIP_RAD: float = 0.1396         # 8 degrees: all of the static friction, 100 %. Until here it is grip. A road tire on a
+                                            # mountain; a racing slick would be there at 5, and the worse the tire the later
+const EDGE_FROM: float = 1.0                # times that. Beyond it the tire slides, and for a long way (to 15 degrees) it holds
+const EDGE_TO: float = 1.9                  # as much as ever: there the angle of the car is free. That is where the four-wheel
+                                            # drift lives: the tail slides further than the nose, just enough to need no lock
+const FULL_SLIDE: float = 4.0               # only then static turns into kinetic friction, at 32 degrees all of it
 const EDGE_RISE: float = 2.0
 ## The state between sticking and sliding, 98 to 102 %: rubber grips most while it only just creeps, more than when it
 ## holds still and more than when it slides. The same for every tire of every car, for driving, braking and cornering.
 ## The size is chosen, not measured. Four tires in it at once is the fastest there is; staying in it is the hard part.
 const CREEP_GAIN: float = 0.05
 const CREEP_FROM: float = 0.86              # 98 % of the static friction, in peaks of slip
-const CREEP_FULL: Vector2 = Vector2(0.96, 1.06)
-const CREEP_TO: float = 1.2
+const CREEP_FULL: Vector2 = Vector2(1.0, 1.9)
+const CREEP_TO: float = 2.4
 const TRACK_M: float = 1.46
 
 
