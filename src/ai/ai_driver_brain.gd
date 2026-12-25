@@ -37,6 +37,8 @@ const GUTTER_BLOCKED_SHIFT_M: float = 0.9
 const LANE_WIDTH_M: float = 2.15       # car width plus a little daylight
 const ALONGSIDE_GAP_M: float = 6.0
 const CLEAR_LATERAL_M: float = 1.7       # far enough apart sideways to drive past
+const WASHED_FROM_M: float = 0.6
+const WASHED_FULL_M: float = 1.8
 const LOOSE_TAIL_DEG: float = 7.0
 const ACROSS_DEG: float = 40.0           # stopped this far across the road: back out
 const BACKING_S: float = 1.4
@@ -746,6 +748,11 @@ func _physics_process(delta: float) -> void:
 	# (Not towards the inside of a slide: there, lifting only gives the tail more grip to cut in with.)
 	if absf(vehicle.slip_angle_deg) < 9.0 or vehicle.slip_angle_deg * vehicle.lateral_offset_m > 0.0:
 		throttle = minf(throttle, lerpf(0.1, 1.0, _get_wall_ease()))
+
+	# Wide of the line with nothing left in the tires: more power only pushes the car further out.
+	if drift_phase == DriftPhase.NONE and absf(vehicle.current_curvature) > 0.012:
+		var washed := (_planned_lat(vehicle.track_progress_m) + _lat_shift - vehicle.lateral_offset_m) * signf(vehicle.current_curvature)
+		throttle *= 1.0 - smoothstep(WASHED_FROM_M, WASHED_FULL_M, washed) * smoothstep(0.85, 0.97, vehicle.grip_use)
 
 	if left_foot:
 		throttle = LEFT_FOOT_THROTTLE
