@@ -1,10 +1,9 @@
 class_name SimcadeTireModel
 extends RefCounted
 
-## Simcade tire model tuned for Initial D Arcade / Forza / CarX style feel:
-## - Broad, forgiving peak-slip plateau for controllable photogenic drifts
-## - Smooth progressive balance under FR/MR/FF/AWD throttle
-## - Meaningful tire & brake thermal fade without abrupt spin-outs
+## Rubber: one friction budget per tire, static while it rolls, kinetic once it slides, plus heat and
+## wear. Understeer and oversteer are not written down anywhere: they are what happens when the front
+## or the rear axle is asked for more than its weight and its tires can give.
 
 # Thermal state (0.0 cold, 0.5 optimal, 1.0 overheated/faded)
 var tire_temp: float = 0.34
@@ -16,12 +15,16 @@ var brake_temp: float = 0.18
 var front_wear: float = 0.0
 var rear_wear: float = 0.0
 
-const WEAR_FRONT_SLIP: float = 0.074
+const WEAR_FRONT_SLIP: float = 0.15
 const WEAR_FRONT_BRAKE: float = 0.012
-const WEAR_REAR_SLIP: float = 0.066
+const WEAR_REAR_SLIP: float = 0.10
 const WEAR_REAR_POWER: float = 0.0020
 const WEAR_ROLLING: float = 0.0015
 const WEAR_FRONT_FOLLOWING: float = 0.35  # extra front wear right behind another car
+const BRAKE_HOT_K: float = 650.0          # brake_temp 1 = this much hotter than the night air
+const BRAKE_COOLING: float = 0.003
+const BRAKE_COOLING_AIR: float = 0.0005
+const BRAKE_FADE_MOST: float = 0.35
 const WORN_CORNER_LOSS: float = 0.07      # cornering grip lost on finished front tires
 const WORN_REAR_LATERAL_LOSS: float = 0.04
 const WORN_DRIVE_LOSS: float = 0.18       # drive lost to wheelspin on finished driven tires
@@ -52,11 +55,12 @@ func get_drive_wear_mult(front_torque_ratio: float) -> float:
 	return 1.0 - WORN_DRIVE_LOSS * lerpf(_worn(rear_wear), _worn(front_wear), front_torque_ratio)
 
 
-## Slip values are sideways slip per axle; following: 0..1, how close behind another car.
-func step_wear(front_slip: float, rear_slip: float, brake: float, throttle: float, front_torque_ratio: float, speed_mps: float, following: float, wear_mult: float, dt: float) -> void:
+## front_load, rear_load: force the axle's tires carry sideways compared with what they are made for: a heavy
+## nose on two tires grinds them down. Slip values are sideways slip per axle; following: 0..1, how close behind another car.
+func step_wear(front_slip: float, rear_slip: float, brake: float, throttle: float, front_torque_ratio: float, speed_mps: float, following: float, wear_mult: float, dt: float, front_load: float = 0.8, rear_load: float = 0.8) -> void:
 	var pace := clampf(speed_mps / 20.0, 0.0, 1.5)
-	var front := front_slip * WEAR_FRONT_SLIP + (brake * WEAR_FRONT_BRAKE + throttle * front_torque_ratio * WEAR_REAR_POWER + WEAR_ROLLING) * pace
-	var rear := rear_slip * WEAR_REAR_SLIP + (throttle * (1.0 - front_torque_ratio) * WEAR_REAR_POWER + WEAR_ROLLING) * pace
+	var front := front_slip * front_load * WEAR_FRONT_SLIP + (brake * WEAR_FRONT_BRAKE + throttle * front_torque_ratio * WEAR_REAR_POWER + WEAR_ROLLING) * pace
+	var rear := rear_slip * rear_load * WEAR_REAR_SLIP + (throttle * (1.0 - front_torque_ratio) * WEAR_REAR_POWER + WEAR_ROLLING) * pace
 	front_wear = minf(1.0, front_wear + front * (1.0 + WEAR_FRONT_FOLLOWING * following) * wear_mult * dt)
 	rear_wear = minf(1.0, rear_wear + rear * wear_mult * dt)
 
@@ -69,105 +73,126 @@ func get_tire_grip_multiplier() -> float:
 
 
 func get_brake_fade_multiplier() -> float:
-	# Brake fade kicks in noticeably above 0.68 thermal load (dramatic on Downhill!)
-	if brake_temp < 0.68:
-		return 1.0
-	return clampf(1.0 - (brake_temp - 0.68) * 0.68, 0.68, 1.0)
+	return 1.0 - BRAKE_FADE_MOST * smoothstep(0.45, 1.0, brake_temp)
 
 
-## How well this car suits the corner it is in (hairpin specialist vs high-speed stability).
-static func get_corner_multiplier(spec: VehicleSpec, abs_curvature: float) -> float:
-	return lerpf(spec.sweeper_grip_mult, spec.hairpin_grip_mult, TrackQueryService.hairpin_factor(abs_curvature))
-
-
-func step_thermals(spec: VehicleSpec, avg_slip_ratio: float, brake_input: float, speed_mps: float, wear_mult: float, dt: float) -> void:
+func step_thermals(spec: VehicleSpec, avg_slip_ratio: float, braking_power_w: float, speed_mps: float, wear_mult: float, dt: float) -> void:
 	var cooling := (0.015 + speed_mps * 0.0010) * dt
 	var rolling_heat := clampf(speed_mps / 45.0, 0.0, 1.0) * 0.036 * wear_mult * dt
 	var tire_heat_in := avg_slip_ratio * (spec.tire_thermal_gain_rate * 1.9) * wear_mult * dt + rolling_heat
 	tire_temp = clampf(tire_temp + tire_heat_in - cooling * 0.80, 0.24, 1.0)
 
-	var brake_heat_in := brake_input * (speed_mps / 32.0) * (1.28 - spec.brake_fade_resistance * 0.68) * 0.30 * wear_mult * dt
-	brake_temp = clampf(brake_temp + brake_heat_in - cooling * 1.05, 0.14, 1.0)
+	# Every bit of speed the brakes take ends up in the discs. A heavy car on a long descent brings more
+	# of it than its discs can swallow; air carries it off, the faster the better.
+	brake_temp += braking_power_w * wear_mult * dt / (spec.brake_heat_kj_per_k * 1000.0) / BRAKE_HOT_K
+	brake_temp = clampf(brake_temp - (brake_temp - 0.10) * (BRAKE_COOLING + speed_mps * BRAKE_COOLING_AIR) * dt, 0.10, 1.0)
 
 
-func compute_lateral_force(
-	normal_load_n: float,
-	lateral_speed_mps: float,
-	longitudinal_speed_mps: float,
-	is_front: bool,
-	spec: VehicleSpec,
-	surface_mult: float,
-	handbrake_active: bool,
-	gutter_bonus: float,
-	corner_mult: float = 1.0,
-	left_foot_braking: bool = false
-) -> float:
-	var base_grip := (spec.front_grip_coeff if is_front else spec.rear_grip_coeff)
-	var tire_mult := get_tire_grip_multiplier()
-	var effective_mu := base_grip * corner_mult * tire_mult * surface_mult * (get_front_wear_grip() if is_front else get_rear_wear_grip()) + gutter_bonus
-
-	# Smooth handbrake rear breakaway (initiates drift without causing snap-spin)
-	if handbrake_active and not is_front:
-		effective_mu *= 0.58
-	elif left_foot_braking and not is_front:
-		effective_mu *= 0.62
-
-	var ref_speed := maxf(absf(longitudinal_speed_mps), 5.0)
-	var slip_angle_rad := atan2(lateral_speed_mps, ref_speed)
-	var peak_slip_rad := get_peak_slip_rad(is_front, spec)
-
-	# Broad, progressive Pacejka-lite curve with generous high-slip plateau
-	var x := slip_angle_rad / maxf(peak_slip_rad, 0.08)
-	var norm_force := sin(1.28 * atan(1.35 * x))
-	var max_force := normal_load_n * effective_mu
-	return -norm_force * max_force
+## ---- One tire ---------------------------------------------------------------------------------
+## The same rubber for every car and every driver. What a car can do follows from its weight, where
+## that weight sits, the size of its tires and which wheels are driven: nothing here knows a name.
+const MU: float = 1.22                      # friction at the load the tire is made for
+const LOAD_SENSITIVITY: float = 0.20        # pressed harder, rubber grips less per newton: heavy cars pay
+const KINETIC: float = 0.90                 # a sliding tire holds this much of what a rolling one does
+const PEAK_SLIP_RAD: float = 0.14           # 8 degrees: more slip than this and it lets go
+const FULL_SLIDE: float = 2.4               # times the peak: nothing but sliding left
+const TRACK_M: float = 1.46
 
 
-## The most this axle could push sideways: what compute_lateral_force approaches at its peak.
-func get_cornering_limit(load_n: float, is_front: bool, spec: VehicleSpec, surface_mult: float, corner_mult: float, gutter_bonus: float) -> float:
-	var grip := spec.front_grip_coeff if is_front else spec.rear_grip_coeff
-	return maxf(1.0, load_n * (grip * corner_mult * get_tire_grip_multiplier() * surface_mult * (get_front_wear_grip() if is_front else get_rear_wear_grip()) + gutter_bonus))
+static func get_mu(load_n: float, rated_n: float) -> float:
+	return MU * clampf(1.0 - LOAD_SENSITIVITY * (load_n / rated_n - 1.0), 0.6, 1.2)
 
 
-## One tire has one budget of grip. x = share asked for driving or braking, y = share asked for
-## cornering (1 = everything that direction could give). Asking for more than there is takes from
-## both: power in a bend lets the tail go, braking in a bend makes the nose run wide.
-static func share_grip(x: float, y: float, budget: float = 1.0) -> float:
-	return budget / maxf(budget, sqrt(x * x + y * y))
+## Share of the grip a slip angle calls up, x = slip / PEAK_SLIP_RAD. Rises to 1, then the tire slides:
+## static friction becomes kinetic, and turning the wheel further only makes it worse.
+static func get_side_share(x: float) -> float:
+	var ax := absf(x)
+	if ax >= 1.0:
+		return signf(x) * lerpf(1.0, KINETIC, smoothstep(1.0, FULL_SLIDE, ax))
+	var left := 1.0 - ax
+	return signf(x) * (1.0 - left * left * left)
 
 
-## The road's grade alone moves weight: climbing sits the car on its rear wheels (the nose goes
-## light and washes out, the tail cannot be thrown), diving puts it on the front ones.
-const GRADE_LOAD_SHIFT: float = 0.32
+## The slip (in peaks) that calls up this share of the grip.
+static func get_slip_for(share: float) -> float:
+	return signf(share) * (1.0 - pow(1.0 - minf(absf(share), 0.999), 1.0 / 3.0))
 
 
-## How much of its usual load an axle carries on this grade (+ = climbing). 1 = as on the flat.
-static func get_grade_load(slope: float, is_front: bool) -> float:
-	return 1.0 + clampf(slope, -0.2, 0.2) * GRADE_LOAD_SHIFT * (-1.0 if is_front else 1.0)
+## One budget: what driving and braking take is gone for cornering.
+## Returns (along the wheel, sideways). asked_n: drive or brake force, slip in peaks.
+static func get_force(grip_n: float, asked_n: float, slip: float) -> Vector2:
+	var along := asked_n
+	if absf(asked_n) > grip_n * 0.98:
+		along = signf(asked_n) * grip_n * lerpf(0.98, KINETIC, clampf(absf(asked_n) / grip_n - 0.98, 0.0, 0.4) / 0.4)  # spinning or locked
+	return Vector2(along, -sqrt(maxf(grip_n * grip_n - along * along, 0.0)) * get_side_share(slip))
 
 
-## Rolling tires hold with static friction, sliding ones only with the weaker kinetic friction.
-## A sliding rear (oversteer) can be held by a driver who knows how; a sliding front (understeer)
-## answers to nobody until the car is slower and the wheel is straighter.
-const FRONT_SLIDE_LOSS: float = 0.24
-const REAR_SLIDE_LOSS: float = 0.16
-const REAR_SLIDE_LOSS_HELD: float = 0.03   # for a master of the drift
-const SLIDE_START_S: float = 0.12
-const FRONT_BITE_AGAIN_S: float = 0.45
-const FRONT_BITE_HANDBRAKE_S: float = 0.15 # the car turns in by its tail, the front is relieved
-const REAR_BITE_AGAIN_S: float = 0.25
+## 0 = the tire rolls, 1 = it slides.
+static func get_slide_amount(slip: float) -> float:
+	return smoothstep(1.05, 1.8, absf(slip))
 
 
-## 0 = the tire rolls, 1 = it slides. demand: share of its grip asked for in all directions
-## together, slip: slip angle compared with the angle of best grip.
-static func get_slide_amount(demand: float, slip: float) -> float:
-	return maxf(smoothstep(1.15, 1.50, demand), smoothstep(1.35, 2.0, slip))
+## ---- Four tires under a car ---------------------------------------------------------------------
+
+## Share of the car's weight on an axle. tire_push_g: what the tires push the car along with (+ = driving);
+## holding speed on a climb takes push too, so climbing makes the nose light without any extra rule.
+static func get_axle_share(spec: VehicleSpec, is_front: bool, tire_push_g: float) -> float:
+	var moved := clampf(tire_push_g * spec.cg_height_m / spec.wheelbase_m, -0.3, 0.3)
+	return spec.front_weight - moved if is_front else 1.0 - spec.front_weight + moved
 
 
-static func get_kinetic_grip(slide: float, is_front: bool, drift_skill: float) -> float:
-	var loss := FRONT_SLIDE_LOSS if is_front else lerpf(REAR_SLIDE_LOSS, REAR_SLIDE_LOSS_HELD, smoothstep(0.2, 0.85, drift_skill))
-	return 1.0 - loss * slide
+## What one axle can hold in all directions together, in newtons. side_g: how hard the car corners,
+## which rolls weight onto the outer tire, and two unevenly loaded tires hold less than two even ones.
+static func get_axle_grip(spec: VehicleSpec, is_front: bool, axle_load_n: float, side_g: float) -> float:
+	var rolled := _get_rolled(spec, is_front, axle_load_n, side_g)
+	var rated := spec.front_tire_load_n if is_front else spec.rear_tire_load_n
+	var outer := axle_load_n * 0.5 + rolled
+	var inner := axle_load_n * 0.5 - rolled
+	return outer * get_mu(outer, rated) + inner * get_mu(inner, rated)
 
 
-func get_peak_slip_rad(is_front: bool, spec: VehicleSpec) -> float:
-	return deg_to_rad(10.5 if is_front else maxf(10.0, spec.optimal_drift_slip_deg * 0.52))
+static func _get_rolled(spec: VehicleSpec, is_front: bool, axle_load_n: float, side_g: float) -> float:
+	var stiff := spec.front_roll_share if is_front else 1.0 - spec.front_roll_share
+	return minf(absf(side_g) * spec.mass_kg * 9.81 * spec.cg_height_m / TRACK_M * stiff, axle_load_n * 0.48)
+
+
+## How hard this car can corner at a steady speed on this grade, in g: the axle that gives up first
+## decides. The front one: understeer. The rear one: oversteer.
+static func get_corner_limit(spec: VehicleSpec, slope: float, sliding: bool = false) -> float:
+	var weight := spec.mass_kg * 9.81
+	var limit := 9.0
+	for is_front: bool in [true, false]:
+		var load_n := weight * get_axle_share(spec, is_front, slope)
+		var grip := get_axle_grip(spec, is_front, load_n, 1.05)
+		var share := spec.front_torque_ratio if slope > 0.0 else spec.brake_bias_front
+		if sliding and not is_front:
+			grip *= KINETIC
+		var along := weight * slope * (share if is_front else 1.0 - share)
+		var own := spec.front_weight if is_front else 1.0 - spec.front_weight
+		limit = minf(limit, sqrt(maxf(grip * grip - along * along, 1.0)) / (weight * own))
+	return limit
+
+
+## Hardest braking before an axle locks, m/s².
+static func get_brake_limit(spec: VehicleSpec) -> float:
+	var hardest := spec.max_brake_force_n / (spec.mass_kg * 9.81)
+	for _i in range(4):  # braking moves weight, which changes what the axles can take
+		var g := hardest
+		for is_front: bool in [true, false]:
+			var bias := spec.brake_bias_front if is_front else 1.0 - spec.brake_bias_front
+			var load_n := spec.mass_kg * 9.81 * get_axle_share(spec, is_front, -g)
+			hardest = minf(hardest, get_axle_grip(spec, is_front, load_n, 0.0) / (spec.mass_kg * 9.81 * bias))
+	return hardest * 9.81
+
+
+## Hardest push before the driven wheels spin, m/s². Four driven wheels launch, two front ones spin.
+static func get_drive_limit(spec: VehicleSpec) -> float:
+	var push := 0.6
+	for _i in range(5):
+		var most := 9.0
+		for is_front: bool in [true, false]:
+			var part := spec.front_torque_ratio if is_front else 1.0 - spec.front_torque_ratio
+			if part > 0.01:
+				most = minf(most, get_axle_grip(spec, is_front, spec.mass_kg * 9.81 * get_axle_share(spec, is_front, push), 0.0) / (spec.mass_kg * 9.81 * part))
+		push = lerpf(push, most, 0.7)
+	return push * 9.81

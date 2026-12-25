@@ -35,13 +35,6 @@ const STEER_MEAN_RATE_MAX: float = 1.8
 
 const CORNER_CURV_MIN: float = 0.016
 const CORNER_SPEED_MIN_KMH: float = 35.0
-const DRIFT_P90_MIN_DEG: float = 14.0
-const DRIFT_P90_MAX_DEG: float = 38.0
-const DRIFT_MAX_MIN_DEG: float = 16.0
-const DRIFT_MAX_MAX_DEG: float = 45.0
-const GRIP_MEDIAN_MAX_DEG: float = 8.0
-const GRIP_P90_MAX_DEG: float = 12.5
-const DRIFT_VS_GRIP_MEAN_GAP_DEG: float = 6.0
 
 const MIN_AVG_SPEED_DH_KMH: float = 65.0
 const MIN_AVG_SPEED_UH_KMH: float = 58.0
@@ -616,18 +609,6 @@ func _finalize_active_scenario(total_len: float) -> void:
 			fail_reasons.append("%s mean steer rate=%.2f/s > %.2f" % [did, mean_steer_rate, STEER_MEAN_RATE_MAX])
 		if is_full and avg_spd < min_avg_spd:
 			fail_reasons.append("%s avg speed=%.1f < %.1f km/h" % [did, avg_spd, min_avg_spd])
-		if is_full and slips.size() >= 10:
-			if style == 0:  # DRIFT
-				if p90_slip < DRIFT_P90_MIN_DEG or p90_slip > DRIFT_P90_MAX_DEG:
-					fail_reasons.append("%s DRIFT p90 slip=%.1f° outside [%.0f,%.0f]" % [did, p90_slip, DRIFT_P90_MIN_DEG, DRIFT_P90_MAX_DEG])
-				if max_slip < DRIFT_MAX_MIN_DEG or max_slip > DRIFT_MAX_MAX_DEG:
-					fail_reasons.append("%s DRIFT max slip=%.1f° outside [%.0f,%.0f]" % [did, max_slip, DRIFT_MAX_MIN_DEG, DRIFT_MAX_MAX_DEG])
-			elif style == 1:  # GRIP
-				if med_slip >= GRIP_MEDIAN_MAX_DEG:
-					fail_reasons.append("%s GRIP median slip=%.1f° >= %.1f°" % [did, med_slip, GRIP_MEDIAN_MAX_DEG])
-				if p90_slip >= GRIP_P90_MAX_DEG:
-					fail_reasons.append("%s GRIP p90 slip=%.1f° >= %.1f°" % [did, p90_slip, GRIP_P90_MAX_DEG])
-
 		car_reports.append({
 			"driver_id": did,
 			"preferred_style": style,
@@ -658,13 +639,6 @@ func _finalize_active_scenario(total_len: float) -> void:
 			var ratio := maxf(t0, t1) / maxf(minf(t0, t1), 0.1)
 			if ratio > MAX_FINISH_TIME_RATIO:
 				fail_reasons.append("finish time ratio=%.2f > %.2f" % [ratio, MAX_FINISH_TIME_RATIO])
-		var s0 := int(car_reports[0]["preferred_style"])
-		var s1 := int(car_reports[1]["preferred_style"])
-		if (s0 == 0 and s1 == 1) or (s0 == 1 and s1 == 0):
-			var drift_mean := float(car_reports[0]["corner_slip_mean_deg"]) if s0 == 0 else float(car_reports[1]["corner_slip_mean_deg"])
-			var grip_mean := float(car_reports[1]["corner_slip_mean_deg"]) if s0 == 0 else float(car_reports[0]["corner_slip_mean_deg"])
-			if (drift_mean - grip_mean) < DRIFT_VS_GRIP_MEAN_GAP_DEG:
-				fail_reasons.append("style gap=%.1f° < %.1f° (drift=%.1f, grip=%.1f)" % [drift_mean - grip_mean, DRIFT_VS_GRIP_MEAN_GAP_DEG, drift_mean, grip_mean])
 
 	var passed := fail_reasons.is_empty()
 	var status := "PASS" if passed else "FAIL"

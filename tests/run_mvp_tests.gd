@@ -279,7 +279,7 @@ func _check_race_form() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	var form := RaceForm.new()
-	form.begin_match(rng, false)
+	form.begin_match(rng)
 	form.begin_round(rng, WorldSim.drivers[0], 0.7, true)
 	var sector: TrackSector = WorldSim.track_data.sectors[0]
 	_assert(not form.try_commit(0.05, 8.0, sector), "Chaser studies the leader before going all in")

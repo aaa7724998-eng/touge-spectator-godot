@@ -32,13 +32,15 @@ enum Drivetrain { FR, FF, AWD, MR }
 @export var turbo_spool_rate: float = 2.2
 
 @export_group("Simcade Tire, Drift & Brakes")
-@export var front_grip_coeff: float = 1.12
-@export var rear_grip_coeff: float = 1.04
-## Cornering character: grip multiplier in tight hairpins and in fast bends.
-@export_range(0.6, 1.5) var hairpin_grip_mult: float = 1.0
-@export_range(0.7, 1.3) var sweeper_grip_mult: float = 1.0
-## Above 1 the nose washes out sooner: the car must be slowed down more before a bend.
-@export_range(0.8, 1.5) var front_push: float = 1.0
+## Share of the weight on the front wheels, and how high it sits.
+@export_range(0.35, 0.70) var front_weight: float = 0.53
+@export var cg_height_m: float = 0.50
+@export var wheelbase_m: float = 2.45
+## Load each tire is made for: follows from its width.
+@export var front_tire_load_n: float = 3000.0
+@export var rear_tire_load_n: float = 3000.0
+## Share of the body roll the front springs carry. More: the front outer tire is overworked, understeer.
+@export_range(0.3, 0.7) var front_roll_share: float = 0.52
 ## How little a knock upsets the car. FF cars pull themselves straight and drive on.
 @export_range(0.0, 1.0) var knock_resistance: float = 0.0
 @export var optimal_drift_slip_deg: float = 24.0
@@ -46,24 +48,57 @@ enum Drivetrain { FR, FF, AWD, MR }
 @export var tire_thermal_gain_rate: float = 0.14
 @export var max_brake_force_n: float = 11500.0
 @export var brake_bias_front: float = 0.64
-@export var brake_fade_resistance: float = 0.75
+## What the discs can swallow: the iron of the front pair, which does most of the work.
+@export var brake_heat_kj_per_k: float = 7.0
 
 @export_group("Visual Spectacle Multipliers")
 @export_range(0.8, 2.0) var visual_roll_multiplier: float = 1.45
 @export_range(0.8, 2.0) var visual_pitch_multiplier: float = 1.35
 
 
-## Share of the car's weight that can push it forward: 4WD launches, FF spins its wheels.
-func get_traction_share() -> float:
-	match drivetrain:
-		Drivetrain.AWD:
-			return 0.88
-		Drivetrain.MR:
-			return 0.66
-		Drivetrain.FR:
-			return 0.58
-		_:
-			return 0.52
+## What the car can do on a grade never changes, and planners ask thousands of times a second.
+const SLOPE_STEP: float = 0.01
+const SLOPE_MOST: float = 0.20
+var _corner_limits: Array[PackedFloat32Array] = []
+var _brake_limit: float = 0.0
+var _push_at: PackedFloat32Array = []
+
+
+## Steady cornering limit in g on this grade (+ = climbing). See SimcadeTireModel.get_corner_limit().
+func get_corner_limit(slope: float, sliding: bool) -> float:
+	if _corner_limits.is_empty():
+		for s: bool in [false, true]:
+			var table := PackedFloat32Array()
+			for i in range(int(2.0 * SLOPE_MOST / SLOPE_STEP) + 2):
+				table.append(SimcadeTireModel.get_corner_limit(self, i * SLOPE_STEP - SLOPE_MOST, s))
+			_corner_limits.append(table)
+	var f := (clampf(slope, -SLOPE_MOST, SLOPE_MOST) + SLOPE_MOST) / SLOPE_STEP
+	var i := int(f)
+	var limits := _corner_limits[int(sliding)]
+	return lerpf(limits[i], limits[i + 1], f - i)
+
+
+func get_brake_limit() -> float:
+	if _brake_limit <= 0.0:
+		_brake_limit = SimcadeTireModel.get_brake_limit(self)
+	return _brake_limit
+
+
+## Full throttle in the right gear at this speed, m/s², as far as the driven tires can take it.
+func get_push_at(speed_mps: float) -> float:
+	if _push_at.is_empty():
+		var engine := DrivetrainSolver.new()
+		var most := SimcadeTireModel.get_drive_limit(self)
+		for v in range(0, 61):
+			engine.reset(self)
+			for _k in range(60):
+				engine.step(self, float(v), 0.0, 0.02)
+			var force := 0.0
+			for _k in range(40):
+				force = float(engine.step(self, float(v), 1.0, 0.02)["total_drive_force_n"])
+			_push_at.append(minf(force / mass_kg, most))
+	var f := clampf(speed_mps, 0.0, 59.0)
+	return lerpf(_push_at[int(f)], _push_at[int(f) + 1], f - int(f))
 
 
 func get_drivetrain_key() -> String:

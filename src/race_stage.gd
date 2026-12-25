@@ -223,10 +223,9 @@ func start_race(
 	brain_a.setup(vehicle_a, vehicle_b, driver_a, track_query, seed_a, allow_final_gamble)
 	brain_b.setup(vehicle_b, vehicle_a, driver_b, track_query, seed_b, allow_final_gamble)
 	var tension := WorldSim.get_rivalry(driver_a.driver_id, driver_b.driver_id)
-	var turf_owner := WorldSim.get_turf_owner_id()
 	var can_stalk := rule.format_type != RaceRule.FormatType.SIDE_BY_SIDE_STANDING
-	brain_a.set_match_context(tension, turf_owner == driver_a.driver_id, can_stalk)
-	brain_b.set_match_context(tension, turf_owner == driver_b.driver_id, can_stalk)
+	brain_a.set_match_context(tension, can_stalk)
+	brain_b.set_match_context(tension, can_stalk)
 
 	var all_smoke: Array[GPUParticles3D] = []
 	all_smoke.append_array(vehicle_a.get_smoke_particles())

@@ -16,7 +16,7 @@ const SETTLE_FAST_S: float = 0.50
 ## any moment. A grip driver has no such freedom: planted, quick, but slower to change lanes.
 const SLIDE_WORTH_DEG: float = 3.0
 const RALLY_GAP_M: float = 12.0
-const RALLY_SLIP_DEG: float = 12.0
+const RALLY_SLIP_DEG: float = 5.0           # weight thrown about, tires still rolling
 ## Time a driver takes to change lanes: planted cars cannot dart about.
 const LANE_CHANGE_S: float = 0.85
 const LANE_CHANGE_RALLY_S: float = 0.72
@@ -37,7 +37,7 @@ const GUTTER_BLOCKED_SHIFT_M: float = 0.9
 const LANE_WIDTH_M: float = 2.15       # car width plus a little daylight
 const ALONGSIDE_GAP_M: float = 6.0
 const CLEAR_LATERAL_M: float = 1.7       # far enough apart sideways to drive past
-const ATTACK_EFFORT: float = 0.055       # extra speed while a pass is on
+const PASS_EFFORT: float = 0.055         # how much of what is held back goes into a pass
 ## A chaser whose nose has reached the leader's rear wheel has earned a lane; until then the leader
 ## may shut the door, but only once per corner: every move sideways costs speed.
 const NOSE_AT_REAR_WHEEL_M: float = 3.3
@@ -46,8 +46,13 @@ const BLOCK_SHIFT_M: float = 1.5
 const BLOCK_KEEP_M: float = 0.9            # never blocks closer to the edge than this
 ## FF cure for understeer: a short pull on the handbrake swings the tail out and the nose in, and
 ## the throttle, on the front wheels, pulls the car straight again.
-const LEFT_FOOT_BRAKE: float = 0.22
-const LEFT_FOOT_THROTTLE: float = 0.5
+const LEFT_FOOT_BRAKE: float = 0.34       # holds the nose down...
+const LEFT_FOOT_THROTTLE: float = 1.0     # ... while the right foot stays flat and spins the rear loose
+const SET_SLIDING_S: float = 0.7
+const SET_SLIDING_SHARE: float = 0.55     # of the angle: from there the tail comes round by itself
+const SLIDE_COST_MPS: float = 3.0        # speed they give away at most to get the tail moving
+const SLIDE_FOLLOWS: float = 0.6
+const SLIDE_SETTLE: float = 1.0          # sliding, the path answers later: correct it more gently
 const FF_HANDBRAKE_S: float = 0.25
 const FF_PULL_S: float = 0.7
 const FF_HANDBRAKE_MAX_SLOPE: float = 0.03  # climbing, the loaded rear will not let go: just slow down
@@ -56,7 +61,12 @@ const UNDERSTEER_FELT: float = 0.35
 const LEADER_READ_S: float = 1.0          # how far ahead an attacker reads where the leader is going
 const DRIFT_BLOCK_ANGLE_DEG: float = 2.0   # drift drivers put the whole car across the inside
 const PULL_OUT_GAP_M: float = 15.0
-const STEER_PREVIEW_S: float = 0.10      # covers steering and tire lag
+const STEER_PREVIEW_S: float = 0.18      # covers steering and tire lag
+const NATURAL_SLIP_RAD: float = 0.10      # a gripping car points this far off its path without anybody worrying
+const MOST_OFF_RAD: float = 0.16
+const SLIP_SPRING: float = 36.0           # 1/s², gathering up or holding an angle
+const YAW_DAMPING: float = 12.0           # 1/s
+const SURE_SHARE: float = 0.93            # of the front grip: what everybody can use without thinking
 const RUN_OFF_M: float = TrackQueryService.FINISH_RUN_OFF_M          # past the finish line: brake, then park before the road ends
 
 var vehicle: TougeVehicle = null
@@ -93,6 +103,9 @@ var _mistake_side: float = 1.0
 var _gutter_weight: float = 0.0
 var _gutter_blocked: bool = false
 var _brake_feed: float = 0.0
+var _wanted_curvature: float = 0.0
+var _slide_worth: float = 1.0     # 0..1, does this speed need everything a slide gives?
+var _side_wanted_n: float = 0.0   # what turns the car once the tail is where it should be
 var _slide_in_gutter: bool = false
 var live_line := LiveLine.new()
 var _line_age: int = 0
@@ -184,10 +197,10 @@ func _ready() -> void:
 
 
 ## Call after setup(): what is at stake, and whether this format has a lead/chase phase.
-func set_match_context(tension: float, is_turf_owner: bool, can_stalk: bool) -> void:
+func set_match_context(tension: float, can_stalk: bool) -> void:
 	rivalry_tension = tension
 	_can_stalk = can_stalk
-	form.begin_match(_rng, is_turf_owner)
+	form.begin_match(_rng)
 
 
 func _on_round_started(_round_index: int, _lead_slot: int) -> void:
@@ -521,7 +534,6 @@ func _physics_process(delta: float) -> void:
 
 	var is_drift_driver := (driver_profile.preferred_style == DriverProfile.DrivingStyle.DRIFT)
 	var is_grip_driver := (driver_profile.preferred_style == DriverProfile.DrivingStyle.GRIP)
-	vehicle.is_grip_mode = (is_grip_driver or _slide_in_gutter) and (active_maneuver_id != &"final_gamble")
 
 	# Plan multi-sample speed & C1-smooth racing line
 	var gutter_goal := 1.0 if active_maneuver_id == &"gutter_hook" else 0.0
@@ -560,8 +572,6 @@ func _physics_process(delta: float) -> void:
 
 	# Study the leader first; the pass comes once the driver commits.
 	if opponent != null and is_instance_valid(opponent):
-		target_speed_mps = minf(target_speed_mps, form.get_wait_speed_cap(opponent_gap_m, opponent.speed_mps, progress_ratio))
-
 		var follow_mps := _get_follow_speed_cap(opponent_gap_m, opponent_lat)
 		if follow_mps < target_speed_mps + 1.0 and opponent_gap_m < 9.0:
 			lamps_ahead = opponent.brake_input  # stuck behind them: brake when they do, not when it is too late
@@ -612,8 +622,16 @@ func _physics_process(delta: float) -> void:
 	if _slide_in_gutter:
 		slide_deg = 0.0  # the drain turns the car: nobody slides against a rail
 	if absf(slide_deg) > SLIDE_WORTH_DEG and vehicle.speed_kmh > 24.0:
-		# Too slow for the bend (traffic) there is less to throw around.
-		var share := smoothstep(20.0, 36.0, vehicle.speed_kmh)
+		# A sliding car always turns with all the grip it has. Too slow for this bend, that is more than
+		# the path needs and it would cut inside: then there is less to throw around.
+		var spec := vehicle.vehicle_spec
+		var due_at := plan_at + vehicle.speed_mps * (0.45 if drift_plan.change_at(plan_at) * slide_deg > 0.0 else 0.1)
+		var due := track_query.line_curvature_at(due_at, _line)
+		if drift_phase != DriftPhase.ENTRY and drift_phase != DriftPhase.NONE:
+			due += clampf(_wanted_curvature - due, -0.03, 0.03) * SLIDE_FOLLOWS
+		var used := -due * signf(slide_deg) * vehicle.speed_mps * vehicle.speed_mps / (spec.get_corner_limit(vehicle.road_slope, true) * TougeVehicle.GRAVITY)
+		_slide_worth = lerpf(_slide_worth, smoothstep(0.45, 0.8, used), clampf(delta * 8.0, 0.0, 1.0))
+		var share := _slide_worth
 		if slide_deg * vehicle.lateral_offset_m > 0.0:
 			share *= 1.0 - 0.45 * smoothstep(2.6, 3.8, absf(vehicle.lateral_offset_m))  # tail near the barrier
 			share *= lerpf(0.6, 1.0, _get_wall_ease())
@@ -627,8 +645,9 @@ func _physics_process(delta: float) -> void:
 			_drift_entry_timer = 0.0
 		if drift_phase == DriftPhase.ENTRY:
 			_drift_entry_timer += delta
-			want_handbrake = _drift_entry_timer < 0.28 and vehicle.speed_kmh > 40.0 and TrackQueryService.hairpin_factor(absf(curv_next)) > 0.3
-			if absf(vehicle.slip_angle_deg) > absf(target_slip_deg) * 0.6 and _drift_entry_timer > 0.3:
+			# The rear has to let go first. It is let go of again as soon as the tail is on its way.
+			want_handbrake = _drift_entry_timer < SET_SLIDING_S and growing and vehicle.speed_mps > target_speed_mps - SLIDE_COST_MPS and absf(vehicle.slip_angle_deg) < absf(slide_deg) * SET_SLIDING_SHARE and absf(target_slip_deg) > 5.0
+			if not growing or (absf(vehicle.slip_angle_deg) > absf(target_slip_deg) * 0.6 and _drift_entry_timer > 0.3):
 				drift_phase = DriftPhase.SUSTAIN
 		else:
 			drift_throttle_floor = 0.35
@@ -649,7 +668,6 @@ func _physics_process(delta: float) -> void:
 		_rally_lean = 0.0
 	vehicle.target_slip_angle_deg = target_slip_deg
 	vehicle.target_slip_rate_deg = target_slip_rate
-	vehicle.max_slip_envelope_deg = 37.0 if is_drift_driver else (38.0 if driver_profile.preferred_style == DriverProfile.DrivingStyle.HYBRID else 9.5)
 	vehicle.drift_phase_name = [&"NONE", &"ENTRY", &"SUSTAIN", &"EXIT"][int(drift_phase)]
 	if rallying:
 		vehicle.drift_phase_name = &"RALLY"
@@ -691,9 +709,6 @@ func _physics_process(delta: float) -> void:
 		brake = minf(-pedal, 1.0)
 		throttle = drift_throttle_floor if (drift_phase == DriftPhase.SUSTAIN and speed_err > -2.5) else 0.0
 
-	if is_grip_driver and absf(vehicle.slip_angle_deg) > 6.5:
-		throttle *= clampf(1.0 - (absf(vehicle.slip_angle_deg) - 6.5) * 0.12, 0.35, 1.0)
-
 	if _use_ff_handbrake(delta, abs_curv_now):
 		want_handbrake = _handbrake_s > 0.0
 		brake = minf(brake, 0.2)
@@ -713,16 +728,21 @@ func _physics_process(delta: float) -> void:
 		else:
 			throttle = minf(throttle, 0.2)  # not drifting: lift until the tail is back in line
 
+	if absf(target_slip_deg) > 6.0 and not left_foot and absf(vehicle.slip_angle_deg) > 5.0 and brake < 0.05 and vehicle.vehicle_spec.front_torque_ratio < 0.5:
+		# Sideways, the right foot balances the car; too fast for the line, it only gives less.
+		throttle = _get_slide_throttle() * clampf(1.0 + speed_err * 0.08, 0.6, 1.1)
+		vehicle.drive_room = maxf(vehicle.drive_room, throttle)
 	# Out of a bend a good driver feeds in only the power the tires have left over from cornering.
 	throttle = minf(throttle, maxf(vehicle.drive_room, 0.4 if _pull_straight_s > 0.0 else 0.15))
 
 	# Being carried towards the barrier: lift, and the car tucks back in.
-	throttle = minf(throttle, lerpf(0.1, 1.0, _get_wall_ease()))
+	# (Not towards the inside of a slide: there, lifting only gives the tail more grip to cut in with.)
+	if absf(vehicle.slip_angle_deg) < 9.0 or vehicle.slip_angle_deg * vehicle.lateral_offset_m > 0.0:
+		throttle = minf(throttle, lerpf(0.1, 1.0, _get_wall_ease()))
 
 	if left_foot:
-		throttle = maxf(throttle, LEFT_FOOT_THROTTLE)
+		throttle = LEFT_FOOT_THROTTLE
 		brake = maxf(brake, LEFT_FOOT_BRAKE)
-	vehicle.left_foot_braking = left_foot
 
 	if vehicle.wall_recovery_s > 0.0:
 		throttle = minf(throttle, lerpf(0.25, 1.0, vehicle.vehicle_spec.knock_resistance))
@@ -768,15 +788,26 @@ func _get_plan(delta: float, speed_style: StringName, opponent_lat: float, oppon
 			vehicle.tires,
 			_gutter_weight,
 			live_line,
-			(form.get_pace_multiplier(opponent_gap_m, progress_ratio) + pressure.get_pace_bonus() + (ATTACK_EFFORT if pass_plan.is_active() and opponent_gap_m < 10.0 else 0.0)),
+			_get_effort(opponent_gap_m, progress_ratio),
 			_line,
 			_drain_line,
 			_feel,
-			_get_early_m(opponent_gap_m, opponent_lat)
+			_get_early_m(opponent_gap_m, opponent_lat),
+			null if _slide_in_gutter else drift_plan
 		)
 	else:
 		_plan["target_speed_mps"] = float(_plan["target_speed_mps"]) + float(_plan["planned_accel"]) * delta
 	return _plan
+
+
+## How much of what they can do the driver uses. Pressure and a pass eat into what is held back; nothing
+## makes a car faster than its driver at full effort.
+func _get_effort(opponent_gap_m: float, progress_ratio: float) -> float:
+	var effort := form.get_pace_multiplier(opponent_gap_m, progress_ratio)
+	var extra := pressure.get_pace_bonus()
+	if pass_plan.is_active() and opponent_gap_m < 10.0:
+		extra += PASS_EFFORT
+	return maxf(effort, minf(effort + extra, RaceForm.ALL_OUT_EFFORT + form.match_form))
 
 
 ## Right behind somebody and not trying to pass: they will brake at their point, so ours has to come
@@ -875,34 +906,70 @@ func _compute_steer() -> float:
 	var angle_error := wrapf(travel.angle_to(tangent) - _path_yaw_rate * STEER_PREVIEW_S, -PI, PI)
 	# Gentle corrections at speed: the car needs time to answer the wheel, and rushing it wags the tail.
 	var settle_m := maxf(speed * lerpf(0.44 if driver_profile.preferred_style == DriverProfile.DrivingStyle.GRIP else 0.38, SETTLE_FAST_S, smoothstep(15.0, 27.0, speed) * (1.0 - _gutter_weight)), 4.5)
+	settle_m *= lerpf(1.0, SLIDE_SETTLE, smoothstep(5.0, 10.0, absf(vehicle.slip_angle_deg)))
 	var curvature := line_curvature + clampf(side_error, -2.5, 2.5) / (settle_m * settle_m) + 2.0 * angle_error / settle_m
 	curvature = clampf(curvature, -0.16, 0.16)
+	_wanted_curvature = curvature
 	vehicle.desired_yaw_rate = speed * curvature
 	_path_yaw_rate = vehicle.desired_yaw_rate
 
-	# A sliding rear axle already pushes the car into the corner; the front only supplies the rest.
-	# That is what opposite lock is: the more the tail hangs out, the less the front has to turn.
+	# The tires turn the car, so think in axles. The nose has to follow the path (and hold the angle of
+	# a slide); what the rear is doing right now is felt, the front supplies the difference. When the
+	# tail steps out that difference points the other way: opposite lock, without a rule for it.
 	var spec := vehicle.vehicle_spec
-	var corner_mult := vehicle.corner_grip
+	var to_front := spec.wheelbase_m * (1.0 - spec.front_weight)
+	var to_rear := spec.wheelbase_m * spec.front_weight
 	var yaw_right := -vehicle.angular_velocity.dot(vehicle.global_transform.basis.y)
 	var v_right := vehicle.linear_velocity.dot(right)
 	var v_fwd := maxf(vehicle.linear_velocity.dot(fwd), 3.0)
-	var rear_dir := atan2(v_right - yaw_right * TougeVehicle.WHEEL_BASE_HALF, v_fwd)
-	var rear_peak := deg_to_rad(maxf(10.0, spec.optimal_drift_slip_deg * 0.52))
 	var body_slip := atan2(v_right, v_fwd)
-	# Seen from the path, a sideways car is also pushed into the bend by its driven wheels.
-	var rear_push := -sin(1.28 * atan(1.35 * rear_dir / rear_peak)) * spec.rear_grip_coeff * corner_mult * cos(body_slip)
-	var wanted := 2.0 * curvature * speed * speed / TougeVehicle.GRAVITY + 2.0 * (vehicle.drive_accel * sin(body_slip) - vehicle.rail_accel) / TougeVehicle.GRAVITY
-	# In a held slide the throttle keeps the tail in balance with the nose: each does half the turning.
-	# Swinging the tail out or catching it pushes the whole car sideways; the front makes up for that.
-	var swing := vehicle.hold_push_now * TougeVehicle.YAW_INERTIA_PER_KG / TougeVehicle.WHEEL_BASE_HALF / TougeVehicle.GRAVITY
-	rear_push = lerpf(rear_push, wanted * 0.5 + swing, smoothstep(1.0, 6.0, absf(vehicle.target_slip_angle_deg)))
-	var demand := clampf((wanted - rear_push) / (spec.front_grip_coeff * corner_mult), -0.96, 0.96)
-	var slip_needed := deg_to_rad(10.5) * tan(asin(demand) / 1.28) / 1.35
+	# Gripping, the nose asks for the path. Sliding, it goes along with the path the car really takes:
+	# there the right foot decides how much of it turns (_get_slide_throttle).
+	var turn := curvature * speed
+	var spin_up := 0.0
+	var slide := smoothstep(1.0, 6.0, absf(vehicle.target_slip_angle_deg))
+	# A slide ends in cornering, not in driving straight: the tires still need some angle to hold the
+	# bend with. Catching the tail further than that would throw the car to the outside.
+	var hold_deg := vehicle.target_slip_angle_deg
+	var hold_rate := vehicle.target_slip_rate_deg
+	var gripping := -rad_to_deg(SimcadeTireModel.PEAK_SLIP_RAD * SimcadeTireModel.get_slip_for(clampf(curvature * speed * speed / (spec.get_corner_limit(vehicle.road_slope, false) * TougeVehicle.GRAVITY), -SURE_SHARE, SURE_SHARE)) - to_rear * curvature)
+	if hold_deg * gripping >= 0.0 and absf(gripping) > absf(hold_deg):
+		hold_deg = gripping
+		hold_rate = 0.0
+	var off := clampf(body_slip - lerpf(clampf(body_slip, -NATURAL_SLIP_RAD, NATURAL_SLIP_RAD), deg_to_rad(hold_deg), slide), -MOST_OFF_RAD, MOST_OFF_RAD)
+	var sideways := smoothstep(6.0, 11.0, absf(vehicle.slip_angle_deg)) * slide
+	turn = lerpf(turn, vehicle.side_accel / speed, sideways) - deg_to_rad(hold_rate) * slide
+	spin_up = off * SLIP_SPRING + (turn - yaw_right) * YAW_DAMPING
+	var inertia := spec.mass_kg * TougeVehicle.YAW_INERTIA_PER_KG
+	var front_n := (vehicle.rear_side_n * to_rear + inertia * spin_up) / to_front
+	var share := front_n / vehicle.front_grip_n
+	var slip_needed := SimcadeTireModel.get_slip_for(clampf(share, -SURE_SHARE, SURE_SHARE))
+	# Asking for more than the front has: who knows the car stops there, who does not keeps winding
+	# on lock, and the tires let go. That is understeer.
+	slip_needed += signf(share) * minf(maxf(absf(share) - SURE_SHARE, 0.0) * 2.0, lerpf(1.2, 0.1, driver_profile.car_feel))
+	# The rest of the slide is the right foot's: see _get_slide_throttle().
+	_side_wanted_n = spec.mass_kg * (curvature * speed * speed - vehicle.rail_accel) - cos(body_slip) * inertia * spin_up / to_front
 
 	# Direction the front axle travels in, plus that slip
-	var front_dir := atan2(v_right + yaw_right * TougeVehicle.WHEEL_BASE_HALF, v_fwd)
-	return clampf((front_dir + slip_needed) / deg_to_rad(TougeVehicle.MAX_STEER_DEG), -1.0, 1.0)
+	var front_dir := atan2(v_right + yaw_right * to_front, v_fwd)
+	return clampf((front_dir + slip_needed * SimcadeTireModel.PEAK_SLIP_RAD) / deg_to_rad(TougeVehicle.MAX_STEER_DEG), -1.0, 1.0)
+
+
+## A slide is held with the right foot: a sliding rear always holds as much as it can, the throttle
+## only decides which way that force points. More power: less of it holds the tail and turns the car,
+## more of it drives. The front has to balance the tail, so both axles turn the car less together.
+## Solved for the pedal that leaves just the cornering this path needs.
+func _get_slide_throttle() -> float:
+	var spec := vehicle.vehicle_spec
+	var inside := signf(vehicle.rear_side_n)
+	var slip := absf(deg_to_rad(vehicle.slip_angle_deg))
+	var holds := vehicle.rear_grip_n * SimcadeTireModel.KINETIC
+	var by_tail := cos(slip) / (1.0 - spec.front_weight)
+	var by_power := sin(slip)
+	var most := sqrt(by_tail * by_tail + by_power * by_power)
+	var share := clampf(_side_wanted_n * inside / (holds * most), 0.0, 1.0)
+	var direction := minf(atan2(by_power, by_tail) + acos(share), 1.2)
+	return clampf(vehicle.rear_grip_n * sin(direction) / maxf(vehicle.full_drive_n, 1.0), 0.0, 1.0)
 
 
 func _line_point(dist_m: float) -> Vector3:

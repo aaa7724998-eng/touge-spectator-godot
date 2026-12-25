@@ -7,16 +7,14 @@ extends RefCounted
 
 const MATCH_FORM_SPREAD: float = 0.016
 const SECTOR_FORM_SPREAD: float = 0.022
-const TURF_BONUS: float = 0.004
 
-## Early on, a gap makes the leader ease off and the chaser push, so the fight reaches
-## the hairpins. After the showdown point the leader stops waiting.
+## Early on, a leader with nobody in the mirrors takes a little less risk. Nobody waits for anybody and
+## nobody is given speed: what brings the two together again is pressure (DriverPressure).
 const EASE_GAP_START_M: float = 16.0
 const EASE_GAP_FULL_M: float = 42.0
-const LEADER_EASE_MAX: float = 0.075
-const CHASER_PUSH_MAX: float = 0.025   # on top of what the pressure of falling behind adds
-## Extra commitment of a chaser who has studied the leader and is now attacking.
-const ATTACK_BONUS: float = 0.036
+const LEADER_EASE_MAX: float = 0.02
+## A chaser who has studied the leader and now attacks digs into the same reserve everybody has.
+const ATTACK_EFFORT: float = 0.97
 const SHOWDOWN_PROGRESS: float = 0.66
 ## Good drivers keep something in hand. Only a close finish makes them use all of it.
 const CRUISE_EFFORT: float = 0.95
@@ -34,10 +32,8 @@ var _attacking: bool = false  # committed after stalking, i.e. a real chase
 var _sector_index: int = -1
 
 
-func begin_match(rng: RandomNumberGenerator, is_turf_owner: bool) -> void:
+func begin_match(rng: RandomNumberGenerator) -> void:
 	match_form = rng.randf_range(-MATCH_FORM_SPREAD, MATCH_FORM_SPREAD)
-	if is_turf_owner:
-		match_form += TURF_BONUS
 
 
 func begin_round(rng: RandomNumberGenerator, driver: DriverProfile, tension: float, can_stalk: bool) -> void:
@@ -83,23 +79,11 @@ func try_all_out(progress_ratio: float, opponent_gap_m: float) -> bool:
 
 ## Speed multiplier from form and from the current gap (+ = opponent ahead).
 func get_pace_multiplier(opponent_gap_m: float, progress_ratio: float) -> float:
-	var pace := (ALL_OUT_EFFORT if all_out else CRUISE_EFFORT) + match_form + sector_form
+	var effort := ALL_OUT_EFFORT if all_out else (ATTACK_EFFORT if _attacking and opponent_gap_m > 0.0 else CRUISE_EFFORT)
+	var pace := effort + match_form + sector_form
 	var gap_weight := smoothstep(EASE_GAP_START_M, EASE_GAP_FULL_M, absf(opponent_gap_m))
 	if absf(opponent_gap_m) > 200.0:
 		return pace  # no opponent to race against
-	if opponent_gap_m > 0.0:
-		pace += CHASER_PUSH_MAX * gap_weight
-		if _attacking:
-			pace += ATTACK_BONUS
-	elif progress_ratio < SHOWDOWN_PROGRESS:
+	if opponent_gap_m < 0.0 and progress_ratio < SHOWDOWN_PROGRESS:
 		pace -= LEADER_EASE_MAX * gap_weight
 	return pace
-
-
-## Before the showdown a leader with the faster car lifts on the straights instead of settling it
-## on horsepower alone: the gap may open to a few car lengths, then the leader waits.
-func get_wait_speed_cap(opponent_gap_m: float, opponent_speed_mps: float, progress_ratio: float) -> float:
-	var lead := -opponent_gap_m
-	if lead < EASE_GAP_START_M or lead > 200.0 or progress_ratio >= SHOWDOWN_PROGRESS:
-		return INF
-	return maxf(9.0, opponent_speed_mps + lerpf(5.0, -2.0, smoothstep(EASE_GAP_START_M, EASE_GAP_FULL_M * 0.8, lead)))

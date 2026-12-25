@@ -28,11 +28,7 @@ enum DrivingStyle { DRIFT, GRIP, HYBRID }
 ## Starts slides with the left foot on the brake and the right one still on the throttle: the weight
 ## goes forward, the tail goes light, the revs stay up. Everyone else needs the handbrake.
 @export var left_foot_braking: bool = false
-## Extra cornering grip while holding a slide: the skill is the driver's, not the car's.
-@export_range(0.0, 0.8) var slide_cornering: float = 0.0
-## Share of the speed a slide normally scrubs off that this driver keeps.
-@export_range(0.0, 1.0) var slide_speed_keep: float = 0.0
-## How often they hook the drain, and how much grip they find in it.
+## How often they hook the drain. What it does for the car is the same for everybody.
 @export_range(0.0, 1.0) var gutter_hook_affinity: float = 0.8
 ## How well they know what this car can do at any speed in any bend. On the practised line everyone
 ## is sure; on a line made up on the spot this decides who brakes at the right metre.
@@ -61,5 +57,6 @@ func get_style_key() -> String:
 			return "STYLE_HYBRID"
 
 
-func get_gutter_skill() -> float:
-	return lerpf(0.7, 2.8, gutter_hook_affinity)
+## The one thing about speed that is personal: how much of the car's real limit they dare to use.
+func get_limit_share() -> float:
+	return lerpf(0.84, 0.95, car_feel)

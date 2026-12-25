@@ -10,6 +10,8 @@ const STEP_M: float = 4.0
 
 @export var road_length_m: float = 0.0
 @export var lines: Dictionary = {}
+## Bends, by the metre they start at, that this driver takes faster without sliding.
+@export var gripped: Dictionary = {}
 
 
 static func get_key(driver_id: StringName, direction: RaceRule.Direction, in_drain: bool = false) -> String:
@@ -20,3 +22,7 @@ func get_line(driver_id: StringName, direction: RaceRule.Direction, length_m: fl
 	if absf(length_m - road_length_m) > 0.5:
 		return PackedFloat32Array()
 	return lines.get(get_key(driver_id, direction, in_drain), PackedFloat32Array())
+
+
+func get_gripped_bends(driver_id: StringName, direction: RaceRule.Direction) -> PackedInt32Array:
+	return gripped.get(get_key(driver_id, direction), PackedInt32Array())

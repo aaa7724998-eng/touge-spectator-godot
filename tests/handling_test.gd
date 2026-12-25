@@ -48,26 +48,32 @@ func _run() -> void:
 		times[id] = plain["time"]
 		_assert(int(plain["hits"]) == 0, "%s takes the hairpin without hitting a barrier" % id)
 		_assert(float(plain["min_kmh"]) > 25.0 and float(plain["min_kmh"]) < 60.0, "%s: hairpin is a low-speed corner (%.0f km/h)" % [id, plain["min_kmh"]])
-		if driver.preferred_style == DriverProfile.DrivingStyle.GRIP:
-			_assert(float(plain["max_slip"]) < 12.0, "%s grips through the hairpin (%.0f deg)" % [id, plain["max_slip"]])
-		elif driver.preferred_style == DriverProfile.DrivingStyle.DRIFT:
-			_assert(float(plain["max_slip"]) > 22.0 and float(plain["max_slip"]) < 42.0, "%s drifts the hairpin (%.0f deg)" % [id, plain["max_slip"]])
+		_assert(float(plain["max_slip"]) < 45.0, "%s stays in control in the hairpin (%.0f deg)" % [id, plain["max_slip"]])
+		var slides := _brain.drift_plan.is_slide((HAIRPIN_START_M + HAIRPIN_END_M) * 0.5)
 		var wear := _car.tires
-		if driver.preferred_style == DriverProfile.DrivingStyle.DRIFT:
-			_assert(wear.rear_wear > wear.front_wear * 1.3, "%s: drifting eats the rear tires (%.3f front, %.3f rear)" % [id, wear.front_wear, wear.rear_wear])
+		if slides:
+			_assert(wear.rear_wear > wear.front_wear, "%s: drifting eats the rear tires (%.3f front, %.3f rear)" % [id, wear.front_wear, wear.rear_wear])
 		elif driver.preferred_style == DriverProfile.DrivingStyle.GRIP:
 			_assert(wear.front_wear > wear.rear_wear * 1.3, "%s: grip driving eats the front tires (%.3f front, %.3f rear)" % [id, wear.front_wear, wear.rear_wear])
+		if slides:
+			# Nobody slides for show: the same car and driver, gripping, must not be quicker.
+			var plan := _brain.drift_plan
+			_brain.drift_plan = DriftPlan.new()
+			var gripping := await _drive(HAIRPIN_START_M - APPROACH_M, HAIRPIN_END_M, HAIRPIN_ENTRY_MPS, &"")
+			_brain.drift_plan = plan
+			_assert(float(plain["time"]) < float(gripping["time"]) + 0.05, "%s slides because it is quicker (%.2f vs %.2f s)" % [id, plain["time"], gripping["time"]])
 		var hooked := await _drive(HAIRPIN_START_M - APPROACH_M, HAIRPIN_END_M, HAIRPIN_ENTRY_MPS, &"gutter_hook")
 		_assert(float(hooked["time"]) < float(plain["time"]) * 0.985, "%s: gutter hook is faster in a hairpin (%.2f vs %.2f s)" % [id, hooked["time"], plain["time"]])
 		_assert(int(hooked["hits"]) == 0, "%s drops into the gutter without hitting the barrier" % id)
 		var fast := await _drive(260.0, 560.0, 26.0, &"")
 		_assert(float(fast["max_slip"]) < 13.0, "%s does not drift fast bends (%.0f deg)" % [id, fast["max_slip"]])
-		var launch := await _drive(40.0, 200.0, 0.0, &"")
+		var launch := await _drive(40.0, 200.0, 14.0, &"")  # out of a bend, on boost
 		straights[id] = launch["time"]
 
 	print("INFO: hairpin %s | launch %s" % [times, straights])
-	_assert(float(times["fujiwara"]) < float(times["nakazato"]) - 0.25, "The light AE86 beats the heavy GT-R through a hairpin")
-	_assert(float(straights["nakazato"]) < float(straights["fujiwara"]) - 0.4, "The GT-R out-accelerates the AE86")
+	var in_bend := float(times["fujiwara"]) / float(times["nakazato"])
+	_assert(in_bend < float(straights["fujiwara"]) / float(straights["nakazato"]) - 0.02, "Bends hide what the AE86 loses on the straights")
+	_assert(float(straights["nakazato"]) < float(straights["fujiwara"]) * 0.97, "The GT-R out-accelerates the AE86")
 
 	await _check_grades()
 	await _check_grip_budget()
@@ -172,14 +178,61 @@ func _check_grip_budget() -> void:
 	var straight := await _full_throttle(0.0)
 	var weaving := await _full_throttle(0.22)
 	_assert(weaving < straight - 0.8, "Weaving costs speed (%.1f vs %.1f m/s)" % [weaving, straight])
-	_assert(SimcadeTireModel.share_grip(0.5, 0.5) == 1.0 and SimcadeTireModel.share_grip(1.0, 1.0) < 0.75, "Braking or power takes grip from cornering")
+	var corner := SimcadeTireModel.get_force(1000.0, 0.0, 0.9)
+	var both := SimcadeTireModel.get_force(1000.0, 800.0, 0.9)
+	_assert(absf(both.y) < absf(corner.y) * 0.65 and both.length() < 1001.0, "Braking or power takes grip from cornering")
+	_assert(SimcadeTireModel.get_side_share(3.0) < SimcadeTireModel.get_side_share(0.95) * 0.93, "Past its limit a tire slides and holds less")
+	for id: StringName in [&"ae86_fr", &"r32_awd", &"ek9_ff", &"sw20_mr"]:
+		var spec := WorldSim.get_vehicle_by_id(id)
+		_assert(spec.get_corner_limit(0.10, false) < spec.get_corner_limit(0.0, false) - 0.01, "%s: corners worse on a climb" % id)
+		_assert(spec.get_corner_limit(0.0, true) < spec.get_corner_limit(0.0, false), "%s: a slide holds less than grip" % id)
+	var gtr := WorldSim.get_vehicle_by_id(&"r32_awd")
+	var weight := gtr.mass_kg * 9.81
+	var nose := SimcadeTireModel.get_axle_grip(gtr, true, weight * gtr.front_weight, 1.05) / gtr.front_weight
+	var tail := SimcadeTireModel.get_axle_grip(gtr, false, weight * (1.0 - gtr.front_weight), 1.05) / (1.0 - gtr.front_weight)
+	_assert(nose < tail * 0.98, "The GT-R's heavy nose gives up before its tail")
+	_assert(SimcadeTireModel.get_drive_limit(gtr) > SimcadeTireModel.get_drive_limit(WorldSim.get_vehicle_by_id(&"ek9_ff")) * 1.4, "Four driven wheels launch, two front ones spin")
+	await _check_sliding()
 
-	_assert(SimcadeTireModel.get_slide_amount(0.95, 0.9) == 0.0 and SimcadeTireModel.get_slide_amount(1.6, 0.9) == 1.0, "A tire slides only when more is asked than it has")
-	var front := SimcadeTireModel.get_kinetic_grip(1.0, true, 0.9)
-	var tail_master := SimcadeTireModel.get_kinetic_grip(1.0, false, 0.9)
-	var tail_novice := SimcadeTireModel.get_kinetic_grip(1.0, false, 0.16)
-	_assert(SimcadeTireModel.get_grade_load(0.1, true) < 0.97 and SimcadeTireModel.get_grade_load(-0.1, true) > 1.03, "Climbing lightens the nose, diving loads it")
-	_assert(front < tail_novice and tail_novice < tail_master and tail_master < 1.0, "Understeer costs most; a drifter holds oversteer nearly for free")
+
+## Understeer and oversteer are not effects that are switched on: a hand on the wheel or the
+## handbrake is all this test uses.
+func _check_sliding() -> void:
+	var gentle := await _throw(&"r32_awd", 0.14, false, false)
+	var greedy := await _throw(&"r32_awd", 1.0, false, false)
+	_assert(greedy[1] > 0.8, "Full lock at speed: the front tires slide (%.2f)" % greedy[1])
+	_assert(greedy[0] < gentle[0] * 1.25, "Understeer: seven times the lock turns the car no further (%.2f vs %.2f rad)" % [greedy[0], gentle[0]])
+	var pulled := await _throw(&"ae86_fr", 0.25, true, false, 14.0, 90)
+	_assert(pulled[2] > 0.8 and pulled[3] > 10.0, "Oversteer: the handbrake lets the tail go (%.0f deg)" % pulled[3])
+	var powered := await _throw(&"ae86_fr", 0.30, false, true, 10.0, 110)
+	var coasting := await _throw(&"ae86_fr", 0.30, false, false, 10.0, 110)
+	_assert(powered[3] > coasting[3] + 3.0, "Power takes grip from the driven tail (%.0f vs %.0f deg)" % [powered[3], coasting[3]])
+
+
+## Turns in on a straight with a fixed wheel. Returns [path turned, front slide, rear slide, slip angle].
+func _throw(vehicle_id: StringName, steer: float, handbrake: bool, power: bool, from_mps: float = 18.0, ticks: int = 60) -> Array[float]:
+	_brain.vehicle = null
+	_car.setup(0, WorldSim.get_driver_by_id(&"nakazato"), WorldSim.get_vehicle_by_id(vehicle_id), _query, 0.0)
+	_car.place_on_track(60.0, -3.0)
+	_car.race_frozen = false
+	_car.linear_velocity = -_car.global_transform.basis.z * from_mps
+	_car.steer_input = steer
+	_car.throttle_input = 1.0 if power else 0.0
+	_car.brake_input = 0.0
+	var before := _car.linear_velocity
+	var most: Array[float] = [0.0, 0.0, 0.0, 0.0]
+	for i in range(ticks):
+		if i == 48:
+			most[0] = before.angle_to(_car.linear_velocity)
+		_car.handbrake_input = handbrake and i > 12
+		await get_tree().physics_frame
+		most[1] = maxf(most[1], _car.front_slide)
+		most[2] = maxf(most[2], _car.rear_slide)
+		most[3] = maxf(most[3], absf(_car.slip_angle_deg))
+	_car.steer_input = 0.0
+	_car.throttle_input = 0.0
+	_car.handbrake_input = false
+	return most
 
 
 func _full_throttle(weave: float) -> float:

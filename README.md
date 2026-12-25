@@ -45,7 +45,9 @@
 - `tests/handling_test.gd` — Road shape, racing lines, gutter, barriers, car differences, overtaking and pressure rules
 - `tools/run_practice.sh` — Lets every driver find their own fastest line on every road (writes `resources/tracks/*_practiced.tres`)
 - `tools/solo_lab.gd` / `.py` — One car alone: line, speed, slide angle and steering, bend by bend
-- `tools/run_race_gate.sh` — Does every car drive cleanly? (spins, walls, drift angles)
+- `tools/run_race_gate.sh` — Does every car drive cleanly? (spins, walls, busy hands)
+- `tools/run_duel_lab.sh` — How the car behind drives: braking points, side by side, bumps
+- `tools/learn_slides.py` — Slide or grip, bend by bend, by the clock (part of `run_practice.sh`)
 - `tools/run_balance_gate.sh` — Is it worth watching? (win rates, time spent fighting, pressure, hairpins reached)
 
 ## Local Verification (Godot 4.8-stable)

@@ -11,42 +11,13 @@ const MIN_CORNER_SPEED_MPS: float = 7.0
 const BRAKE_LOOKAHEAD_M: float = 132.0
 const PROFILE_STEP_M: float = 3.0
 const CONTROL_LAG_S: float = 0.10         # from deciding to the car doing it
-const BRAKE_USE: float = 0.86              # share of the possible deceleration drivers plan with
 
-const NOSE_HEAVY_CLIMB: float = 29.0
-const GUTTER_RAIL_SHARE: float = 0.45      # share of the drain's pull drivers dare to count on
-
+const GUTTER_RAIL_SHARE: float = 0.55      # share of the drain's pull drivers dare to count on
 const CLIMB_GRADE: float = 0.03
-## Sliding rotates the car early and lets the driver stand on the throttle through a hairpin.
-## (Only downhill: uphill the one drift driver there is drives on grip.)
-const DRIFT_HAIRPIN_BONUS: float = 1.6
-const DRIFT_SWEEPER_BONUS: float = 1.44     # and they keep the car flowing through the fast ones
-const HYBRID_HAIRPIN_BONUS: float = 1.11
 
 
-const STYLE_BRAKE_USE: Dictionary = {
-	DriverProfile.DrivingStyle.DRIFT: 0.07,
-	DriverProfile.DrivingStyle.GRIP: -0.03,
-	DriverProfile.DrivingStyle.HYBRID: 0.02,
-}
-
-
-static func get_style_grip_share(style: DriverProfile.DrivingStyle, abs_curvature: float) -> float:
-	var tight := TrackQueryService.hairpin_factor(abs_curvature)
-	match style:
-		DriverProfile.DrivingStyle.DRIFT:
-			return lerpf(DRIFT_SWEEPER_BONUS, DRIFT_HAIRPIN_BONUS, tight)
-		DriverProfile.DrivingStyle.HYBRID:
-			return lerpf(1.0, HYBRID_HAIRPIN_BONUS, tight)
-		_:
-			return 1.0
-
-
-## The same for this driver on this slope: who only drifts downhill grips where the road climbs.
-static func get_driver_grip_share(driver: DriverProfile, abs_curvature: float, slope: float) -> float:
-	return lerpf(1.0, get_style_grip_share(driver.preferred_style, abs_curvature), get_slide_will(driver, slope))
-
-
+## 1 = this driver wants to slide here. Who only drifts downhill grips where the road climbs: a slide
+## has to be fed with power, and downhill the mountain feeds it.
 static func get_slide_will(driver: DriverProfile, slope: float) -> float:
 	return 1.0 - smoothstep(0.0, CLIMB_GRADE, slope) if driver.drifts_downhill_only else 1.0
 
@@ -56,38 +27,33 @@ static func get_style_line(style: DriverProfile.DrivingStyle) -> TrackQueryServi
 
 
 static func _get_brake_accel(spec: VehicleSpec, tires: SimcadeTireModel, surface_mu: float = 1.0) -> float:
-	return minf(spec.max_brake_force_n * tires.get_brake_fade_multiplier() / spec.mass_kg, (spec.front_grip_coeff + spec.rear_grip_coeff) * 0.5 * surface_mu * GRAVITY)
+	return minf(spec.max_brake_force_n * tires.get_brake_fade_multiplier() / spec.mass_kg, spec.get_brake_limit() * tires.get_tire_grip_multiplier() * surface_mu)
 
 
 ## How hard this driver plans to brake in a straight line on the flat, m/s².
 static func get_planned_decel(driver: DriverProfile, spec: VehicleSpec, tires: SimcadeTireModel) -> float:
-	return _get_brake_accel(spec, tires) * (BRAKE_USE + float(STYLE_BRAKE_USE[driver.preferred_style]) * 0.5)
+	return _get_brake_accel(spec, tires) * driver.get_limit_share()
 
 
-## Extra grip, in g, that drivers dare to count on with their wheels in the drain of a hairpin.
+## Extra pull, in g, that drivers dare to count on with their wheels in the drain of a hairpin.
 static func get_rail_grip(sector: TrackSector, driver: DriverProfile) -> float:
-	return (sector.gutter_hook_grip_bonus * driver.get_gutter_skill() if sector != null else 0.0) + GUTTER_RAIL_SHARE * TougeVehicle.GUTTER_RAIL_ACCEL / GRAVITY
+	if sector == null or sector.gutter_hook_grip_bonus <= 0.0:
+		return 0.0
+	return GUTTER_RAIL_SHARE * driver.get_limit_share() * TougeVehicle.GUTTER_RAIL_ACCEL / GRAVITY
 
 
-## Sideways grip, in g, that this driver counts on at this spot of the road.
-static func get_corner_grip(query: TrackQueryService, at: float, driver: DriverProfile, spec: VehicleSpec, tires: SimcadeTireModel) -> float:
-	var abs_road := absf(query.curvature_at(at))
-	var tire_mu := (spec.front_grip_coeff + spec.rear_grip_coeff) * 0.5
-	var risk_mult := lerpf(0.86, 0.92, driver.risk_tolerance)
-	var mu := tire_mu * tires.get_tire_grip_multiplier() * tires.get_front_wear_grip() * tires.get_rear_wear_grip() * risk_mult / pow(spec.front_push, 1.5)
-	mu *= SimcadeTireModel.get_corner_multiplier(spec, abs_road) * get_driver_grip_share(driver, abs_road, query.sample_slope_at(at))
-	# Every car turns with its front tires; an FF car asks everything of them.
-	var grade := SimcadeTireModel.get_grade_load(query.sample_slope_at(at), true)
-	var felt := 1.0 if spec.drivetrain == VehicleSpec.Drivetrain.FF else 0.5
-	if grade < 1.0:
-		felt += (spec.front_push - 1.0) * NOSE_HEAVY_CLIMB  # a nose-heavy car, gone light, pushes worst
-	return mu * (1.0 + (grade - 1.0) * felt)
+## Sideways grip, in g, that this driver counts on at this spot of the road: what the car can really do
+## with this weight on these tires on this grade, times how much of it the driver dares to use.
+static func get_corner_grip(query: TrackQueryService, at: float, driver: DriverProfile, spec: VehicleSpec, tires: SimcadeTireModel, slides: DriftPlan = null) -> float:
+	var slope := query.sample_slope_at(at)
+	return spec.get_corner_limit(slope, slides != null and slides.is_slide(at)) * tires.get_tire_grip_multiplier() * minf(tires.get_front_wear_grip(), tires.get_rear_wear_grip()) * driver.get_limit_share()
 
 
 ## gutter_weight: 0 = normal line, 1 = inside wheels in the drain.
 ## live: the detour worked out around the other car. Its real curvature decides how fast each metre can
 ## be taken, and with that where the brakes go on.
 ## feel: this driver's idea of the limit away from the practised line, 1 = exactly right.
+## slides: where this driver goes sideways. Sliding rubber holds less, and only there.
 ## early_m: brake this much sooner than alone, to brake together with the car right in front.
 static func compute_target_state(
 	query: TrackQueryService,
@@ -105,19 +71,19 @@ static func compute_target_state(
 	own_line: int = -1,
 	drain_line: int = TrackQueryService.Line.GUTTER,
 	feel: float = 1.0,
-	early_m: float = 0.0
+	early_m: float = 0.0,
+	slides: DriftPlan = null
 ) -> Dictionary:
 	var line := own_line if own_line >= 0 else int(get_style_line(driver.preferred_style))
 	var cur_sample := query.sample_at(progress_m)
 	var sector: TrackSector = cur_sample["sector"]
 	var surface_mu := sector.surface_friction_mult if sector != null else 1.0
 	var brake_accel := _get_brake_accel(spec, tires, surface_mu)
-	var brake_use := BRAKE_USE
-	var style_brake := float(STYLE_BRAKE_USE[driver.preferred_style])
+	var brake_use := driver.get_limit_share()
 	if active_maneuver == &"late_brake":
-		brake_use += 0.13
+		brake_use += 0.07
 	elif active_maneuver == &"final_gamble":
-		brake_use += 0.12
+		brake_use += 0.07
 
 	# Speed limit of every few metres ahead, then backwards from the far end: how fast can the car be
 	# here and still be slow enough there? Brakes and cornering share the tires (friction circle), so
@@ -134,8 +100,7 @@ static func compute_target_state(
 		var d := i * PROFILE_STEP_M
 		var at := start_m + d
 		var road_curv := query.curvature_at(at)
-		var abs_road := absf(road_curv)
-		var tight := TrackQueryService.hairpin_factor(abs_road)
+		var tight := TrackQueryService.hairpin_factor(absf(road_curv))
 		var bend := query.line_curvature_at(at, line)
 		if gutter_weight > 0.01 and d < 60.0:
 			bend = lerpf(bend, query.line_curvature_at(at, drain_line), gutter_weight)
@@ -148,8 +113,7 @@ static func compute_target_state(
 		var slope := query.sample_slope_at(at)
 		var v_corner := MAX_SPEED_MPS
 		if curv > 0.002:
-			var mu := get_corner_grip(query, at, driver, spec, tires) * surface_mu
-			mu /= lerpf(1.0, get_driver_grip_share(driver, abs_road, slope), gutter_weight)  # no slide in the drain
+			var mu := get_corner_grip(query, at, driver, spec, tires, slides) * surface_mu
 			mu += get_rail_grip(sector, driver) * gutter_weight * tight
 			v_corner = minf(MAX_SPEED_MPS, sqrt(mu * GRAVITY / curv) * pace_mult * lerpf(1.0, feel, off_line))
 			if active_maneuver == &"final_gamble":
@@ -161,8 +125,7 @@ static func compute_target_state(
 			later1 = own
 		var cornering := minf(ahead_speed / v_corner, 1.0)
 		var left_over := sqrt(maxf(1.0 - pow(cornering, 4.0), 0.0))
-		# Thrown sideways, a car keeps slowing down while it turns: drift drivers brake later there.
-		var decel := maxf(0.4, brake_accel * (brake_use + style_brake * tight) * left_over + slope * GRAVITY)
+		var decel := maxf(0.4, brake_accel * brake_use * left_over + slope * GRAVITY)
 		target_speed = minf(v_corner, sqrt(ahead_speed * ahead_speed + 2.0 * decel * PROFILE_STEP_M))
 		if i == 0:
 			break

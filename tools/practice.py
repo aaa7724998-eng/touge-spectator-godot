@@ -29,7 +29,7 @@ def line_of(c, lo, hi):
 
 
 @njit(cache=True)
-def lap(lat, x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, slide_power, drag, v, limit):
+def lap(lat, x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, rear_share, drag, v, limit):
     """Lap time plus a price for leaving the road and for jerking the wheel."""
     n = len(lat)
     k = np.zeros(n)
@@ -62,9 +62,10 @@ def lap(lat, x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, t
     for i in range(1, n):
         s = v[i - 1]
         side = min(s / limit[i - 1], 1.0)
-        left = np.sqrt(max(slide_power**2 - side**4, 0.0))
-        # front wheels turned into the bend push backwards too: the tighter, the more
-        scrub = 0.5 * 9.81 * mu[i - 1] * side * side * np.sin(0.12 + 2.5 * abs(k[i - 1]))
+        left = np.sqrt(max(1.0 - side**4, 0.0))
+        # front wheels turned into the bend push backwards too, the tighter the more; so does a rear
+        # that hangs out, and the engine has to make up for it
+        scrub = 9.81 * mu[i - 1] * side * side * ((1 - rear_share) * np.sin(0.12 + 2.5 * abs(k[i - 1])) + rear_share * np.sin(max(0.10, abs(slip[i - 1]))))
         push = min(accel[int(min(s, 59.0))], traction * left) - scrub - drag * s * s - 9.81 * slope[i]
         v[i] = min(limit[i], np.sqrt(max(s * s + 2 * push * ds[i], 1.0)))
     total = 0.0
@@ -82,10 +83,10 @@ def lap(lat, x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, t
 
 
 @njit(cache=True)
-def practise(c, args_v, sweeps, x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, slide_power, drag):
+def practise(c, args_v, sweeps, x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, rear_share, drag):
     n = len(lo)
     v, limit = np.zeros(n), np.zeros(n)
-    best, _ = lap(line_of(c, lo, hi), x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, slide_power, drag, v, limit)
+    best, _ = lap(line_of(c, lo, hi), x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, rear_share, drag, v, limit)
     step, laps = 0.8, 0
     while step > 0.015 and laps < sweeps:
         before = best
@@ -96,7 +97,7 @@ def practise(c, args_v, sweeps, x, z, rx, rz, lo, hi, mu, slope, slip, drain, ra
                     for w in range(-width + 1, width):
                         if 0 <= j + w < len(c):
                             c[j + w] += sign * step * (1 - abs(w) / width)
-                    now, _ = lap(line_of(c, lo, hi), x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, slide_power, drag, v, limit)
+                    now, _ = lap(line_of(c, lo, hi), x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail, accel, brake, traction, rear_share, drag, v, limit)
                     laps += 1
                     if now < best - 1e-6:
                         best = now
@@ -114,7 +115,7 @@ def find_line(job):
     mid = (a["lo"] + a["hi"]) / 2
     knots = n // KNOT + 4
     c = np.interp((np.arange(knots) - 1) * KNOT, np.arange(n), mid)
-    order = [a[k] for k in ("x", "z", "rx", "rz", "lo", "hi", "mu", "slope", "slip", "drain", "rail", "accel", "brake", "traction", "slide_power", "drag")]
+    order = [a[k] for k in ("x", "z", "rx", "rz", "lo", "hi", "mu", "slope", "slip", "drain", "rail", "accel", "brake", "traction", "rear_share", "drag")]
     v, limit = np.zeros(n), np.zeros(n)
     first = lap(line_of(c, a["lo"], a["hi"]), *order, v, limit)[1]
     laps = practise(c, 0, 400000, *order)
@@ -134,8 +135,9 @@ def main():
         print("%-14s middle of the road %.2f s -> own line %.2f s after %d laps" % (name, first, last, laps))
         entries.append('"%s": PackedFloat32Array(%s)' % (name, ", ".join("%.3f" % q for q in line[::2])))
     entries.sort()
+    gripped = text[text.index("gripped = "):] if "gripped = " in text else ""
     head = text[:text.index("road_length_m")]
-    open(sys.argv[2], "w").write(head + "road_length_m = %r\nlines = {\n%s\n}\n" % (data["road_length"], ",\n".join(entries)))
+    open(sys.argv[2], "w").write(head + "road_length_m = %r\nlines = {\n%s\n}\n" % (data["road_length"], ",\n".join(entries)) + gripped)
 
 
 if __name__ == "__main__":

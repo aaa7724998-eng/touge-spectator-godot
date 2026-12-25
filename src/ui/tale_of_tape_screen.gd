@@ -201,8 +201,8 @@ func _compute_stats(d: DriverProfile, v: VehicleSpec) -> Array[float]:
 	var boost := v.turbo_max_boost_mult if v.has_turbo else 1.0
 	var pwr := clampf((v.peak_torque_nm * boost / maxf(v.mass_kg, 500.0)) * 215.0, 35.0, 99.0)
 	var agi := clampf((1550.0 - v.mass_kg) / 700.0 * 48.0 + 48.0, 35.0, 99.0)
-	var grp := clampf(((v.front_grip_coeff + v.rear_grip_coeff) * 0.5 - 0.90) * 145.0 + 45.0, 35.0, 99.0)
-	var brk := clampf((v.max_brake_force_n / maxf(v.mass_kg, 500.0)) * 3.8 + v.brake_fade_resistance * 42.0, 35.0, 99.0)
+	var grp := clampf((v.get_corner_limit(0.0, false) - 0.95) * 250.0 + 45.0, 35.0, 99.0)
+	var brk := clampf((v.max_brake_force_n / maxf(v.mass_kg, 500.0)) * 3.8 + v.brake_heat_kj_per_k / maxf(v.mass_kg, 500.0) * 5000.0, 35.0, 99.0)
 	var foc := clampf((d.focus * 0.55 + d.composure_under_pressure * 0.45) * 100.0, 40.0, 99.0)
 	return [pwr, agi, grp, brk, foc]
 

@@ -28,7 +28,8 @@ func step(spec: VehicleSpec, speed_mps: float, throttle: float, dt: float, wheel
 	var abs_speed := maxf(0.0, speed_mps)
 	var wheel_rpm := (abs_speed / (TAU * WHEEL_RADIUS_M)) * 60.0
 	var target_rpm := wheel_rpm * gear_ratio * spec.final_drive_ratio * (1.0 + wheelspin)  # sliding wheels keep the revs up
-	target_rpm = maxf(spec.idle_rpm + throttle * 1600.0, target_rpm)
+	# Pulling away, the clutch slips and the engine is held where it has power.
+	target_rpm = maxf(spec.idle_rpm + throttle * (3400.0 if current_gear == 1 else 1600.0), target_rpm)
 	current_rpm = clampf(lerpf(current_rpm, target_rpm, clampf(dt * 14.0, 0.0, 1.0)), spec.idle_rpm, spec.redline_rpm)
 
 	# Automatic racing transmission shift logic

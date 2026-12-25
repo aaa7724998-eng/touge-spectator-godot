@@ -11,3 +11,11 @@ for road in build/practice_*.json; do
   id=$(basename "$road" .json); id=${id#practice_}
   python3 tools/practice.py "$road" "resources/tracks/${id}_practiced.tres" $1
 done
+# Now that the lines are known: is a slide quicker, bend by bend?
+"${GODOT:-godot}" --headless --path . --import >/dev/null 2>&1 || true
+mkdir -p build/slides
+rm -f build/slides/*.csv build/slides/*.bends
+for run in "akina 0" "akina 1" "myogi 0" "usui 0" "akagi 1" "irohazaka 0"; do
+  for car in 0 3; do echo "$run $car"; done
+done | xargs -P "$(nproc 2>/dev/null || echo 4)" -L 1 sh -c '"${GODOT:-godot}" --headless --path . --fixed-fps 120 res://tools/solo_lab.tscn -- --track=$0 --direction=$1 --cars=$2,$2 --both-ways --out=build/slides' | grep SOLO
+python3 tools/learn_slides.py build/slides resources/tracks

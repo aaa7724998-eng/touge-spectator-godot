@@ -57,13 +57,12 @@ func _describe(query: TrackQueryService, driver: DriverProfile, in_drain: bool) 
 		car["lo"].append(room.x)
 		car["hi"].append(room.y)
 		car["slope"].append(query.sample_slope_at(at))
-		var mu := RacingLinePlanner.get_corner_grip(query, at, driver, spec, tires)
+		var mu := RacingLinePlanner.get_corner_grip(query, at, driver, spec, tires, angles)
 		var curvature := query.curvature_at(at)
 		var tight := TrackQueryService.hairpin_factor(absf(curvature))
 		var sample := query.sample_at(at)
 		var rail := 0.0
 		if in_drain:
-			mu /= RacingLinePlanner.get_driver_grip_share(driver, absf(curvature), query.sample_slope_at(at))
 			if tight > 0.5 and int(sample["gutter_side"]) != TrackSector.GutterSide.NONE:
 				rail = RacingLinePlanner.get_rail_grip(sample["sector"], driver) * tight
 				var side := int(curvature > 0.0)
@@ -72,8 +71,8 @@ func _describe(query: TrackQueryService, driver: DriverProfile, in_drain: bool) 
 		car["rail"].append(rail)
 		car["mu"].append(mu * RaceForm.CRUISE_EFFORT * RaceForm.CRUISE_EFFORT)
 	car["brake"] = RacingLinePlanner.get_planned_decel(driver, spec, tires)
-	car["traction"] = spec.get_traction_share() * (spec.front_grip_coeff + spec.rear_grip_coeff) * 0.5 * 9.81
-	car["slide_power"] = 1.15 if slides else 1.0   # power still reaches the road in a held slide
+	car["traction"] = SimcadeTireModel.get_drive_limit(spec)
+	car["rear_share"] = 1.0 - spec.front_weight   # a slide drags this much of the grip backwards
 	car["drag"] = 0.42 / spec.mass_kg
 	# Full throttle through the gears, sampled at whole m/s.
 	var engine := DrivetrainSolver.new()

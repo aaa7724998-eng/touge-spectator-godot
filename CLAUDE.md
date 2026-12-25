@@ -45,30 +45,35 @@ before anything about two cars is tuned. Never balance win rates by making a car
 - `DriverProfile.car_feel`: how well they judge the limit on a line made up on the spot
 - `PracticedLines` / `*_practiced.tres` (generated): per driver and direction, one line for normal driving and one for
   hooking the drain. A kink in a line shows up as a snatched wheel.
-- `DriftPlan`: the slide angle over distance, planned per bend, so a slide is one movement. The car holds it with damping
-  and by trading rear side grip (`SLIDE_HOLD_*`), as a driver does with the throttle. No sliding while hooked in the drain.
+- `DriftPlan`: the slide angle over distance, planned per bend, so a slide is one movement. Held by the front wheels and the
+  throttle only (`AIDriverBrain._compute_steer()`, `_get_slide_throttle()`). Nobody slides for show: `tools/learn_slides.py`
+  has each drifter take every bend both ways and keeps the slide only where the clock says so (`gripped` in
+  `*_practiced.tres`). Never test for slide angles, test that sliding is quicker
 - `RacingLinePlanner.compute_target_state()`: backward speed profile on the friction circle. It is the dearest code in the
   game, so the brain replans every `PLAN_EVERY_TICKS` only. Phones have about 8 ms per tick for everything.
 - `AIDriverBrain._get_wall_ease()`: lift when the tail is carried towards the barrier
-- `src/ai/race_form.gd`: form spread, stalking, easing/pushing, attack bonus, cruise vs all-out effort
+- `src/ai/race_form.gd`: form spread, stalking, cruise vs all-out effort. Effort is a share of what the car can do
+  (`AIDriverBrain._get_effort()`): pressure and a pass eat into the reserve, nothing goes beyond it, no leader waits
 - `src/ai/driver_pressure.gd`: fills for a leader with a car behind and for a chaser losing touch; it adds
   speed and mistakes, any mistake releases it, full means a big one
 - `src/ai/overtake_plan.gd`: attack only when faster; outside if the inside is covered, inside otherwise, switch back
   when the leader washes wide
-- `AIDriverBrain` `RALLY_*` / `GRIP_AGILITY`: drift cars dance on the wheel in close fights, grip cars are planted but
+- `AIDriverBrain` `RALLY_*` / `LANE_CHANGE_*`: drift cars dance on the wheel in close fights, grip cars are planted but
   slow to change lanes. The race gate allows drift cars busier steering for this reason.
 - `SimcadeTireModel` `WEAR_*` / `WORN_*`: rubber per axle. Front = cornering speed, driven wheels = drive out of bends.
-  Drifting is quicker through hairpins early on (`DRIFT_HAIRPIN_BONUS`, `SLIDE_*`) but eats the rear tires;
+  Drifting is quicker through hairpins on a descent but eats the rear tires;
   grip driving and following closely eat the front ones
-- `SimcadeTireModel.share_grip()` / `get_slide_amount()` / `get_kinetic_grip()`: the base everything rests on. A tire
-  has one budget for driving, braking and cornering, so every lane change costs speed. Over the limit it slides:
-  static becomes kinetic friction. A sliding rear (oversteer) is nearly free for a drifter (`drift_bias`); a sliding
-  front (understeer) costs everyone, and only slowing down and unwinding the wheel ends it
+- `SimcadeTireModel` `get_force()` / `get_side_share()` / `get_axle_grip()` / `get_corner_limit()`: the base everything rests
+  on, the same rubber for everybody. Every wheel has its own load (weight, centre of gravity, slope, braking, cornering),
+  one budget for driving, braking and cornering, and past `PEAK_SLIP_RAD` static becomes kinetic friction. Understeer and
+  oversteer follow from that; there are no helping torques. Heavy tires hold less per kilo (`LOAD_SENSITIVITY`)
+- No personal buffs. If somebody wins the wrong road, look for physics or a rule that is wrong, then at the car's data
+  (weight, balance, tires, brakes, torque). A driver differs in style, nerves and `get_limit_share()` (from `car_feel`)
 - The four, on purpose: Takumi drifts downhill only (`drifts_downhill_only`, by the slope under
   the car on mixed roads: `get_slide_will()`), starts slides by left-foot braking, is slow to
-  gain speed but keeps it (`slide_speed_keep`: average speed, never extra engine power). Nakazato's GT-R washes out unless
-  slowed (`front_push`) and wins it back on the straights. Shingo's FF shrugs off knocks (`knock_resistance`) and cures
-  understeer with the handbrake, then throttle; climbing, neither works (`GRADE_LOAD_SHIFT`), so he is weak uphill.
+  gain speed but keeps it (light car, short braking, sliding out of hairpins under power). Nakazato's GT-R washes out unless
+  slowed (59 % of a heavy car on its front tires) and wins it back on the straights. Shingo's FF shrugs off knocks (`knock_resistance`) and cures
+  understeer with the handbrake, then throttle; climbing, neither works (the slope takes weight off the nose), so he is weak uphill.
   Kogashiwa slides or grips as needed, at big angles without losing speed
 - `AIDriverBrain._shut_the_door()`: one block per corner, over once the chaser's nose reaches the leader's rear wheel;
   drift drivers shut hairpins by going sideways
@@ -78,8 +83,9 @@ before anything about two cars is tuned. Never balance win rates by making a car
   hunt between two gears on every straight. Tune engines against this value
 - `TougeVehicle` `WALL_*` and `GUTTER_*`: a rub is cheap, a hit is not; the drain helps in slow hairpins only
 - `TougeTrackBuilder`: turns `segments` into a road and its mountain
-- `RacingLinePlanner.get_style_grip_share()`: drift vs grip, sweepers vs hairpins
-- `resources/vehicles/*.tres`: power, grip, hairpin and sweeper multipliers. `resources/drivers/*.tres`: personality
+- `resources/vehicles/*.tres`: weight, balance, wheelbase, tires, brakes (`brake_heat_kj_per_k`), torque.
+  `resources/drivers/*.tres`: personality
+
 
 ## Conventions
 - Statically typed GDScript. UI is built in code; use `set_anchors_and_offsets_preset`

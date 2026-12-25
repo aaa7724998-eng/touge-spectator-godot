@@ -4,23 +4,35 @@ extends RefCounted
 ## The shape of every slide on this road, worked out before the start: how far the tail hangs out at
 ## each metre. A slide is one movement: the car is thrown in before the bend, holds one angle
 ## through it and is straight again where the bend ends. The tighter the bend, the bigger the angle;
-## fast sweepers are not slid at all.
+## fast sweepers are not slid at all: rubber that slides holds less, and at speed nothing pays that back.
+## Nobody slides for show: every driver has tried each bend both ways (tools/learn_slides.py) and grips
+## through those where that was quicker.
 
 const STEP_M: float = 2.0
 const HAIRPIN_CURVATURE: float = 0.077    # R 13: the full angle
 const MIN_CURVATURE: float = 0.012
+const TOO_FAST_CURVATURE: float = 0.022  # R 45: a slide only costs speed there, no engine holds it up
 const THROW_IN_S: float = 0.90
-const STRAIGHTEN_S: float = 0.85
+## Share of the throw that happens before the line bends. Until the rear lets go, every degree of
+## angle also turns the car: thrown too early it dives to the inside.
+const THROW_BEFORE: float = 0.6
+const STRAIGHTEN_S: float = 1.8
+const LEAST_ANGLE_DEG: float = 10.0       # less than this is not a slide: the tires still roll
+const SLIDING_DEG: float = 6.0
+const POWER_TO_HOLD: float = 0.7          # the rest of the pedal is there to balance the car with
 const CORNER_G: float = 11.0
 
+## Bends that are slid, from and to, in metres along the way driven.
+var bends: Array[Vector2] = []
 var _angles: PackedFloat32Array = PackedFloat32Array()
 
 
 ## full_angle_deg: slide in a hairpin. sweeper_share: how much of it the driver uses in faster bends.
-func build(query: TrackQueryService, line: int, full_angle_deg: float, sweeper_share: float, driver: DriverProfile = null) -> void:
+func build(query: TrackQueryService, line: int, full_angle_deg: float, sweeper_share: float, driver: DriverProfile = null, spec: VehicleSpec = null, gripped: PackedInt32Array = []) -> void:
 	var n := int(query.total_length_m / STEP_M) + 1
 	_angles.resize(n)
 	_angles.fill(0.0)
+	bends.clear()
 	var i := 0
 	while i < n:
 		var side := signf(query.curvature_at(i * STEP_M))
@@ -34,22 +46,37 @@ func build(query: TrackQueryService, line: int, full_angle_deg: float, sweeper_s
 		if j > i and line_peak > 0.005:
 			var will := 1.0 if driver == null else RacingLinePlanner.get_slide_will(driver, query.sample_slope_at((i + j) * 0.5 * STEP_M))
 			if will > 0.5:
-				_add_corner(query, line, i, j, side, line_peak, get_angle(road_peak, full_angle_deg, sweeper_share))
+				var angle := get_angle(road_peak, full_angle_deg, sweeper_share)
+				if spec != null:
+					angle = minf(angle, get_angle_power_can_hold(spec, line_peak, query.sample_slope_at((i + j) * 0.5 * STEP_M)))
+				if angle >= LEAST_ANGLE_DEG and not gripped.has(int(i * STEP_M)):
+					bends.append(Vector2(i, j) * STEP_M)
+					_add_corner(query, line, i, j, side, line_peak, angle)
 		i = maxi(j, i + 1)
 
 
-static func for_driver(query: TrackQueryService, driver: DriverProfile, spec: VehicleSpec, line: int) -> DriftPlan:
+static func for_driver(query: TrackQueryService, driver: DriverProfile, spec: VehicleSpec, line: int, try_all: bool = false) -> DriftPlan:
 	var plan := DriftPlan.new()
 	if driver.preferred_style != DriverProfile.DrivingStyle.GRIP:
 		var sweepers := 1.0 if driver.preferred_style == DriverProfile.DrivingStyle.DRIFT else 0.6
-		plan.build(query, line, spec.optimal_drift_slip_deg + 4.0, sweepers, driver)
+		var practiced := query.track_data.practiced if query.track_data != null else null
+		var gripped := practiced.get_gripped_bends(driver.driver_id, query.active_direction) if practiced != null and not try_all else PackedInt32Array()
+		plan.build(query, line, spec.optimal_drift_slip_deg + 4.0, sweepers, driver, spec, gripped)
 	return plan
+
+
+## A tail that hangs out drags the car back; the engine has to push as much, or the slide dies. Weak
+## engines hold less, a climb takes from it and a descent gives.
+static func get_angle_power_can_hold(spec: VehicleSpec, line_peak: float, slope: float) -> float:
+	var side := spec.get_corner_limit(slope, true) * 9.81
+	var push := spec.get_push_at(sqrt(side / line_peak)) - slope * 9.81
+	return rad_to_deg(asin(clampf(push * POWER_TO_HOLD / (side * (1.0 - spec.front_weight)), 0.0, 0.9)))
 
 
 static func get_angle(abs_curvature: float, full_angle_deg: float, sweeper_share: float) -> float:
 	var size := sqrt(clampf(abs_curvature / HAIRPIN_CURVATURE, 0.0, 1.1))
 	var share := lerpf(sweeper_share, 1.0, TrackQueryService.hairpin_factor(abs_curvature))
-	return full_angle_deg * size * share * smoothstep(0.010, 0.017, abs_curvature)
+	return full_angle_deg * size * share * smoothstep(TOO_FAST_CURVATURE, TOO_FAST_CURVATURE + 0.008, abs_curvature)
 
 
 func _add_corner(query: TrackQueryService, line: int, from: int, to: int, side: float, line_peak: float, angle: float) -> void:
@@ -69,7 +96,7 @@ func _add_corner(query: TrackQueryService, line: int, from: int, to: int, side: 
 	var last := mini(_angles.size() - 1, int((turn_out + straighten) / STEP_M))
 	for k in range(first, last + 1):
 		var at := k * STEP_M
-		var rise := _ease((at - (turn_in - throw * 0.82)) / throw)
+		var rise := _ease((at - (turn_in - throw * THROW_BEFORE)) / throw)
 		var fall := 1.0 - _ease((at - (turn_out - straighten * 0.75)) / straighten)
 		_angles[k] += -side * angle * minf(rise, fall)
 
@@ -86,6 +113,10 @@ func angle_at(dist_m: float) -> float:
 	var f := clampf(dist_m / STEP_M, 0.0, _angles.size() - 1.0)
 	var i := int(f)
 	return lerpf(_angles[i], _angles[mini(i + 1, _angles.size() - 1)], f - i)
+
+
+func is_slide(dist_m: float) -> bool:
+	return absf(angle_at(dist_m)) > SLIDING_DEG
 
 
 ## Degrees per metre: is the car being thrown in, or gathered up?
