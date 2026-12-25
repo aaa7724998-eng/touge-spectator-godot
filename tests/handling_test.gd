@@ -215,6 +215,8 @@ func _check_grip_budget() -> void:
 	var both := SimcadeTireModel.get_force(1000.0, 800.0, 0.9)
 	_assert(absf(both.y) < absf(corner.y) * 0.65 and both.length() < 1001.0, "Braking or power takes grip from cornering")
 	_assert(SimcadeTireModel.get_side_share(3.0) < SimcadeTireModel.get_side_share(0.95) * 0.93, "Past its limit a tire slides and holds less")
+	_assert(SimcadeTireModel.get_side_share(1.0) > 0.999 and SimcadeTireModel.get_side_share(1.6) < 1.0 and SimcadeTireModel.get_slide_amount(0.98) == 0.0, "Up to 100 % it is grip, beyond that it slides")
+	_assert(rad_to_deg(SimcadeTireModel.PEAK_SLIP_RAD) < 6.5, "Nobody hangs the tail out on static friction (100 %% at %.1f degrees)" % rad_to_deg(SimcadeTireModel.PEAK_SLIP_RAD))
 	for spec in WorldSim.vehicles:
 		var id := spec.vehicle_id
 		_assert(spec.get_corner_limit(0.10, false) < spec.get_corner_limit(0.0, false) - 0.01, "%s: corners worse on a climb" % id)

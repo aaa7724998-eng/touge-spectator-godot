@@ -96,9 +96,15 @@ func step_thermals(spec: VehicleSpec, avg_slip_ratio: float, braking_power_w: fl
 ## that weight sits, the size of its tires and which wheels are driven: nothing here knows a name.
 const MU: float = 1.22                      # friction at the load the tire is made for
 const LOAD_SENSITIVITY: float = 0.20        # pressed harder, rubber grips less per newton: heavy cars pay
-const KINETIC: float = 0.90                 # a sliding tire holds this much of what a rolling one does
-const PEAK_SLIP_RAD: float = 0.14           # 8 degrees: more slip than this and it lets go
-const FULL_SLIDE: float = 2.4               # times the peak: nothing but sliding left
+## Between sticking and sliding there is a third state: part of the rubber under the tire already slides
+## while the rest still bites. That is where a tire holds most. It is a narrow place, and it can only be
+## reached by letting the tire slip more than a careful driver likes.
+const KINETIC: float = 0.86                 # a tire that only slides holds this much of the most
+const PEAK_SLIP_RAD: float = 0.096          # 5.5 degrees: all of the static friction, 100 %. Until here it is grip
+const EDGE_FROM: float = 1.0                # times that. Beyond it the tire slides and static turns into kinetic friction:
+const EDGE_TO: float = 1.15                 # first a little of the rubber (between grip and slide, hardly any loss),
+const FULL_SLIDE: float = 3.2               # and at 18 degrees all of it
+const EDGE_RISE: float = 2.0
 const TRACK_M: float = 1.46
 
 
@@ -106,19 +112,18 @@ static func get_mu(load_n: float, rated_n: float) -> float:
 	return MU * clampf(1.0 - LOAD_SENSITIVITY * (load_n / rated_n - 1.0), 0.6, 1.2)
 
 
-## Share of the grip a slip angle calls up, x = slip / PEAK_SLIP_RAD. Rises to 1, then the tire slides:
-## static friction becomes kinetic, and turning the wheel further only makes it worse.
+## Share of the grip a slip angle calls up, x = slip / PEAK_SLIP_RAD. Sticking, on the edge, sliding: past the
+## edge static friction has become kinetic, and turning the wheel further only makes it worse.
 static func get_side_share(x: float) -> float:
 	var ax := absf(x)
-	if ax >= 1.0:
-		return signf(x) * lerpf(1.0, KINETIC, smoothstep(1.0, FULL_SLIDE, ax))
-	var left := 1.0 - ax
-	return signf(x) * (1.0 - left * left * left)
+	if ax >= EDGE_FROM:
+		return signf(x) * lerpf(1.0, KINETIC, smoothstep(EDGE_TO, FULL_SLIDE, ax))
+	return signf(x) * (1.0 - pow(1.0 - ax / EDGE_FROM, EDGE_RISE))
 
 
 ## The slip (in peaks) that calls up this share of the grip.
 static func get_slip_for(share: float) -> float:
-	return signf(share) * (1.0 - pow(1.0 - minf(absf(share), 0.999), 1.0 / 3.0))
+	return signf(share) * EDGE_FROM * (1.0 - pow(1.0 - minf(absf(share), 0.999), 1.0 / EDGE_RISE))
 
 
 ## One budget: what driving and braking take is gone for cornering.
@@ -130,9 +135,9 @@ static func get_force(grip_n: float, asked_n: float, slip: float) -> Vector2:
 	return Vector2(along, -sqrt(maxf(grip_n * grip_n - along * along, 0.0)) * get_side_share(slip))
 
 
-## 0 = the tire rolls, 1 = it slides.
+## 0 = the tire holds, 1 = it slides.
 static func get_slide_amount(slip: float) -> float:
-	return smoothstep(1.05, 1.8, absf(slip))
+	return smoothstep(EDGE_FROM, 2.2, absf(slip))
 
 
 ## ---- Four tires under a car ---------------------------------------------------------------------

@@ -26,25 +26,17 @@ shift_up_rpm = 7850.0
 shift_down_rpm = 4400.0
 torque_curve = SubResource("Curve_fc3s")
 gear_ratios = PackedFloat32Array(3.48, 2.02, 1.39, 1.0, 0.76)
-final_drive_ratio = 4.3
+final_drive_ratio = 4.8
 has_turbo = true
 turbo_max_boost_mult = 1.3
 turbo_spool_rate = 2.4
 turbo_full_boost_rpm = 3800.0
-setups = {
-"akagi_uh": ["GEARS_SHORT"],
-"akina_dh": [],
-"akina_uh": ["GEARS_SHORT"],
-"irohazaka_dh": ["GEARS_SHORT"],
-"myogi_dh": ["TURBO_BIG"],
-"usui_dh": ["SPRINGS_TIGHT"]
-}
 front_weight = 0.51
 cg_height_m = 0.48
 wheelbase_m = 2.43
 front_tire_load_n = 3400.0
 rear_tire_load_n = 3400.0
-front_roll_share = 0.565
+front_roll_share = 0.5
 optimal_drift_slip_deg = 26.0
 drift_assist_damping = 0.75
 max_brake_force_n = 14000.0

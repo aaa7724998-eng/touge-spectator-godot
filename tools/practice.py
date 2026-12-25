@@ -110,7 +110,7 @@ def practise(c, hold, sweeps, x, z, rx, rz, lo, hi, mu, slope, slip, drain, rail
 
 def find_line(job):
     name, car = job
-    a = {k: np.array(q, float) if isinstance(q, list) else float(q) for k, q in car.items()}
+    a = {k: np.array(q, float) if isinstance(q, list) else float(q) for k, q in car.items() if k != "model"}
     n = len(a["x"])
     mid = (a["lo"] + a["hi"]) / 2
     knots = n // KNOT + 4
@@ -140,7 +140,7 @@ def main():
     data = json.load(open(sys.argv[1]))
     who = sys.argv[3] if len(sys.argv) > 3 else ""
     text = open(sys.argv[2]).read()
-    keep = [line.rstrip(",") for line in text.splitlines() if line.startswith('"') and who and not line.startswith('"' + who)]
+    keep = [line.rstrip(",") for line in text.splitlines() if line.startswith('"') and 'PackedFloat32Array' in line and who and not line.startswith('"' + who)]
     with Pool() as pool:
         found = pool.map(find_line, sorted(job for job in data["cars"].items() if job[0].startswith(who)), chunksize=1)
     entries = keep
@@ -148,7 +148,8 @@ def main():
         print("%-14s middle of the road %.2f s -> own line %.2f s after %d laps" % (name, first, last, laps))
         entries.append('"%s": PackedFloat32Array(%s)' % (name, ", ".join("%.3f" % q for q in line[::2])))
     entries.sort()
-    gripped = text[text.index("gripped = "):] if "gripped = " in text else ""
+    rest = min([text.index(q) for q in ("drifts = ", "gripped = ") if q in text] or [len(text)])   # other people's work
+    gripped = text[rest:]
     head = text[:text.index("road_length_m")]
     open(sys.argv[2], "w").write(head + "road_length_m = %r\nlines = {\n%s\n}\n" % (data["road_length"], ",\n".join(entries)) + gripped)
 

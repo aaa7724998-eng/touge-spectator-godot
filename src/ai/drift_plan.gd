@@ -27,6 +27,10 @@ const CORNER_G: float = 11.0
 var bends: Array[Vector2] = []
 ## Bends taken in a four-wheel drift, from and to.
 var _four_wheel: PackedByteArray = PackedByteArray()
+## The four-wheel drift as practised (PracticedLines.drifts), FIELDS numbers per spot.
+enum Field { SPEED, ANGLE, YAW, PLACE, HEADING, FRONT_SLIP, PEDAL }
+const FIELDS: int = 7
+var _drift: PackedFloat32Array = PackedFloat32Array()
 var _angles: PackedFloat32Array = PackedFloat32Array()
 
 
@@ -65,9 +69,15 @@ func build(query: TrackQueryService, line: int, full_angle_deg: float, sweeper_s
 
 static func for_driver(query: TrackQueryService, driver: DriverProfile, spec: VehicleSpec, line: int, try_all: bool = false) -> DriftPlan:
 	var plan := DriftPlan.new()
+	var practiced := query.track_data.practiced if query.track_data != null else null
+	if practiced != null:
+		var drift: PackedByteArray = practiced.drifts.get(PracticedLines.get_key(driver.driver_id, query.active_direction), PackedByteArray())
+		if not drift.is_empty() and absf(practiced.road_length_m - query.total_length_m) < 0.5:
+			plan._drift.resize(drift.size() / 2)
+			for i in range(plan._drift.size()):
+				plan._drift[i] = drift.decode_half(i * 2)
 	if driver.preferred_style != DriverProfile.DrivingStyle.GRIP or driver.four_wheel_drift:
 		var sweepers := 1.0 if driver.preferred_style == DriverProfile.DrivingStyle.DRIFT else 0.6
-		var practiced := query.track_data.practiced if query.track_data != null else null
 		var gripped := practiced.get_gripped_bends(driver.driver_id, query.active_direction) if practiced != null and not try_all else PackedInt32Array()
 		plan.build(query, line, spec.optimal_drift_slip_deg + 4.0, sweepers, driver, spec, gripped)
 	return plan
@@ -107,6 +117,25 @@ func _add_corner(query: TrackQueryService, line: int, from: int, to: int, side: 
 		var rise := _ease((at - (turn_in - throw * THROW_BEFORE)) / throw)
 		var fall := 1.0 - _ease((at - (turn_out - straighten * 0.75)) / straighten)
 		_angles[k] += -side * angle * minf(rise, fall)
+
+
+func has_edge() -> bool:
+	return not _drift.is_empty()
+
+
+func _read(dist_m: float, field: int) -> float:
+	var f := clampf(dist_m / PracticedLines.DRIFT_STEP_M, 0.0, _drift.size() / FIELDS - 1.001)
+	var i := int(f)
+	return lerpf(_drift[i * FIELDS + field], _drift[(i + 1) * FIELDS + field], f - i)
+
+
+## Signed angle of the car here, degrees.
+func edge_at(dist_m: float) -> float:
+	return rad_to_deg(_read(dist_m, Field.ANGLE))
+
+
+func speed_at(dist_m: float) -> float:
+	return _read(dist_m, Field.SPEED)
 
 
 static func _ease(t: float) -> float:

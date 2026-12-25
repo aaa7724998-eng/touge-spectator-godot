@@ -1,24 +1,25 @@
 #!/bin/sh
-# Lets every driver practise alone until they know the fastest line for their own car.
-# Run after changing the road, a car's grip/power/brakes or a driver's style, then re-run the gates.
-# Needs python3 with numpy and numba. usage: GODOT=godot tools/run_practice.sh [driver_id: only this one]
+# Lets every driver practise alone until they know the fastest lap for their own car: line, angle, front wheels and pedals.
+# Then they drive it in the game, and wherever that goes wrong they learn that bit again with more room.
+# Run after changing a road, a car's grip/power/brakes, the tires or a driver's style, then re-run the gates.
+# Needs python3 with numpy, numba and casadi. About 20 minutes. usage: GODOT=godot tools/run_practice.sh [rounds of driving, 2]
 set -e
 cd "$(dirname "$0")/.."
-mkdir -p build
-rm -f build/practice_*.json
-"${GODOT:-godot}" --headless --path . res://tools/practice.tscn
-for road in build/practice_*.json; do
-  id=$(basename "$road" .json); id=${id#practice_}
-  python3 tools/practice.py "$road" "resources/tracks/${id}_practiced.tres" $1
+GODOT="${GODOT:-godot}"; PYTHON="${PYTHON:-python3}"; export OMP_NUM_THREADS=1
+rm -rf build/practice_*.json build/whole_car build/solo; mkdir -p build/whole_car
+"$GODOT" --headless --path . res://tools/practice.tscn
+learn() {
+  for road in build/practice_*.json; do "$PYTHON" tools/four_wheel.py "$road" build/whole_car $1; done
+  "$PYTHON" tools/merge_four_wheel.py build/whole_car resources/tracks
+  "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
+}
+# The way through the drain, for the one who uses it, is only a line.
+"$PYTHON" tools/practice.py build/practice_akina.json resources/tracks/akina_practiced.tres fujiwara
+learn
+for round in $(seq "${1:-2}"); do
+  rm -rf build/solo
+  for run in "akina 0" "akina 1" "myogi 0" "usui 0" "akagi 1" "irohazaka 0"; do
+    for cars in 0,1 2,3 4,5 6,7; do echo "$run $cars"; done
+  done | xargs -P "$(nproc 2>/dev/null || echo 4)" -L 1 sh -c '"$0" --headless --path . --fixed-fps 120 res://tools/solo_lab.tscn -- --track=$1 --direction=$2 --cars=$3' "$GODOT" | grep SOLO
+  learn build/solo
 done
-# Drivers who throw the car sideways instead of balancing it on four wheels (car numbers; nobody now):
-# is a slide quicker, bend by bend?
-SLIDERS=""
-[ -n "$SLIDERS" ] || exit 0
-"${GODOT:-godot}" --headless --path . --import >/dev/null 2>&1 || true
-mkdir -p build/slides
-rm -f build/slides/*.csv build/slides/*.bends
-for run in "akina 0" "akina 1" "myogi 0" "usui 0" "akagi 1" "irohazaka 0"; do
-  for car in $SLIDERS; do echo "$run $car"; done
-done | xargs -P "$(nproc 2>/dev/null || echo 4)" -L 1 sh -c '"${GODOT:-godot}" --headless --path . --fixed-fps 120 res://tools/solo_lab.tscn -- --track=$0 --direction=$1 --cars=$2,$2 --both-ways --out=build/slides' | grep SOLO
-python3 tools/learn_slides.py build/slides resources/tracks

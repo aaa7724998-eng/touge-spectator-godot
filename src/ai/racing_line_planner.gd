@@ -128,6 +128,9 @@ static func compute_target_state(
 			# A four-wheel drift is the whole of the tires, always: no reserve, and nothing more when all out.
 			var pace := minf(pace_mult / RaceForm.CRUISE_EFFORT, get_edge(driver, spec)) if slides != null and slides.four_wheel_at(at) else pace_mult
 			v_corner = minf(MAX_SPEED_MPS, sqrt(mu * GRAVITY / curv) * pace * lerpf(1.0, feel, off_line))
+		if slides != null and slides.has_edge() and off_line < 1.0 and gutter_weight < 0.01:
+			# On their own practised line they know the speed, with the angle that belongs to it.
+			v_corner = lerpf(slides.speed_at(at) * minf(pace_mult / RaceForm.CRUISE_EFFORT, 1.0), v_corner, off_line)
 			if active_maneuver == &"final_gamble":
 				v_corner *= 1.02
 		if early > 0.0:
@@ -142,6 +145,10 @@ static func compute_target_state(
 		if i == 0:
 			break
 		ahead_speed = target_speed
+	if slides != null and slides.has_edge() and gutter_weight < 0.01:
+		# They know this road: the practised speed already has its braking point in it.
+		var beside := minf(absf(live.sample(progress_m).x) * 0.8, 1.0) if detour else 0.0
+		target_speed = lerpf(slides.speed_at(progress_m) * minf(pace_mult / RaceForm.CRUISE_EFFORT, 1.0), target_speed, beside)
 	# What the plan does right now: the driver's foot follows it instead of chasing the speed.
 	var planned_accel := (ahead_speed * ahead_speed - target_speed * target_speed) / (2.0 * PROFILE_STEP_M)
 	var brake_feed := clampf((-planned_accel - query.sample_slope_at(progress_m) * GRAVITY) / maxf(brake_accel, 1.0), 0.0, 1.0)

@@ -10,6 +10,10 @@ const STEP_M: float = 4.0
 
 @export var road_length_m: float = 0.0
 @export var lines: Dictionary = {}
+## Drivers on four wheels between grip and slide practise more than a line (tools/four_wheel.py): every
+## DRIFT_STEP_M speed, body angle, turning, place, direction, slip of the front tires and pedal. Half floats.
+@export var drifts: Dictionary = {}
+const DRIFT_STEP_M: float = 2.0
 ## Bends, by the metre they start at, that this driver takes faster without sliding.
 @export var gripped: Dictionary = {}
 

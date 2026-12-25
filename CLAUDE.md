@@ -30,9 +30,10 @@ before anything about two cars is tuned. Never balance win rates by making a car
 - `GODOT=godot tools/run_duel_lab.sh [tracks] [seed]`: how the car behind drives: when and where it brakes compared with the
   leader (following / passing), bumps, side by side, walls. `duel_lab.tscn -- --tracks=myogi --trace=nakazato,fujiwara`
   prints one chase as text. Use it before the balance gate when touching anything about two cars.
-- `GODOT=godot tools/run_practice.sh` (numpy, numba): each driver relearns their own fastest line on every road
-  (2 minutes; add a driver id for one of them). Re-run after changing a road, a car's grip/power/brakes or a style, and
-  commit the `*_practiced.tres`.
+- `GODOT=godot tools/run_practice.sh` (numpy, numba, casadi): each driver learns their fastest lap on every road, then drives
+  it in the game and learns again wherever it went wrong (20 minutes). Re-run after changing a road, a car, the tires or a
+  style, and commit the `*_practiced.tres`.
+- `tools/drift_experiment.py build/practice_irohazaka.json`: from a big slide to the point where the nose pushes, angle by angle
 - Headless cannot see rendering: for UI or visual work, also take a real screenshot.
 
 ## Where balance lives
@@ -47,17 +48,21 @@ before anything about two cars is tuned. Never balance win rates by making a car
 - Following: brake a car length sooner (`_get_early_m`), i.e. at the same moment as the leader. Passing: move to the empty
   side and brake as late as that line allows. On a straight, `SPARE_POWER_S` on part throttle behind somebody: drive past.
 - `DriverProfile.car_feel`: how well they judge the limit on a line made up on the spot
-- `PracticedLines` / `*_practiced.tres` (generated): per driver and direction, one line for normal driving and one for
-  hooking the drain. A kink in a line shows up as a snatched wheel.
-- `DriftPlan`: the slide angle over distance, planned per bend, so a slide is one movement. Held by the front wheels and the
-  throttle only (`AIDriverBrain._compute_steer()`, `_get_slide_throttle()`). Nobody slides for show: `tools/learn_slides.py`
-  has each drifter take every bend both ways and keeps the slide only where the clock says so (`gripped` in
-  `*_practiced.tres`). Never test for slide angles, test that sliding is quicker
-- `DriverProfile.four_wheel_drift` (Takumi, Kogashiwa, Ryosuke, Keisuke, Kyoichi): front and rear tires on their peak at the same moment, understeer and
-  oversteer in balance. They drive for `get_balanced_limit()` (both axles full) where others stop at the first axle that
-  gives up. How close they hold it is `RacingLinePlanner.get_edge()` (from `car_feel`): Takumi exactly, Kogashiwa less. No extra
-  grip: the tires are everybody's, and asking for more costs time (tried). The car's angle is whatever comes out, about
-  10 degrees. Planned big angles (`DriftPlan` slides, `SLIDERS` in `run_practice.sh`) were slower; nobody uses them now
+- The basis of driving: **100 % static friction is the fastest, on both axles at once.** Below it is grip, above it is kinetic.
+  Grip drivers come up to it from below (their mistake: the front goes past it and pushes). Drifters come down to it from
+  above (their mistake: the tail leaves before the front has built up its load). A four-wheel drift is front and rear at 100
+  together, between sliding and not sliding. Without the rear past 100 nothing drifts: if a car hangs out within 100, the
+  tire is wrong
+- Swinging the tail out takes the load off the nose; the front tires grab for the inside, the rear only slips where it is. So
+  the hands hold the slip of the front tires (opposite lock comes by itself) and the right foot holds the angle
+- `tools/four_wheel.py`: everybody practises with the whole car (line, angle, front slip, pedals), the same tool and the same
+  tires. Style is one rule: grip drivers never take the rear past 100. `car_feel` says how close to 100 they dare to go.
+  A mistake in the game gives that bit of road more room the next time. The result is `drifts` in `*_practiced.tres`
+- `AIDriverBrain._drive_by_heart()` drives it. Nothing else may limit it while on their own line (old "do not slide" rules made
+  it slow and unstable). Off the line (`LiveLine`, mistakes) `RacingLinePlanner` and `_compute_steer()` take over
+- When the nose cannot grab what it needs, lift: weight goes forward, the tail comes round and scrubs the speed off
+- `DriverProfile.four_wheel_drift` (Takumi, Kogashiwa, Ryosuke, Kyoichi; Keisuke only off his practised line): may go past
+  100 at the rear. No extra grip. Never test for slide angles, test the clock and how full both axles are
 - Drain covers: only Akina's five lower hairpins have them and only Takumi hooks them, downhill (`gutter_hook_affinity`).
   He barely brakes, and the drain pulls the car round like a rail (`TougeVehicle` `GUTTER_*`). Do not spread it: it is worth seconds
 - A new driver: a `.tres` in `resources/drivers` and `resources/vehicles`, both listed in `WorldSim`, honest car data, a style
@@ -80,12 +85,13 @@ before anything about two cars is tuned. Never balance win rates by making a car
   grip driving and following closely eat the front ones
 - `SimcadeTireModel` `get_force()` / `get_side_share()` / `get_axle_grip()` / `get_corner_limit()`: the base everything rests
   on, the same rubber for everybody. Every wheel has its own load (weight, centre of gravity, slope, braking, cornering),
-  one budget for driving, braking and cornering, and past `PEAK_SLIP_RAD` static becomes kinetic friction. Understeer and
+  one budget for driving, braking and cornering. At `PEAK_SLIP_RAD` (5.5 degrees) all static friction is used; past it static
+  turns into kinetic friction, at first hardly any loss, all of it at 18 degrees. Understeer and
   oversteer follow from that; there are no helping torques. Heavy tires hold less per kilo (`LOAD_SENSITIVITY`)
 - No personal buffs. If somebody wins the wrong road, look for physics or a rule that is wrong, then at the car's data
   (weight, balance, tires, brakes, torque). A driver differs in style, nerves and `get_limit_share()` (from `car_feel`)
 - Ryosuke (FC) is the ceiling: always on the limit, and his car is rebuilt for every road (`VehicleSpec.setups`, chosen by the
-  clock: `tools/run_tuning.sh 4 resources/vehicles/fc3s_fr.tres`, 7 minutes, then practise again). Every part in `SETUPS` must cost
+  clock: `tools/run_tuning.sh ryosuke resources/vehicles/fc3s_fr.tres`, 7 minutes, then practise again). Every part in `SETUPS` must cost
   something somewhere; if one wins on every road, the part is wrong. Keisuke (FD): a loose car on the grip line, `throttle_blip`
   keeps his turbos spinning through bends. Kyoichi (Evo III): `anti_lag`, and an AWD holds a four-wheel drift more easily
   (`EDGE_LOST_AWD`). Kiyoji (Evo IV): the strongest engine and a low `car_feel`, he never finds the car's limit
