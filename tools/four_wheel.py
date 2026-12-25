@@ -134,7 +134,7 @@ def drive(job):
             o.subject_to(ca.vec(X[3, :] + s * lean) <= half - reach)
             o.subject_to(ca.vec(X[3, :] + s * lean) >= reach - half)
         o.subject_to(o.bounded(4, ca.vec(X[0, :]), 55))
-        o.subject_to(o.bounded(-0.7, ca.vec(X[1, :]), 0.7))
+        o.subject_to(o.bounded(-car.get("widest", 0.7), ca.vec(X[1, :]), car.get("widest", 0.7)))
         o.subject_to(o.bounded(-0.55, ca.vec(U[0, :]), 0.55))
         o.subject_to(o.bounded(0, ca.vec(U[1:, :]), 1))
         turn = U[:, 1:] - U[:, :-1]
