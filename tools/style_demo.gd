@@ -125,7 +125,7 @@ func _show_panel() -> void:
 	layer.add_child(_bars)
 
 
-## What the driver does: gas, brake, wheel (from the middle, towards the inside of the bend is right, opposite lock left).
+## What the driver does: gas, brake, wheel (from the middle: right is right, left is left).
 ## What the tires do: 100 = all of the static friction. Below it grip, above it the tire slides.
 func _draw_bars() -> void:
 	var size := _bars.get_viewport_rect().size / ZOOM
@@ -136,7 +136,9 @@ func _draw_bars() -> void:
 	_draw_row("GAS", top, 0.0, car.throttle_input, Color(0.4, 1.0, 0.4))
 	_draw_row("BRAKE", top + ROW, 0.0, car.brake_input, Color(1.0, 0.25, 0.2))
 	var turned := clampf(_get_wheel_deg() / WHEEL_SHOWN_DEG, -1.0, 1.0) * 0.5
-	_draw_row("WHEEL", top + ROW * 2.0, 0.5, 0.5 + turned, Color(1.0, 0.9, 0.3) if turned >= 0.0 else Color(1.0, 0.4, 0.9))
+	_draw_row("WHEEL", top + ROW * 2.0, 0.5, 0.5 + turned, Color(1.0, 0.9, 0.3))
+	_bars.draw_string(ThemeDB.fallback_font, Vector2(106, top + ROW * 2.0 + 21), "L", HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
+	_bars.draw_string(ThemeDB.fallback_font, Vector2(80 + wide, top + ROW * 2.0 + 21), "R", HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
 	_bars.draw_line(Vector2(100 + wide * 0.5, top + ROW * 2.0 - 4), Vector2(100 + wide * 0.5, top + ROW * 2.0 + 30), Color.WHITE, 3.0)
 	top += ROW * 3.0 + 24.0
 	for i in range(2):
@@ -155,10 +157,9 @@ func _draw_row(title: String, top: float, from: float, to: float, colour: Color)
 	_bars.draw_string(ThemeDB.fallback_font, Vector2(14, top + 21), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
 
 
-## + = into the bend.
+## + = to the right.
 func _get_wheel_deg() -> float:
-	var car := _stage.vehicle_a
-	return car.steer_input * TougeVehicle.MAX_STEER_DEG * signf(_stage.track_query.curvature_at(car.track_progress_m))
+	return _stage.vehicle_a.steer_input * TougeVehicle.MAX_STEER_DEG
 
 
 func _physics_process(delta: float) -> void:
@@ -188,7 +189,7 @@ func _physics_process(delta: float) -> void:
 			_last_m = int(at)
 			_rows.append("%.1f,%.3f,%.2f,%.2f,%.2f,%.3f,%.3f,%.2f,%.2f,%.2f" % [at, _time, car.speed_mps, car.lateral_offset_m, car.slip_angle_deg, _front, _rear, car.throttle_input, car.brake_input, car.steer_input * 32.0])
 	_hits = car.wall_hits
-	_text.text = "%s\n%.1f s   %d km/h\nbody %d°   wheel %+d°" % [_args.get("title", ""), _time, int(car.speed_kmh), int(roundf(absf(car.slip_angle_deg))), int(roundf(_get_wheel_deg()))]
+	_text.text = "%s\n%.1f s   %d km/h\nbody %d°   wheel %s %d°" % [_args.get("title", ""), _time, int(car.speed_kmh), int(roundf(absf(car.slip_angle_deg))), "R" if _get_wheel_deg() >= 0.0 else "L", int(roundf(absf(_get_wheel_deg())))]
 	_bars.queue_redraw()
 	var high := HIGH_VIEW.any(func(part: Vector2) -> bool: return at >= part.x and at < part.y)
 	if high != _high:

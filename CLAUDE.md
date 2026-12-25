@@ -59,8 +59,10 @@ before anything about two cars is tuned. Never balance win rates by making a car
   the hands hold the slip of the front tires (opposite lock comes by itself) and the right foot holds the angle
 - Nobody is told an angle or a style on the best lap: the road decides. The looser it is the further the car hangs out, until
   the wheel points straight on (zero counter). No grip bonus anywhere. The telemetry has to look like a real driver's: brake
-  hard and straight, let go while turning in, gas from the middle, one pedal at a time, no sawing. `four_wheel.py` has one
-  contact patch per tire (`rub`), real hands and feet, and a nose that never goes past 100. The game's tire does not yet
+  hard and straight, let go while turning in, gas from the middle, one pedal at a time, no sawing. It must come out
+  of the physics, never out of a rule for the laps: if a lap looks odd, the car or the tire is wrong. `four_wheel.py` has four
+  wheels in their own places (`track_f`, `track_r`), one contact patch each (`rub`), a differential, the driver's weight, real
+  hands and feet. The game's car does not yet, and `practice.gd` does not export `track_f`, `track_r`, `lsd` yet
 - `tools/four_wheel.py`: everybody practises with the whole car (line, angle, front slip, pedals), the same tool and the same
   tires. Style is one rule: grip drivers never take the rear past 100. `car_feel` says how close to 100 they dare to go.
   A mistake in the game gives that bit of road more room the next time. The result is `drifts` in `*_practiced.tres`
