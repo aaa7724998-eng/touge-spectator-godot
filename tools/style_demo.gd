@@ -1,7 +1,7 @@
 extends Node
 
-## One way of driving, alone on a piece of road, with what the front and the rear tires are doing on the screen. For
-## judging grip, rally and the edge in between by eye. The lap comes from four_wheel.py ("way" in the practice file).
+## One lap, alone on a piece of road, with what the front and the rear tires are doing on the screen. For
+## judging a lap by eye. It comes from four_wheel.py ("way" in the practice file).
 ## --ideal: the car is carried along the practised lap itself, nobody drives. To judge the lap before the driver.
 ## Args: --lap=file.bin (merge_four_wheel.py --bins) --title=text --track=irohazaka --from=1050 --to=2150 [--csv=file]
 
@@ -17,6 +17,7 @@ var _ticks: int = 0
 var _time: float = 0.0
 var _hits: int = 0
 var _ideal: bool = false
+var _peak: float = SimcadeTireModel.PEAK_SLIP_RAD   # --peak=14: the lap is for a road where 100 % comes at 14 degrees
 var _at: float = 0.0
 var _bars: Control = null
 var _text: Label = null
@@ -31,6 +32,7 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		_args[arg.get_slice("=", 0).trim_prefix("--")] = arg.get_slice("=", 1)
 	_ideal = _args.has("ideal")
+	_peak = deg_to_rad(float(_args.get("peak", str(rad_to_deg(SimcadeTireModel.PEAK_SLIP_RAD)))))
 	_from = float(_args.get("from", "1050"))
 	_to = float(_args.get("to", "2150"))
 	WorldSim.auto_challenges_enabled = false
@@ -155,8 +157,8 @@ func _physics_process(delta: float) -> void:
 	var nose := atan2(side + yaw * spec.wheelbase_m * (1.0 - spec.front_weight), ahead) - deg_to_rad(car.steer_input * TougeVehicle.MAX_STEER_DEG)
 	var tail := atan2(side - yaw * spec.wheelbase_m * spec.front_weight, ahead)
 	var smooth := clampf(delta * 12.0, 0.0, 1.0)
-	_front = lerpf(_front, absf(nose) / SimcadeTireModel.PEAK_SLIP_RAD, smooth)
-	_rear = lerpf(_rear, absf(tail) / SimcadeTireModel.PEAK_SLIP_RAD, smooth)
+	_front = lerpf(_front, absf(nose) / _peak, smooth)
+	_rear = lerpf(_rear, absf(tail) / _peak, smooth)
 	var at := car.track_progress_m
 	if at >= _from:
 		_time += delta

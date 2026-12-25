@@ -29,9 +29,8 @@ CHUNK, LAP = 420, 70    # samples solved at a time, and shared with the next
 
 
 # car["way"], to compare ways of driving on one road: "best" has no rule at all, the clock decides every angle.
-# "grip" keeps the habit from a clean road, "zero" keeps the front wheels pointing straight on. Nobody is told an angle.
+# "grip" keeps the habit from a clean road. Nobody is told an angle.
 GRIP_HABIT = 0.1396     # rad of slip at the rear: SimcadeTireModel.PEAK_SLIP_RAD
-STILL_HANDS = 0.5
 
 
 def build(car):
@@ -129,8 +128,6 @@ def drive(job):
         miss = 0
         if way == "grip":           # the habit from a clean road: the tail never slides further than is fastest there
             o.subject_to(o.bounded(-GRIP_HABIT, ca.vec(tail) * m["peak"], GRIP_HABIT))
-        if way == "zero":           # all four slide, the angle takes the car round, the front wheels point straight on
-            miss = STILL_HANDS * ca.sumsqr(np.abs(tight[first:last]) * ca.vec(U[0, :]))
         lean = HALF_LENGTH * ca.sin(X[4, :])
         reach = HALF_WIDTH
         for s in (1, -1):
