@@ -31,7 +31,7 @@ def report(name, some):
 
 
 print("(follow/pass = when and where the chaser brakes compared with the leader)")
-for who in ("fujiwara", "nakazato", "shingo", "kogashiwa"):
+for who in sorted({r["chase"] for r in runs}):
     report(who, [r for r in runs if r["chase"] == who])
 for track in sorted({r["track"] for r in runs}):
     wins = {}

@@ -49,6 +49,9 @@ const MATCHUPS: Array = [
 	["fujiwara", "kogashiwa"],
 	["nakazato", "kogashiwa"],
 	["shingo", "nakazato"],
+	["ryosuke", "kyoichi"],
+	["keisuke", "kiyoji"],
+	["fujiwara", "ryosuke"],
 ]
 
 var _event_bus: Node = null

@@ -6,7 +6,7 @@
 - **Spectator-First Live Broadcast Loop**: Rivalry hub → VS cut-in → tale of the tape → live race → results, then **autoplay** rolls on to the next challenge by itself. Excitement-scored auto camera cuts (`自動導播`, `追尾視角`, `空拍視角`, `路邊彎道`, `輪胎特寫`) and dramatic slow-motion bursts (`SimClock`).
 - **Custom 4-Wheel Raycast Simcade Physics (`TougeVehicle`)**:
   - Built on `RigidBody3D` + Jolt 3D at **120 Hz** with physics interpolation.
-  - Distinct drivetrain behavior: **FR (`AE86`)**, **4WD (`BNR32`)**, **FF (`EK9`)**, **MR (`SW20`)**.
+  - Distinct drivetrain behavior: **FR (`AE86`)**, **4WD (`BNR32`)**, **FF (`EK9`)**, **MR (`SW20`)**, plus the rotary FRs (`FC3S`, `FD3S`) and the turbo 4WDs (`CE9A`, `CN9A`).
   - Tunable **Drift Assist Envelope**, tire thermal degradation, brake fade (with emissive glowing rotors), exaggerated anime body roll/pitch/squat, rear tire smoke GPU particles, and **Godot 4.8 native `Trail3D`** taillight ribbons.
 - **Autonomous Driver AI & Persona Engine (`AIDriverBrain`)**:
   - Utility AI + `RacingLinePlanner` + `ManeuverEvaluator` driven by `DriverProfile` resources.
