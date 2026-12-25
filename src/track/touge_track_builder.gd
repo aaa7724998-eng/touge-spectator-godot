@@ -12,6 +12,7 @@ var _road_cells: Dictionary = {}   # Vector2i -> samples of the road in that squ
 
 const ROAD_CELL_M: float = 74.0
 const SLOPE_REACH_M: float = 28.0
+const SLOPE_EASE_M: float = 1.0          # how much a hillside may change in height from one sample to the next (2 m)
 const WALL_COLLISION_HEIGHT_M: float = 5.0   # invisible above the rail: nobody leaves the road
 const GATE_CELL_M: float = 0.9
 const GATE_HEIGHT_M: float = 6.4
@@ -251,6 +252,16 @@ func _add_roadside(tools: Array[SurfaceTool], i: int, side: float, s0: Dictionar
 			var tilt := (-out_dir + Vector3.UP * signf(b.x - a.x) * 0.9).normalized()
 			_add_strip(tools[1], edge[0] + out_dir * a.x + Vector3.UP * a.y, edge[0] + out_dir * b.x + Vector3.UP * b.y,
 				edge[1] + out_dir * b.x + Vector3.UP * b.y, edge[1] + out_dir * a.x + Vector3.UP * a.y, along, a.y, b.y, tilt, tone)
+	if i > 0:
+		# Where a hill ends and the drop begins, its side has to be closed.
+		var before := _slope_edge(i - 1, side).y - (query_service.get_downhill_sample(i - 1)["pos"] as Vector3).y > 1.2
+		if before != hill:
+			var road_side: Vector3 = s0["pos"] + s0["right"] * float(s0["width"]) * 0.5 * side
+			var far := Vector3(outer[0].x, 0.0, outer[0].z)
+			var peak := maxf(outer[0].y, _slope_edge(i - 1, side).y)
+			var stripe: Array[float] = [along[0], along[0] + road_side.distance_to(outer[0])]
+			_add_strip(tools[2], road_side + Vector3.DOWN, road_side + Vector3.UP * HILL_WALL_M, Vector3(far.x, peak, far.z), Vector3(far.x, road_side.y - 22.0, far.z),
+				stripe, 0.0, 6.0, s0["tangent"], [tone[0], tone[0]])
 	# Rolling ground instead of one flat ramp
 	var from := edge
 	for step in range(1, 4):
@@ -348,6 +359,12 @@ func _compute_slope_edges() -> void:
 	var road_pts := query_service.get_positions()
 	var road_widths := query_service.get_widths()
 	_slope_edges.resize(n * 2)
+	var reaches := PackedFloat32Array()
+	var rises := PackedFloat32Array()
+	var tied := PackedByteArray()      # meets another leg of the road, so its height is given
+	reaches.resize(n * 2)
+	rises.resize(n * 2)
+	tied.resize(n * 2)
 	for i in range(n):
 		var s := query_service.get_downhill_sample(i)
 		var near := _get_road_near(s["pos"])
@@ -378,7 +395,26 @@ func _compute_slope_edges() -> void:
 					rise = to_other.y * clampf(reach / maxf(gap, 0.5), 0.0, 1.0)
 			if best == INF and reach < SLOPE_REACH_M:
 				rise *= reach / SLOPE_REACH_M
-			_slope_edges[i * 2 + (0 if side < 0.0 else 1)] = edge + out_dir * reach + Vector3.UP * rise
+			var at := i * 2 + (0 if side < 0.0 else 1)
+			reaches[at] = reach
+			rises[at] = rise
+			tied[at] = 1 if best < INF else 0
+	# A hill runs out into the drop beside it instead of ending like a wall.
+	for at in range(2, n * 2):
+		_ease_slope(reaches, rises, tied, at, at - 2)
+	for at in range(n * 2 - 3, -1, -1):
+		_ease_slope(reaches, rises, tied, at, at + 2)
+	for at in range(n * 2):
+		var s := query_service.get_downhill_sample(at / 2)
+		var out_dir: Vector3 = (s["right"] as Vector3) * (-1.0 if at % 2 == 0 else 1.0)
+		_slope_edges[at] = s["pos"] + out_dir * (float(s["width"]) * 0.5 + reaches[at]) + Vector3.UP * rises[at]
+
+
+static func _ease_slope(reaches: PackedFloat32Array, rises: PackedFloat32Array, tied: PackedByteArray, at: int, beside: int) -> void:
+	if tied[at] == 1:
+		return
+	rises[at] = clampf(rises[at], rises[beside] - SLOPE_EASE_M, rises[beside] + SLOPE_EASE_M)
+	reaches[at] = minf(reaches[at], reaches[beside] + SLOPE_EASE_M * 1.5)
 
 
 ## True if a prop at this spot would stand on some other part of the road.

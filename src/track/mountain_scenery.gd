@@ -5,6 +5,7 @@ extends RefCounted
 ## that the phone only draws the stretch around the cars.
 
 const CHUNK_SAMPLES: int = 120        # 240 m, like the road itself
+const HAIRPIN_VIEW: int = 15        # samples (30 m) before and after a hairpin that keep a low hedge on the inside
 const LAMP_EVERY_M: float = 42.0
 const SEA_Y: float = 20.0             # the lowest road lies at 36
 const SEE_PROPS_M: float = 420.0
@@ -131,7 +132,17 @@ func _dress(from: int, to: int) -> void:
 		_place(kind, props[kind], middle)
 
 
+## Trees there would stand between the camera and the best part of the race.
+func _is_inside_hairpin(i: int, side: float) -> bool:
+	for step in range(-HAIRPIN_VIEW, HAIRPIN_VIEW + 1, 3):
+		var k := clampi(i + step, 0, _road.get_sample_count() - 1)
+		if float(_road.get_downhill_sample(k)["curvature"]) * side > 0.030:
+			return true
+	return false
+
+
 func _plant(props: Dictionary, i: int, side: float, edge: Vector3, hill: bool, middle: Vector3) -> void:
+	var open_view := _is_inside_hairpin(i, side)
 	for _try in range(2):
 		if _rng.randf() > float(_look["density"]) * (0.62 if hill else 0.45):
 			continue
@@ -147,6 +158,8 @@ func _plant(props: Dictionary, i: int, side: float, edge: Vector3, hill: bool, m
 			pick -= float(_look["trees"][kind])
 			if pick <= 0.0:
 				break
+		if open_view:
+			chosen = "bush"
 		var size := _rng.randf_range(0.70, 1.35)
 		var basis := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(size, size * _rng.randf_range(0.9, 1.25), size))
 		props[chosen].append(Transform3D(basis, foot - Vector3.UP * 0.4 - middle))

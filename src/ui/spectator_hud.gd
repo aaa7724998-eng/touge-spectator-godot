@@ -6,6 +6,9 @@ extends CanvasLayer
 ## - Middle Battle Viewport (~56-60%): Completely unobstructed (transient 3-2-1 only)
 ## - Bottom Telemetry & Thumb Zone (~26-28%): Dual-driver cards + >=48dp controls
 
+## Moments worth a panel of their own; everything else gets a line of text.
+const CUT_IN_MOMENTS: Array[StringName] = [&"all_out", &"final_gamble", &"cracked"]
+
 signal back_to_hub_pressed
 signal challenge_watch_requested(challenge: Dictionary)
 signal rematch_pressed
@@ -44,6 +47,7 @@ var _role_tags: Array[PanelContainer] = []
 var _map: RoadMap
 var _sound: SoundWord
 var _rush: ColorRect
+var _cut_in: CutIn
 var _rivalry_modal: RivalryAlertModal
 
 
@@ -51,6 +55,7 @@ func _ready() -> void:
 	layer = 10
 	_build_hud()
 	EventBus.maneuver_triggered.connect(_on_maneuver_triggered)
+	EventBus.overtake_occurred.connect(_on_overtake)
 	EventBus.thermal_warning.connect(_on_thermal_warning)
 	EventBus.slowmo_state_changed.connect(_on_slowmo_changed)
 	EventBus.camera_mode_changed.connect(_on_camera_mode_changed)
@@ -72,6 +77,7 @@ func bind_race(
 	brain_a = ba
 	brain_b = bb
 	_last_countdown_num = -1
+	_cut_in.reset()
 	_sync_cam_button_highlights()
 
 
@@ -188,11 +194,17 @@ func _build_hud() -> void:
 	_rush.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_rush.visible = false
 
+	_cut_in = CutIn.new()
+	mid_spacer.add_child(_cut_in)
+	_cut_in.anchor_right = 1.0
+	_cut_in.offset_top = 6.0
+	_cut_in.offset_bottom = 356.0
+
 	_sound = SoundWord.new()
 	mid_spacer.add_child(_sound)
 	_sound.anchor_right = 1.0
-	_sound.anchor_top = 0.0
-	_sound.anchor_bottom = 0.42
+	_sound.anchor_top = 0.24
+	_sound.anchor_bottom = 0.66
 
 	_map = RoadMap.new()
 	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -532,8 +544,14 @@ func _driver_name(slot: int) -> String:
 
 func _on_maneuver_triggered(slot: int, maneuver_id: StringName, label_key: String) -> void:
 	var col := TougeUIStyle.ACCENT_RED if maneuver_id in [&"final_gamble", &"mistake", &"wall_hit", &"understeer", &"cracked"] else TougeUIStyle.ACCENT_GOLD
-	_show_callout("%s　%s" % [_driver_name(slot), LocaleManager.tr_key(label_key)], col, 2.0)
+	if not (maneuver_id in CUT_IN_MOMENTS and _cut_in.play(vehicle_a if slot == 0 else vehicle_b, LocaleManager.tr_key(label_key), slot == 0)):
+		_show_callout("%s　%s" % [_driver_name(slot), LocaleManager.tr_key(label_key)], col, 2.0)
 	_sound.shout(maneuver_id, TougeUIStyle.PAPER if col == TougeUIStyle.ACCENT_GOLD else TougeUIStyle.RED, slot == 0)
+
+
+func _on_overtake(new_leader: int, _speed_kmh: float) -> void:
+	_cut_in.play(vehicle_a if new_leader == 0 else vehicle_b, LocaleManager.tr_key("MOVE_PASSED"), new_leader == 0, true)
+	_sound.shout(&"overtake", TougeUIStyle.PAPER, new_leader == 0)
 
 
 ## Where both cars are on the mountain.

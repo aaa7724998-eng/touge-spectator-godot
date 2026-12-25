@@ -3,6 +3,7 @@ extends Node
 ## Films a piece of the app as numbered pictures (needs a display, e.g. xvfb; ffmpeg makes the film).
 ## Args: --out=DIR --pair=fujiwara,nakazato --track=akina --seconds=12
 ##   --screens: hub, versus, tape. Otherwise a race: --from=1500 waits (drawing nothing) until the leader is there.
+##   --cut_in: shows the panel for a pass at once, passed or not (to look at the panel).
 ## Run with --fixed-fps 30.
 
 var _args: Dictionary = {}
@@ -41,6 +42,8 @@ func _ready() -> void:
 		stage.hud.visible = true
 		for _i in range(4):
 			await get_tree().process_frame
+		if _args.has("cut_in"):
+			stage.hud._on_overtake(0, 90.0)
 		await _film(float(_args.get("seconds", "12")))
 	print("SHOWREEL %d pictures" % _frame)
 	get_tree().quit()
