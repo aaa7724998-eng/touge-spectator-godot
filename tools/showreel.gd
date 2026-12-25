@@ -1,0 +1,54 @@
+extends Node
+
+## Films a piece of the app as numbered pictures (needs a display, e.g. xvfb; ffmpeg makes the film).
+## Args: --out=DIR --pair=fujiwara,nakazato --track=akina --seconds=12
+##   --screens: hub, versus, tape. Otherwise a race: --from=1500 waits (drawing nothing) until the leader is there.
+## Run with --fixed-fps 30.
+
+var _args: Dictionary = {}
+var _frame: int = 0
+
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		var parts := arg.trim_prefix("--").split("=")
+		_args[parts[0]] = parts[1] if parts.size() > 1 else "1"
+	ThermalGovernor.process_mode = Node.PROCESS_MODE_DISABLED   # a slow computer is not a hot phone
+	var stage := RaceStage.new()
+	add_child(stage)
+	var ids := String(_args.get("pair", "fujiwara,nakazato")).split(",")
+	var a := WorldSim.get_driver_by_id(StringName(ids[0]))
+	var b := WorldSim.get_driver_by_id(StringName(ids[1]))
+	var rule := WorldSim.get_rules_for(WorldSim.get_track_by_id(StringName(_args.get("track", "akina"))))[0]
+	WorldSim.auto_challenges_enabled = false
+	if _args.has("screens"):
+		await _film(2.5)
+		stage.game_flow.open_vs_cutin(a, b, rule, "RIVALRY_REASON_REVENGE")
+		await _film(4.2)
+		stage.game_flow.open_tale_of_tape(true)
+		await _film(2.5)
+	else:
+		stage.start_race(a, b, rule, int(_args.get("seed", "3")), false)
+		stage.rule_controller.start_match(rule, stage.track_query, stage.vehicle_a, stage.vehicle_b)
+		get_viewport().disable_3d = true
+		stage.hud.visible = false
+		var from := float(_args.get("from", "0"))
+		while maxf(stage.vehicle_a.track_progress_m, stage.vehicle_b.track_progress_m) < from:
+			await get_tree().process_frame
+			if Engine.get_process_frames() % 300 == 0:
+				print("SHOWREEL at %.0f m, state %d, %d s" % [stage.vehicle_a.track_progress_m, stage.rule_controller.state, Time.get_ticks_msec() / 1000])
+		get_viewport().disable_3d = false
+		stage.hud.visible = true
+		for _i in range(4):
+			await get_tree().process_frame
+		await _film(float(_args.get("seconds", "12")))
+	print("SHOWREEL %d pictures" % _frame)
+	get_tree().quit()
+
+
+func _film(seconds: float) -> void:
+	for _i in range(int(seconds * 30.0)):
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg("%s/%05d.jpg" % [_args["out"], _frame], 0.92)
+		_frame += 1
+		await get_tree().process_frame

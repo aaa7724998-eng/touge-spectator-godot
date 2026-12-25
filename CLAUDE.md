@@ -12,7 +12,8 @@ A change is good if it makes races more worth watching: distinct drivers, uncert
 the hairpins, a world that remembers. "All cars finish" is necessary, not sufficient.
 
 Who is strong is decided by the road, never by a buff. Five passes in the spirit of the arcade game: Akina (both ways),
-Myogi (long straights: the GT-R), Usui (up and down), Akagi (climb only), Irohazaka (hairpins down: Takumi). Takumi loses
+Myogi (long straights: the GT-R), Usui (up and down), Akagi (climb only), Irohazaka (hairpins down: Takumi), and two of our
+own: Shionari (cliffs above the sea, fast bends, both ways) and Shimonaki (snow, up and down). Takumi loses
 on climbs and on long straights, and must: keep his advantages in the downhill slide, not in the AE86.
 
 One car first: every driver must be beautiful and fast alone (out-in-out, one clean slide per bend, no wagging, no wall)
@@ -23,7 +24,7 @@ before anything about two cars is tuned. Never balance win rates by making a car
 - `godot --headless --path . --fixed-fps 120 res://tests/handling_test.tscn`: road, racing lines, gutter, barriers, car differences
 - `GODOT=godot tools/run_race_gate.sh 2`: driving quality. Run after touching physics or AI.
 - `GODOT=godot tools/run_balance_gate.sh 1`: win rates and drama. Run after touching AI, rules, drivers or vehicles.
-  Eight drivers: it plays a rotating quarter of the pairings (112 matches, about 35 minutes).
+  Twelve drivers: it plays a rotating quarter of the pairings (112 matches, about 35 minutes).
   Prints wins per driver and road. Add a `track/rule` substring (`2 irohazaka/sudden`) for a quick tuning run.
 - `tools/solo_lab.tscn -- --track=myogi --cars=0,1 --direction=0` then `python3 tools/solo_lab.py build/solo` (`--plot` for pictures):
   how each driver takes each bend alone. `--gutter` hooks every hairpin. Run before the gates; it takes a minute or two.
@@ -36,6 +37,8 @@ before anything about two cars is tuned. Never balance win rates by making a car
 - `tools/drift_experiment.py build/practice_irohazaka.json`: from a big slide to the point where the nose pushes, angle by angle
 - `tools/camera_lab.tscn -- --mode=1` with `--fixed-fps 90`: does the picture shake? Screenshots cannot show it. Run after touching
   the camera or anything it follows (`tangent_at`, never `sample_at`: that one moves in 2 m steps); under 1 px is smooth
+- `tools/look.tscn -- --what=cars|ui|road --out=DIR` (needs a display, e.g. xvfb): pictures of every car, every screen, any metre of
+  any road, with draw calls
 - Headless cannot see rendering: for UI or visual work, also take a real screenshot.
 
 ## Where balance lives
@@ -93,7 +96,7 @@ before anything about two cars is tuned. Never balance win rates by making a car
   grip driving and following closely eat the front ones
 - `SimcadeTireModel` `get_force()` / `get_side_share()` / `get_axle_grip()` / `get_corner_limit()`: the base everything rests
   on, the same rubber for everybody. Every wheel has its own load (weight, centre of gravity, slope, braking, cornering),
-  one budget for driving, braking and cornering. At `PEAK_SLIP_RAD` (5.5 degrees) all static friction is used; past it static
+  one budget for driving, braking and cornering. At `PEAK_SLIP_RAD` (8 degrees) all static friction is used; past it static
   turns into kinetic friction, at first hardly any loss, all of it at 18 degrees. Understeer and
   oversteer follow from that; there are no helping torques. Heavy tires hold less per kilo (`LOAD_SENSITIVITY`).
   Drive and brake force go to the two wheels of an axle by the grip each has: shared out evenly, the light inside wheel spun
@@ -121,6 +124,18 @@ before anything about two cars is tuned. Never balance win rates by making a car
 - `resources/vehicles/*.tres`: weight, balance, wheelbase, tires, brakes (`brake_heat_kj_per_k`), torque.
   `resources/drivers/*.tres`: personality
 
+
+## Where the looks live
+- `CarBodyShapes.SHAPES`: the measures of every body, `CarBodyBuilder` and `WheelBuilder` turn them into meshes. A new car needs
+  an entry there. `ProceduralCarMesh` puts the car together; few materials, no shadows from small parts
+- `MountainScenery.LOOKS`: trees, ground, leaves, sea or snow per pass. Everything is a MultiMesh per 240 m with a visibility range
+- Street lamps are not lights: `shaders/street_lamps.gdshaderinc` works out their light for road, walls and hillside, and
+  `MountainScenery.get_lamp_light()` for the cars. Both must know the same lamps (every 42 m, right, left, right)
+- `TougeUIStyle` and `src/ui/manga/`: the comic look (slanted panels, speed lines, cut-out cars, sound words, maps). Drawn by us:
+  never copy panels, lettering or logos of a real comic. Heavy titles from 36 px up, plain bold below
+- `DriverProfile.page_color`: paper behind a driver whose accent colour is white or grey
+- After adding text: `python3 tools/make_fonts.py` (title fonts are cut down to the characters in use), then re-import
+- Not practiced yet: the drivers and roads in `NOT_PRACTICED_*` of `tests/handling_test.gd` (planned lines only)
 
 ## Conventions
 - Statically typed GDScript. UI is built in code; use `set_anchors_and_offsets_preset`

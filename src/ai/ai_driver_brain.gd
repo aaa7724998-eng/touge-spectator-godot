@@ -662,7 +662,7 @@ func _physics_process(delta: float) -> void:
 	# The angle belongs to the speed it was practised at: slower, the car only takes what the tires need.
 	var on_the_edge := drift_plan.has_edge() and not _slide_in_gutter and vehicle.wall_recovery_s <= 0.0 and vehicle.speed_kmh > 24.0
 	_edge_worth = move_toward(_edge_worth, smoothstep(EDGE_WORTH_FROM, EDGE_WORTH_FULL, vehicle.speed_mps / drift_plan.speed_at(plan_at)) if on_the_edge else 0.0, delta * 3.0)
-	on_the_edge = _edge_worth > 0.01
+	on_the_edge = _edge_worth > 0.01 and drift_plan.has_edge()   # a new plan may have none
 	if on_the_edge:
 		target_slip_deg = drift_plan.edge_at(plan_at) * _edge_worth
 		target_slip_rate = (drift_plan.edge_at(plan_at + 2.0) - drift_plan.edge_at(plan_at - 2.0)) * 0.25 * vehicle.speed_mps * _edge_worth

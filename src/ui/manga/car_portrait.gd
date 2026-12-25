@@ -35,6 +35,7 @@ func _build(pixels: Vector2i, outline_px: float) -> void:
 	_studio.own_world_3d = true
 	_studio.msaa_3d = Viewport.MSAA_4X
 	_studio.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_studio.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # one picture, taken at once
 	add_child(_studio)
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
