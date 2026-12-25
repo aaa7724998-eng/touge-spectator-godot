@@ -20,6 +20,7 @@ base_mistake_probability = 0.008
 preferred_style = 2
 drift_bias = 0.6
 four_wheel_drift = true
+throttle_blip = true
 car_feel = 0.95
 blind_attack_affinity = 0.35
 late_brake_affinity = 0.8

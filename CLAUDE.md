@@ -87,11 +87,12 @@ before anything about two cars is tuned. Never balance win rates by making a car
   on, the same rubber for everybody. Every wheel has its own load (weight, centre of gravity, slope, braking, cornering),
   one budget for driving, braking and cornering. At `PEAK_SLIP_RAD` (5.5 degrees) all static friction is used; past it static
   turns into kinetic friction, at first hardly any loss, all of it at 18 degrees. Understeer and
-  oversteer follow from that; there are no helping torques. Heavy tires hold less per kilo (`LOAD_SENSITIVITY`)
+  oversteer follow from that; there are no helping torques. Heavy tires hold less per kilo (`LOAD_SENSITIVITY`).
+  Drive and brake force go to the two wheels of an axle by the grip each has: shared out evenly, the light inside wheel spun
 - No personal buffs. If somebody wins the wrong road, look for physics or a rule that is wrong, then at the car's data
   (weight, balance, tires, brakes, torque). A driver differs in style, nerves and `get_limit_share()` (from `car_feel`)
 - Ryosuke (FC) is the ceiling: always on the limit, and his car is rebuilt for every road (`VehicleSpec.setups`, chosen by the
-  clock: `tools/run_tuning.sh ryosuke resources/vehicles/fc3s_fr.tres`, 7 minutes, then practise again). Every part in `SETUPS` must cost
+  clock: `tools/run_tuning.sh ryosuke 4 resources/vehicles/fc3s_fr.tres`: practised, then driven in the game, then practise again). Every part in `SETUPS` must cost
   something somewhere; if one wins on every road, the part is wrong. Keisuke (FD): a loose car on the grip line, `throttle_blip`
   keeps his turbos spinning through bends. Kyoichi (Evo III): `anti_lag`, and an AWD holds a four-wheel drift more easily
   (`EDGE_LOST_AWD`). Kiyoji (Evo IV): the strongest engine and a low `car_feel`, he never finds the car's limit

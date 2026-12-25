@@ -73,9 +73,7 @@ static func for_driver(query: TrackQueryService, driver: DriverProfile, spec: Ve
 	if practiced != null:
 		var drift: PackedByteArray = practiced.drifts.get(PracticedLines.get_key(driver.driver_id, query.active_direction), PackedByteArray())
 		if not drift.is_empty() and absf(practiced.road_length_m - query.total_length_m) < 0.5:
-			plan._drift.resize(drift.size() / 2)
-			for i in range(plan._drift.size()):
-				plan._drift[i] = drift.decode_half(i * 2)
+			plan.learn(drift)
 	if driver.preferred_style != DriverProfile.DrivingStyle.GRIP or driver.four_wheel_drift:
 		var sweepers := 1.0 if driver.preferred_style == DriverProfile.DrivingStyle.DRIFT else 0.6
 		var gripped := practiced.get_gripped_bends(driver.driver_id, query.active_direction) if practiced != null and not try_all else PackedInt32Array()
@@ -117,6 +115,13 @@ func _add_corner(query: TrackQueryService, line: int, from: int, to: int, side: 
 		var rise := _ease((at - (turn_in - throw * THROW_BEFORE)) / throw)
 		var fall := 1.0 - _ease((at - (turn_out - straighten * 0.75)) / straighten)
 		_angles[k] += -side * angle * minf(rise, fall)
+
+
+## A lap known by heart: FIELDS half floats every DRIFT_STEP_M.
+func learn(lap: PackedByteArray) -> void:
+	_drift.resize(lap.size() / 2)
+	for i in range(_drift.size()):
+		_drift[i] = lap.decode_half(i * 2)
 
 
 func has_edge() -> bool:

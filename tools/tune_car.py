@@ -6,13 +6,13 @@ WORTH_S = 0.10   # less than this is noise
 
 
 def main():
-    setups, roads = {}, {}
+    setups = {}
+    runs = {}
     for line in open(sys.argv[1]):
-        road, name, took = line.split()[:3]
-        if "NOT solved" in line:
-            continue
-        part, way = name.strip("_").rsplit("_", 1)
-        roads.setdefault("%s_%s" % (road, way), {})[part.strip("_")] = float(took)
+        part, way, _, _, road = line.split()[:5]
+        took, hits = re.search(r"([\d.]+) s, wall hits (\d+)", line).groups()
+        runs.setdefault("%s_%s" % (road, way), {}).setdefault(part, []).append(float(took) + 5 * int(hits))
+    roads = {road: {part: sum(t) / len(t) for part, t in parts.items()} for road, parts in runs.items()}
     for road, times in sorted(roads.items()):
         base, best = times.pop("AS_BUILT"), {}
         for part, took in times.items():

@@ -16,6 +16,7 @@ var _out: String = "build/solo"
 var _track: TougeTrackData = null
 var _always_gutter: bool = false
 var _both_ways: bool = false
+var _laps: PackedStringArray = []
 var _parts: Array = []
 var _ticks: int = 0
 var _time: float = 0.0
@@ -38,6 +39,8 @@ func _ready() -> void:
 			_track = WorldSim.get_track_by_id(StringName(arg.trim_prefix("--track=")))
 		elif arg.begins_with("--parts="):
 			_parts = Array(arg.trim_prefix("--parts=").split("/"))   # one set of setup parts per car: A,B/C
+		elif arg.begins_with("--laps="):
+			_laps = arg.trim_prefix("--laps=").split(",")   # what each of them has practised (merge_four_wheel.py --bins)
 		elif arg == "--both-ways":
 			_both_ways = true
 		elif arg == "--gutter":
@@ -64,6 +67,8 @@ func _start() -> void:
 	for i in range(_parts.size()):
 		var car: TougeVehicle = [_stage.vehicle_a, _stage.vehicle_b][i]
 		car.vehicle_spec = car.vehicle_spec.with_parts(Array((_parts[i] as String).split(",", false)))
+	for i in range(_laps.size()):
+		([_stage.brain_a, _stage.brain_b][i] as AIDriverBrain).drift_plan.learn(FileAccess.get_file_as_bytes(_laps[i]))
 	if _both_ways:
 		var a := _stage.brain_a
 		a.drift_plan = DriftPlan.for_driver(_stage.track_query, a.driver_profile, _stage.vehicle_a.vehicle_spec, a._line, true)

@@ -516,19 +516,24 @@ func _physics_process(delta: float) -> void:
 		var v_long := patch_vel.dot(wheel_fwd)
 		var v_lat := patch_vel.dot(wheel_right)
 
-		var axle_drive := total_drive_force * (front_torque_ratio if is_front else (1.0 - front_torque_ratio)) * 0.5
-		var axle_brake_share := (vehicle_spec.brake_bias_front if is_front else (1.0 - vehicle_spec.brake_bias_front)) * 0.5
-		var brake_force := 0.0
-		if brake_input > 0.01 and absf(v_long) > 0.35:
-			brake_force = -signf(v_long) * brake_capacity_n * brake_input * axle_brake_share
-		if handbrake_input and not is_front and absf(v_long) > 0.5:
-			brake_force = -signf(v_long) * HANDBRAKE_N * 0.5  # locks them: nothing left to hold the tail
-
 		# Cornering to the right (side > 0) leans the car on its left wheels.
 		var lean := (front_rolled if is_front else rear_rolled) * (1.0 if i % 2 == 0 else -1.0)
 		var load_n := maxf((front_load if is_front else rear_load) * 0.5 + lean, 0.0)
 		var grip_n := load_n * SimcadeTireModel.get_mu(load_n, vehicle_spec.front_tire_load_n if is_front else vehicle_spec.rear_tire_load_n)
+		# Limited slip and a feeling foot on the brake: the wheel that carries more gets more of the force. (Shared out
+		# evenly, the light inside wheel spins or locks and takes the axle's cornering grip with it.)
+		var other_n := maxf((front_load if is_front else rear_load) * 0.5 - lean, 0.0)
+		var other_grip := other_n * SimcadeTireModel.get_mu(other_n, vehicle_spec.front_tire_load_n if is_front else vehicle_spec.rear_tire_load_n)
+		var wheel_share := grip_n / maxf(grip_n + other_grip, 1.0)
 		grip_n = maxf(grip_n * rubber * (tires.get_front_wear_grip() if is_front else tires.get_rear_wear_grip()), 1.0)
+		var axle_drive := total_drive_force * (front_torque_ratio if is_front else (1.0 - front_torque_ratio)) * wheel_share
+		var axle_brake_share := (vehicle_spec.brake_bias_front if is_front else (1.0 - vehicle_spec.brake_bias_front)) * wheel_share
+		var brake_force := 0.0
+		if brake_input > 0.01 and absf(v_long) > 0.35:
+			brake_force = -signf(v_long) * brake_capacity_n * brake_input * axle_brake_share
+		if handbrake_input and not is_front and absf(v_long) > 0.5:
+			brake_force = -signf(v_long) * HANDBRAKE_N * wheel_share  # locks them: nothing left to hold the tail
+
 		var slip := atan2(v_lat, maxf(absf(v_long), 3.0)) / SimcadeTireModel.PEAK_SLIP_RAD
 		var asked := axle_drive + brake_force
 		var force := SimcadeTireModel.get_force(grip_n, asked, slip)
