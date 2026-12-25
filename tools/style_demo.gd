@@ -8,7 +8,8 @@ extends Node
 const ZOOM: float = 2.4
 const LEAD_IN_M: float = 30.0
 const ROW: float = 34.0
-const WHEEL_SHOWN_DEG: float = 25.0
+const STEERING_RATIO: float = 16.0       # degrees at the steering wheel per degree at the front wheels
+const WHEEL_SHOWN_DEG: float = 36.0 * STEERING_RATIO   # full lock, a turn and a half
 const HIGH_VIEW: Array[Vector2] = [Vector2(1590, 1830), Vector2(2050, 2400)]
 
 var _stage: RaceStage = null
@@ -157,9 +158,9 @@ func _draw_row(title: String, top: float, from: float, to: float, colour: Color)
 	_bars.draw_string(ThemeDB.fallback_font, Vector2(14, top + 21), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
 
 
-## + = to the right.
+## What the hands turn, + = to the right.
 func _get_wheel_deg() -> float:
-	return _stage.vehicle_a.steer_input * TougeVehicle.MAX_STEER_DEG
+	return _stage.vehicle_a.steer_input * TougeVehicle.MAX_STEER_DEG * STEERING_RATIO
 
 
 func _physics_process(delta: float) -> void:
