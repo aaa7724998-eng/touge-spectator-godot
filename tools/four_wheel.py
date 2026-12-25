@@ -25,6 +25,8 @@ GAS_ON, GAS_OFF = 0.35, 0.12            # seconds from nothing to the floor, and
 BRAKE_ON, BRAKE_OFF = 0.20, 0.20
 LSD_PRELOAD_N, LSD_BITES_MPS = 150.0, 0.4     # push at the wheels it always carries over; how soon the plates bite
 WHEEL_KG, ENGINE_KG = 9.0, 52.0         # what a wheel, and half an engine in second, weigh against being spun up (at the tread)
+WHEEL_M = 0.31
+ROLLING_G = 0.015        # what rolls and rubs, on top of the air
 ENGINE_BRAKE_G = 0.07   # the driven wheels with the foot off
 NOSE = 0.92             # share of the front grip used at most: the tail is out, so the nose has an easy life and
                         # something left to correct with. The rear keeps no reserve, it slides anyway
@@ -58,7 +60,7 @@ def build(car):
         steer, gas, brake = u[0], u[1], u[2]
         vx, vy = v * ca.cos(be), v * ca.sin(be)
         revs = v + (u[5] + u[6]) / 2 * m["peak"] * v if m["front_drive"] < 0.5 else v     # the engine turns with the wheels
-        drive = (gas * push(ca.fmin(revs, 55)) - (1 - gas) * ENGINE_BRAKE_G * G) * mass
+        drive = (gas * (pull(v, revs) if engine_data else push(ca.fmin(revs, 55))) - (1 - gas) * ENGINE_BRAKE_G * G) * mass
         stop = brake * m["brake"]
         weight = mass * G + m["downforce"] * v * v
         front = weight * m["front_weight"] - u[7] * mass * G * m["cg"] / m["wheelbase"]     # u[7]: what the tires really push, in g
@@ -89,7 +91,8 @@ def build(car):
         works = (ahead - held[0], ahead - held[1], engine / 2 + over - held[2], engine / 2 - over - held[3])
         spun_up = [(works[i] - wheels[i][0]) / (WHEEL_KG if i < 2 and not m["front_drive"] else WHEEL_KG + ENGINE_KG) for i in range(4)]
         pushed = -mass * G * u[7]
-        fx, fy, spun = -0.42 * v * v - mass * G * up * ca.cos(be), mass * G * up * ca.sin(be), 0
+        rolls = ROLLING_G * mass * G if engine_data else 0      # holds back the car, not the engine
+        fx, fy, spun = -0.42 * v * v - rolls - mass * G * up * ca.cos(be), mass * G * up * ca.sin(be), 0
         for i, (lengthways, sideways, _, place, _) in enumerate(wheels):
             c, d = (ca.cos(steer), ca.sin(steer)) if i < 2 else (1, 0)
             px, py = lengthways * c - sideways * d, lengthways * d + sideways * c
@@ -103,6 +106,22 @@ def build(car):
     X_, U_, k_, up_ = ca.SX.sym("x", 5), ca.SX.sym("u", 8), ca.SX.sym("k"), ca.SX.sym("up")
     fit = np.polyfit(speeds[4:56], np.array(car["push"])[4:56], 8)
     push = lambda v: sum(c * v ** (len(fit) - 1 - i) for i, c in enumerate(fit))
+    engine_data = car.get("engine")
+    if engine_data:
+        torque = np.polyfit(np.linspace(0, 1, 40), np.interp(np.linspace(0, 1, 40), *engine_data["curve"]), 4)
+
+    def pull(v, revs):
+        """Full throttle, m/s2 at the driven wheels: the gear follows from the speed of the car, the revs from the wheels
+        themselves. A wheel that spins takes the engine up with it, it does not get a longer gear."""
+        force, idle, red = 0, engine_data["idle"], engine_data["red"]
+        per_mps = [60 / (2 * np.pi * WHEEL_M) * g * engine_data["final"] for g in engine_data["gears"][1:]]    # from second up
+        held = [1] + [(1 + ca.tanh((v - engine_data["shift"] / k) / 0.5)) / 2 for k in per_mps[:-1]] + [0]
+        for i, k in enumerate(per_mps):
+            rpm = revs * k
+            x = ca.fmin(ca.fmax((rpm - idle) / (red - idle), 0.15), 1.05)
+            limiter = (1 - ca.tanh((rpm - red) / 150)) / 2
+            force += (held[i] - held[i + 1]) * limiter * sum(c * x ** (4 - j) for j, c in enumerate(torque)) * k
+        return force * engine_data["torque"] * 0.90 * 2 * np.pi / 60 / mass       # 0.90 arrives at the wheels
     return ca.Function("f", [X_, U_, k_, up_], list(move(X_, U_, k_, up_)))
 
 

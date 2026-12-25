@@ -10,7 +10,7 @@ const LEAD_IN_M: float = 30.0
 const ROW: float = 34.0
 const STEERING_RATIO: float = 16.0       # degrees at the steering wheel per degree at the front wheels
 const WHEEL_SHOWN_DEG: float = 36.0 * STEERING_RATIO   # full lock, a turn and a half
-const SPIN_SHOWN: float = 0.4   # the bar is full when a driven wheel turns 40 % faster than the road
+const SPIN_SHOWN: float = 0.4   # the bar reaches its end when a rear wheel turns 40 % faster (right) or slower (left) than the road
 const HIGH_VIEW: Array[Vector2] = [Vector2(1590, 1830), Vector2(2050, 2400)]
 
 var _stage: RaceStage = null
@@ -27,7 +27,7 @@ var _bars: Control = null
 var _text: Label = null
 var _front: float = 0.0
 var _rear: float = 0.0
-var _spin: float = 0.0   # the rear wheel that turns the most too fast, as a share of the speed
+var _spin: float = 0.0   # the rear wheel furthest from the speed of the road: + spins, - drags, as a share of the speed
 var _high: bool = false
 var _rows: PackedStringArray = ["m,t,v,lat,angle,front,rear,throttle,brake,steer"]
 var _last_m: int = -1
@@ -148,7 +148,8 @@ func _draw_bars() -> void:
 		var use := _front if i == 0 else _rear
 		var colour := Color(0.3, 0.8, 1.0) if use < 0.95 else (Color(0.4, 1.0, 0.4) if use < 1.4 else Color(1.0, 0.55, 0.15))
 		_draw_row("FRONT" if i == 0 else "REAR", top + i * ROW, 0.0, use / 4.0, colour)
-	_draw_row("SPIN", top + ROW * 2.0, 0.0, _spin / SPIN_SHOWN, Color(1.0, 0.45, 0.9))
+	_draw_row("SPIN", top + ROW * 2.0, 0.5, 0.5 + clampf(_spin / SPIN_SHOWN, -1.0, 1.0) * 0.5, Color(1.0, 0.45, 0.9) if _spin > 0.0 else Color(1.0, 0.25, 0.2))
+	_bars.draw_line(Vector2(100 + wide * 0.5, top + ROW * 2.0 - 2), Vector2(100 + wide * 0.5, top + ROW * 2.0 + 28), Color.WHITE, 3.0)
 	_bars.draw_line(Vector2(100 + wide * 0.25, top - 6), Vector2(100 + wide * 0.25, top + ROW * 2.0 - 4), Color.WHITE, 3.0)
 	_bars.draw_string(ThemeDB.fallback_font, Vector2(82 + wide * 0.25, top - 8), "100%", HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
 
@@ -191,7 +192,7 @@ func _physics_process(delta: float) -> void:
 			turns[i] = _stage.brain_a.drift_plan.read_hands(_at, 4 + i)
 	_front = lerpf(_front, Vector2(nose / _peak, maxf(absf(turns[0]), absf(turns[1]))).length(), smooth)
 	_rear = lerpf(_rear, Vector2(tail / _peak, maxf(absf(turns[2]), absf(turns[3]))).length(), smooth)
-	_spin = lerpf(_spin, maxf(maxf(turns[2], turns[3]), 0.0) * _peak, smooth)
+	_spin = lerpf(_spin, (turns[2] if absf(turns[2]) > absf(turns[3]) else turns[3]) * _peak, smooth)
 	var at := car.track_progress_m
 	if at >= _from:
 		_time += delta
@@ -199,7 +200,7 @@ func _physics_process(delta: float) -> void:
 			_last_m = int(at)
 			_rows.append("%.1f,%.3f,%.2f,%.2f,%.2f,%.3f,%.3f,%.2f,%.2f,%.2f" % [at, _time, car.speed_mps, car.lateral_offset_m, car.slip_angle_deg, _front, _rear, car.throttle_input, car.brake_input, car.steer_input * 32.0])
 	_hits = car.wall_hits
-	_text.text = "%s\n%.1f s   %d km/h\nbody %d°   wheel %s %d°\nrear wheelspin %d %%" % [_args.get("title", ""), _time, int(car.speed_kmh), int(roundf(absf(car.slip_angle_deg))), "R" if _get_wheel_deg() >= 0.0 else "L", int(roundf(absf(_get_wheel_deg()))), int(roundf(_spin * 100.0))]
+	_text.text = "%s\n%.1f s   %d km/h\nbody %d°   wheel %s %d°\nrear wheels %+d %%" % [_args.get("title", ""), _time, int(car.speed_kmh), int(roundf(absf(car.slip_angle_deg))), "R" if _get_wheel_deg() >= 0.0 else "L", int(roundf(absf(_get_wheel_deg()))), int(roundf(_spin * 100.0))]
 	_bars.queue_redraw()
 	var high := HIGH_VIEW.any(func(part: Vector2) -> bool: return at >= part.x and at < part.y)
 	if high != _high:
