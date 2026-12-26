@@ -53,9 +53,23 @@ Road: 1 km of Irohazaka downhill. Node i is metre 700 + 2 i. Six hairpins, turni
   who covers the inside: the first ever. `rush0/nose0/nose15` from the same gap: 2 in 43
 - In all six passes the leader's front wheels were locked under braking. Why (`lock.py`, `lock_duel.py`): the lap brakes with 97 to 100 % of what locks a wheel,
   one hair more and it stands, and the driver kept his foot on for 40 m: he looked only at speed and line. Alone he never locks.
-  Tried, NOT yet the default, waiting for the owner's word: he may lift for a moment (`Driver.LIFT`) and hates a standing front wheel (8th number of `WT`: 10).
+  The default for everybody since the owner said yes: he may lift for a moment (`Driver.LIFT`) and hates a standing front wheel (8th number of `WT`: 10).
   Locked per match: leader 1.8 -> 0.7 s, chaser 1.9 -> 0.3 s. Lifting alone did nothing (1.7). Passes 5 -> 3 of 16, all three with the leader locked up
   1.4 to 1.5 s, two of them after he had the other car beside him, one with nobody beside him. No car physics was changed
+
+## Learning from the fights (`habits.py`, `league.py`, `league2.py`)
+The owner's task: chaser and leader take turns learning a few habits (numbers, kept for every generation in `data/league/`), against the newest and
+earlier opponents, over two hairpins. No physics, no buffs, no new moves, marks not changed. Not yet approved by the owner.
+- `league.py` (3 generations): picked habits by luck in too few fights. Both got worse: 3 passes in 32, then wrecks. Kept in `habits.json`, do not build on it
+- `league2.py train HH:MM` (5 generations, 1440 fights, 66 minutes each): learns from all fights so far, and a new self must beat the old one on 16 fresh fights.
+  `league2.py exam 48`: seeds and two hairpins never trained on; 288 fights
+- Exam: chaser 0 v leader 0: 1 pass in 48. Newest chaser v leader 0: 1 in 48. Chaser 0 v newest leader: 0. Newest v newest: 0. Differences in passes cannot be seen
+- Leader: +1.4 marks (give or take 0.9): touched 15 -> 2 of 48, loses 0.57 -> 0.34 s. Covers earlier (92 -> 109 m) and uses 2 % of his reserve (at the limit of what he may).
+  All of it came in the first generation; after that he is at 9.7 of 10 and has nothing left to learn
+- Chaser: +0.25 marks (give or take 0.7): learned nothing that can be seen. Three more numbers (reserve, crossing over, staying beside) were tried by him
+  and never kept: they brought wrecks, not passes
+- Why: on the outside he is 4 to 8 km/h faster but his way is longer, the straights are short, and the cars are equal
+- Doubt about the marks, for the owner: covering costs the leader time anyway, so the chaser gets points for doing nothing
 
 ## Next
 - The next hairpin as a move of its own (inside, from the bumper). Runs with more seeds
