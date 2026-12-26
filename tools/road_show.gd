@@ -5,6 +5,7 @@ extends "res://tools/test_ground.gd"
 ## Two tests in the file are a chase: the first car leads, the second is behind it, both on one clock (their logs start at the
 ## time they pass the start). Neither knows of the other.
 ## "traffic" in the first test: the others are only cars in its way, the camera and the numbers belong to the first.
+## "fight" in the first test: seen from above all the time, and the gap is in metres.
 ## Args: --tests=file.json  as in test_ground.gd, every row with four more numbers at the end: metre of the road, place across
 ## (+ right), heading against the road (+ right). [--track=irohazaka]
 
@@ -119,7 +120,7 @@ func _process(delta: float) -> void:
 	if behind == 1:
 		var other := (_cars[0]["car"] as Node3D).global_position
 		middle = middle.lerp(other, 0.5 if middle.distance_to(other) < 26.0 else 13.0 / middle.distance_to(other))
-	if HIGH_M.any(func(part: Vector2) -> bool: return at >= part.x and at < part.y):
+	if _tests[0].has("fight") or HIGH_M.any(func(part: Vector2) -> bool: return at >= part.x and at < part.y):
 		_camera.global_position = middle + Vector3.UP * (26.0 if behind == 0 else 32.0) - Vector3(_look.x, 0.0, _look.z).normalized() * 9.0
 		_camera.look_at(middle - _look * 1.5)
 	elif behind == 0:
@@ -200,9 +201,13 @@ func _draw_chase() -> void:
 	var font := TougeUIStyle.FONT_BOLD
 	var started := _time >= float(_tests[1]["log"][0][0])
 	var gap := _get_gap()
+	var ahead := _cars[1]["row"][31] - _cars[0]["row"][31] as float
+	var told := "差距 %.2f 秒" % gap if started else "準備出發"
+	if _tests[0].has("fight"):
+		told = "並排" if absf(ahead) < 4.1 else ("橘車領先 %d 公尺" if ahead > 0.0 else "橘車落後 %d 公尺") % int(absf(ahead))
 	_panel.draw_rect(Rect2(6, 8, size.x - 12, 96), Color(0, 0, 0, 0.6))
 	_panel.draw_string(font, Vector2(16, 34), _tests[0]["note"], HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 19, Color.WHITE)
-	_panel.draw_string(font, Vector2(16, 72), "差距 %.2f 秒" % gap if started else "準備出發", HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 32, Color(1.0, 0.9, 0.3))
+	_panel.draw_string(font, Vector2(16, 72), told, HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 32, Color(1.0, 0.9, 0.3))
 	_panel.draw_string(font, Vector2(16, 96), "剩 %d 公尺" % int(maxf(float(_tests[1]["log"][-1][31]) - _row[31], 0.0)), HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 18, Color.WHITE)
 	var wide := size.x - 130.0
 	for i in range(2):
