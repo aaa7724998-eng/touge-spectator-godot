@@ -54,13 +54,13 @@ def build(car):
         u = ca.fmin(ca.fmax((ax - m["edge_to"]) / (m["full"] - m["edge_to"]), 0), 1)
         return up - (1 - m["kinetic"]) * u * u * (3 - 2 * u)
 
-    def move(x, u, k, up):
+    def move(x, u, k, up, low=0, clutch=1):
         """Four wheels, each with its own place under the car, its own load, its own slide and its own contact patch."""
         v, be, r, lat, xi = (x[i] for i in range(5))
         steer, gas, brake = u[0], u[1], u[2]
         vx, vy = v * ca.cos(be), v * ca.sin(be)
         revs = v + (u[5] + u[6]) / 2 * m["peak"] * v if m["front_drive"] < 0.5 else v     # the engine turns with the wheels
-        drive = (gas * (pull(v, revs) if engine_data else push(ca.fmin(revs, 55))) - (1 - gas) * ENGINE_BRAKE_G * G) * mass
+        drive = (gas * (clutch * pull(v, revs, low) if engine_data else push(ca.fmin(revs, 55))) - (1 - gas) * ENGINE_BRAKE_G * G) * mass
         stop = brake * m["brake"]
         weight = mass * G + m["downforce"] * v * v
         front = weight * m["front_weight"] - u[7] * mass * G * m["cg"] / m["wheelbase"]     # u[7]: what the tires really push, in g
@@ -89,7 +89,8 @@ def build(car):
         held = [stop * (m["bias"] if i < 2 else 1 - m["bias"]) / 2 * ca.tanh((1 + u[3 + i] * m["peak"]) / 0.05) for i in range(4)]
         ahead = drive * m["front_drive"] / 2
         works = (ahead - held[0], ahead - held[1], engine / 2 + over - held[2], engine / 2 - over - held[3])
-        spun_up = [(works[i] - wheels[i][0]) / (WHEEL_KG if i < 2 and not m["front_drive"] else WHEEL_KG + ENGINE_KG) for i in range(4)]
+        engine_kg = ENGINE_KG * (1 + low * ((engine_data["gears"][0] / engine_data["gears"][1]) ** 2 - 1) if engine_data else 1)
+        spun_up = [(works[i] - wheels[i][0]) / (WHEEL_KG if i < 2 and not m["front_drive"] else WHEEL_KG + engine_kg) for i in range(4)]
         pushed = -mass * G * u[7]
         rolls = ROLLING_G * mass * G if engine_data else 0      # holds back the car, not the engine
         fx, fy, spun = -0.42 * v * v - rolls - mass * G * up * ca.cos(be), mass * G * up * ca.sin(be), 0
@@ -110,18 +111,23 @@ def build(car):
     if engine_data:
         torque = np.polyfit(np.linspace(0, 1, 40), np.interp(np.linspace(0, 1, 40), *engine_data["curve"]), 4)
 
-    def pull(v, revs):
-        """Full throttle, m/s2 at the driven wheels: the gear follows from the speed of the car, the revs from the wheels
-        themselves. A wheel that spins takes the engine up with it, it does not get a longer gear."""
-        force, idle, red = 0, engine_data["idle"], engine_data["red"]
-        per_mps = [60 / (2 * np.pi * WHEEL_M) * g * engine_data["final"] for g in engine_data["gears"][engine_data.get("lowest", 1) - 1:]]
-        held = [1] + [(1 + ca.tanh((v - engine_data["shift"] / k) / 0.5)) / 2 for k in per_mps[:-1]] + [0]
-        for i, k in enumerate(per_mps):
+    def pull(v, revs, low=0):
+        """Full throttle, m/s2 at the driven wheels: the revs come from the wheels themselves, so a wheel that spins takes the
+        engine up with it. low: 1 in first gear (car["low"], chosen by the clock), else second or, by the speed, longer."""
+        idle, red = engine_data["idle"], engine_data["red"]
+        per_mps = [60 / (2 * np.pi * WHEEL_M) * g * engine_data["final"] for g in engine_data["gears"]]
+
+        def in_gear(k):
             rpm = revs * k
             x = ca.fmin(ca.fmax((rpm - idle) / (red - idle), 0.15), 1.05)
-            limiter = (1 - ca.tanh((rpm - red) / 150)) / 2
-            force += (held[i] - held[i + 1]) * limiter * sum(c * x ** (4 - j) for j, c in enumerate(torque)) * k
-        return force * engine_data["torque"] * 0.90 * 2 * np.pi / 60 / mass       # 0.90 arrives at the wheels
+            return (1 - ca.tanh((rpm - red) / 150)) / 2 * sum(c * x ** (4 - j) for j, c in enumerate(torque)) * k
+        held = [1] + [(1 + ca.tanh((v - engine_data["shift"] / k) / 0.5)) / 2 for k in per_mps[1:-1]] + [0]
+        high = sum((held[i] - held[i + 1]) * in_gear(k) for i, k in enumerate(per_mps[1:]))
+        return (low * in_gear(per_mps[0]) + (1 - low) * high) * engine_data["torque"] * 0.90 * 2 * np.pi / 60 / mass     # 0.90 arrives at the wheels
+
+    if "low" in car:
+        gear = [ca.SX.sym("low"), ca.SX.sym("clutch")]
+        return ca.Function("f", [X_, U_, k_, up_] + gear, list(move(X_, U_, k_, up_, *gear)))
     return ca.Function("f", [X_, U_, k_, up_], list(move(X_, U_, k_, up_)))
 
 
@@ -158,7 +164,8 @@ def drive(job):
         X, U = o.variable(5, N), o.variable(8, N)
         k, up, half = curv[first:last], slope[first:last], width[first:last] / 2 - CLEAR - np.minimum(CARE_CLEAR * care[first:last], 0.6)
         F = f.map(N)
-        dx, dt, turns, spun, pushed, nose, tail = F(X, U, ca.DM(k).T, ca.DM(up).T)
+        gear = [ca.DM(np.array(car[key][first:last], dtype=float)).T for key in ("low", "clutch")] if "low" in car else []
+        dx, dt, turns, spun, pushed, nose, tail = F(X, U, ca.DM(k).T, ca.DM(up).T, *gear)
         o.subject_to(ca.vec(X[:, 1:] - X[:, :-1] - DS * (dx[:, 1:] + dx[:, :-1]) / 2) == 0)
         # Wheels turn by themselves: the engine and the brakes work on them, the road holds them back. What is left over
         # makes them spin or lock. (Looking back a step: a wheel answers in a few hundredths of a second.)
