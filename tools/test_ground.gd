@@ -2,7 +2,9 @@ extends Node3D
 
 ## Shows recorded tests of the car on open, flat ground, one after the other. Nobody drives: the places come from the file.
 ## Args: --tests=file.json   [{"title", "note", "marks": [[x, y], ...], "log": [[t, x, y, heading, km/h, slip, turning, steer,
-## gas, brake, g ahead, g sideways, load x4 (N), slide x4 (1 = 100 %), wheel speed x4 (m/s), gear], ...]}]   x ahead, y right
+## gas, brake, g ahead, g sideways, load x4 (N), slide x4 (1 = 100 %), wheel speed x4 (m/s), gear, nose down, leaning left], ...],
+## "edges": [[[x, y], ...], ...] (lines on the ground)}]   x ahead, y right, angles in rad.
+## The body stands as the springs say, nothing is exaggerated.
 
 const ZOOM: float = 2.4
 const TAIL_S: float = 1.2
@@ -13,7 +15,8 @@ var _tests: Array = []
 var _which: int = -1
 var _time: float = 0.0
 var _row: PackedFloat32Array = []
-var _car: Node3D = null
+var _car: Node3D = null      # the wheels stand on this, the body moves on it
+var _body: Node3D = null
 var _built: Dictionary = {}
 var _marks: Node3D = null
 var _camera: Camera3D = null
@@ -54,8 +57,12 @@ func _ready() -> void:
 	add_child(ground)
 	var spec := WorldSim.get_vehicle_by_id(&"ae86_fr")
 	_built = ProceduralCarMesh.build_car_visuals(spec)
-	_car = _built["root"]
+	_body = _built["root"]
+	_car = Node3D.new()
 	add_child(_car)
+	_car.add_child(_body)
+	for pivot: Node3D in _built["wheel_pivots"]:
+		pivot.reparent(_car)
 	(_built["headlight_rig"] as Node3D).visible = false
 	_trail = ImmediateMesh.new()
 	var lines := MeshInstance3D.new()
@@ -105,6 +112,26 @@ func _next() -> void:
 		_marks.add_child(one)
 
 
+	for edge: Array in _tests[_which].get("edges", []):
+		var line := ImmediateMesh.new()
+		line.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in range(edge.size() - 1):
+			var from := Vector3(edge[i][1], 0.01, -float(edge[i][0]))
+			var to := Vector3(edge[i + 1][1], 0.01, -float(edge[i + 1][0]))
+			var wide := (to - from).normalized().cross(Vector3.UP) * 0.12
+			for corner: Vector3 in [from - wide, from + wide, to + wide, from - wide, to + wide, to - wide]:
+				line.surface_add_vertex(corner)
+		line.surface_end()
+		var shown := MeshInstance3D.new()
+		shown.mesh = line
+		var yellow := StandardMaterial3D.new()
+		yellow.albedo_color = Color(1.0, 0.75, 0.1)
+		yellow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		yellow.cull_mode = BaseMaterial3D.CULL_DISABLED
+		shown.material_override = yellow
+		_marks.add_child(shown)
+
+
 func _read(time: float) -> PackedFloat32Array:
 	var log: Array = _tests[_which]["log"]
 	var step := float(log[1][0]) - float(log[0][0])
@@ -126,6 +153,7 @@ func _process(delta: float) -> void:
 	_row = _read(_time)
 	_car.position = Vector3(_row[2], RIDE_M, -_row[1])
 	_car.rotation = Vector3(0.0, -_row[3], 0.0)
+	_body.rotation = Vector3(-_row[25], 0.0, _row[26])
 	(_built["tail_material"] as StandardMaterial3D).albedo_color = ProceduralCarMesh.BRAKE_LAMP_ON if _row[9] > 0.05 else ProceduralCarMesh.BRAKE_LAMP_OFF
 	var pivots: Array = _built.get("wheel_pivots", [])
 	var spinners: Array = _built.get("wheel_spinners", [])
@@ -173,10 +201,11 @@ func _draw_panel() -> void:
 		return
 	var size := _panel.get_viewport_rect().size / ZOOM
 	var font := TougeUIStyle.FONT_BOLD
-	_panel.draw_rect(Rect2(6, 8, size.x - 12, 118), Color(0, 0, 0, 0.6))
-	_panel.draw_string(font, Vector2(16, 40), _tests[_which]["title"], HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 26, Color(1.0, 0.9, 0.3))
+	_panel.draw_rect(Rect2(6, 8, size.x - 12, 148), Color(0, 0, 0, 0.6))
+	_panel.draw_string(font, Vector2(16, 40), _tests[_which]["title"], HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 24, Color(1.0, 0.9, 0.3))
 	_panel.draw_string(font, Vector2(16, 70), _tests[_which]["note"], HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 17, Color.WHITE)
 	_panel.draw_string(font, Vector2(16, 102), "%d km/h   車身 %d°   橫向 %.2f g   %d 檔" % [int(_row[4]), int(roundf(absf(rad_to_deg(_row[5])))), absf(_row[11]), int(roundf(_row[24]))], HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 21, Color.WHITE)
+	_panel.draw_string(font, Vector2(16, 132), "%s %.1f°   往%s傾 %.1f°   （算出來的）" % ["點頭" if _row[25] >= 0.0 else "車尾下沉", absf(rad_to_deg(_row[25])), "左" if _row[26] >= 0.0 else "右", absf(rad_to_deg(_row[26]))], HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 21, Color(0.6, 1.0, 0.7))
 	var top := size.y - 262.0
 	_panel.draw_rect(Rect2(6, top - 8, size.x - 12, 262), Color(0, 0, 0, 0.6))
 	var wide := size.x - 130.0
