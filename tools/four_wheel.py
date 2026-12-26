@@ -159,7 +159,7 @@ def drive(job):
     most = m["edge_from"] * (1 - (1 - used) ** (1 / m["rise"]))   # peaks of front slip
 
     if way:
-        most = np.full(n, 6.0)
+        most = np.full(n, car.get("nose", 6.0))
     f = build(car)
 
     out = np.zeros((9, n))
@@ -203,7 +203,8 @@ def drive(job):
         for foot, on, off in ((1, GAS_ON, GAS_OFF), (2, BRAKE_ON, BRAKE_OFF)):
             o.subject_to(o.bounded(-DS / off, ca.vec(turn[foot, :] * X[0, 1:]), DS / on))
         o.subject_to(X[:, 0] == start) if first else o.subject_to(X[0, 0] == start[0])
-        o.minimize(miss + DS * ca.sum2(dt) + 0.4 * ca.sumsqr(turn[0, :]) + 0.002 * ca.sumsqr(turn[1:3, :]) + 0.02 * ca.sum2(U[1, :] * U[2, :]))
+        calm = car.get("calm", 1.0)       # 0: nothing but the clock. What looks odd then is a hole in the physics
+        o.minimize(miss + DS * ca.sum2(dt) + calm * (0.4 * ca.sumsqr(turn[0, :]) + 0.002 * ca.sumsqr(turn[1:3, :]) + 0.02 * ca.sum2(U[1, :] * U[2, :])))
         guess = np.minimum(np.sqrt(0.75 * G / np.maximum(np.abs(k), 1e-3)), 20)
         o.set_initial(X[0, :], guess)
         o.set_initial(X[2, :], guess * k)
