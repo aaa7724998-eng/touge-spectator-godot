@@ -21,6 +21,13 @@ HAND_BRAKE_N = 5200.0                      # both rear wheels together, at the t
 CLUTCH_RPM = 1300.0                        # below that the left foot is on the clutch, or the engine would stall
 CLUTCH_NM = 300.0                          # what the plates carry over while they slip: about twice the engine. An estimate
 ENGINE_KGM2 = 2 * fw.ENGINE_KG * (fw.WHEEL_M / (2.02 * 4.55)) ** 2     # the same engine and flywheel as in four_wheel.py, AE86 gears
+# The steering wheel turns by itself: the front tires push sideways a little behind the point they are steered around, so they
+# swing round to where they are going. Hands hold it, move it or let go. All of these are estimates.
+TRAIL_M, TIRE_TRAIL_M = 0.030, 0.030       # by the caster; and by the tire itself, which is gone once the tire slides
+STEER_RATIO = 16.0
+STEER_KGM2 = 1.6 + 0.035 * STEER_RATIO ** 2      # both front wheels, and the steering wheel through the ratio
+STEER_RUB_NM, STEER_DAMP = 1.0 * STEER_RATIO, 12.0
+HANDS_NM = 15.0 * STEER_RATIO              # what two hands on the wheel can do
 LOG_EVERY = 20                             # steps: a row every 10 ms
 
 
@@ -37,12 +44,23 @@ def numbers(m, engine):
 def step(z, hands, p, gears, curve, grip_at, up, log):
     """One step of DT. z: x y heading, ahead, across, turning, 4 wheels, 4 stretched along, 4 across, nose, its speed, lean, its
     speed, g ahead, g sideways, steer, gas, brake, hand brake, gear, time without drive, time, revs of the engine, clutch pedal,
-    clutch slips (1) or holds (0).
-    hands: what the driver wants of steer, gas, brake, hand brake, clutch (1: pedal down). grip_at: how good the road is under each wheel."""
+    clutch slips (1) or holds (0), how fast the wheel is steered, what the front tires do to it.
+    hands: what the driver wants of steer, gas, brake, hand brake, clutch (1: pedal down), and how firmly the
+    wheel is held: 0 lets go, 1 holds, less than 0 is the old way, the hands decide and the tires have no say. grip_at: how good the road is under each wheel."""
     (mass, cg, base, fore_w, track_f, track_r, roll, mu, sens, rated_f, rated_r, peak, full, kinetic, brake_n, bias, inertia, lsd,
      straight, k_p, c_p, i_p, k_r, c_r, i_r, arm, front_share, centre_f, centre_r, torque, idle, red, final) = p
     a, b, weight = base * (1 - fore_w), base * fore_w, mass * G
+    if hands[5] >= 0:
+        push = min(max(hands[5] * (2500 * (hands[0] - z[24]) - 220 * z[34]), -HANDS_NM), HANDS_NM) + z[35] - STEER_DAMP * z[34]
+        moved = z[34] + DT * push / STEER_KGM2
+        rubs = DT * STEER_RUB_NM / STEER_KGM2
+        z[34] = 0.0 if abs(moved) <= rubs else moved - np.sign(moved) * rubs
+        z[24] += DT * z[34]
+        if abs(z[24]) > fw.FULL_LOCK:
+            z[24], z[34] = np.sign(z[24]) * fw.FULL_LOCK, 0.0
     for j, on, off in ((24, fw.WHEEL_RATE, fw.WHEEL_RATE), (25, 1 / .15, 1 / .10), (26, 1 / .12, 1 / .10), (27, 1 / .10, 1 / .10)):
+        if j == 24 and hands[5] >= 0:
+            continue
         z[j] += min(max(hands[j - 24] - z[j], -off * DT), on * DT)
     z[32] += min(max(hands[4] - z[32], -DT / .04), DT / .06)      # a kick: the foot slips off the pedal
     psi, vx, vy, r = z[2], z[3], z[4], z[5]
@@ -79,7 +97,7 @@ def step(z, hands, p, gears, curve, grip_at, up, log):
         engine = gas * full_gas * torque * .90 * per_mps * 2 * np.pi / 60 - (1 - gas) * fw.ENGINE_BRAKE_G * weight
     over = np.tanh((z[9] - z[8]) / fw.LSD_BITES_MPS) * (fw.LSD_PRELOAD_N + lsd * np.sqrt(engine * engine + 1e4)) / 2
 
-    fx, fy, spin, push_x, push_y = 0.0, 0.0, 0.0, 0.0, 0.0
+    fx, fy, spin, push_x, push_y, z[35] = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
     for i in range(4):
         fore, right = i < 2, 1 if i % 2 else -1
         wide = track_f if fore else track_r
@@ -125,6 +143,8 @@ def step(z, hands, p, gears, curve, grip_at, up, log):
         hold = brake * brake_n * (bias if fore else 1 - bias) / 2 + (0.0 if fore else hand * HAND_BRAKE_N / 2)
         most = DT * hold / kg
         z[6 + i] = 0.0 if abs(free) <= most else free - np.sign(free) * most
+        if fore:
+            z[35] -= ty * (TRAIL_M + TIRE_TRAIL_M * max(1 - rub, 0.0))
         px, py = tx * c - ty * d, tx * d + ty * c
         push_x, push_y = push_x + px, push_y + py
         spin += (a if fore else -b) * py - right * wide / 2 * px
@@ -151,6 +171,7 @@ def step(z, hands, p, gears, curve, grip_at, up, log):
     if speed > 1.0:         # which way a car that hardly moves slides says nothing
         log[5] = np.arctan2(vy, vx)
     log[6], log[7], log[8], log[9], log[10], log[11] = r, steer, gas, max(brake, hand), z[22], z[23]
+    log[30] = hands[5]
     log[28], log[29] = z[31] if z[33] > 0 else rpm, z[32]
     log[24], log[25], log[26], log[27] = z[28] + 1, z[18], z[20], hand
 
@@ -158,11 +179,11 @@ def step(z, hands, p, gears, curve, grip_at, up, log):
 class Car:
     def __init__(self, m, engine, kmh, gear=2, up=0.0):
         self.m, self.p, self.up = m, numbers(m, engine), up
-        self.z = np.zeros(34)
+        self.z = np.zeros(36)
         self.z[3] = self.z[6:10] = kmh / 3.6
         self.z[28] = gear - 1
         self.grip_at = np.ones(4)
-        self.row, self.log, self.n = np.zeros(30), [], 0
+        self.row, self.log, self.n = np.zeros(31), [], 0
 
     t = property(lambda s: s.z[30])
     v = property(lambda s: float(np.hypot(s.z[3], s.z[4])))
@@ -170,8 +191,8 @@ class Car:
     steer = property(lambda s: s.z[24])
     slip = property(lambda s: float(np.arctan2(s.z[4], s.z[3])) if s.v > .3 else 0.0)
 
-    def step(self, steer, gas, brake, hand=0.0, clutch=0.0):
-        step(self.z, np.array([steer, gas, brake, hand, clutch], dtype=float), *self.p, self.grip_at, self.up, self.row)
+    def step(self, steer, gas, brake, hand=0.0, clutch=0.0, hold=-1.0):
+        step(self.z, np.array([steer, gas, brake, hand, clutch, hold], dtype=float), *self.p, self.grip_at, self.up, self.row)
         if self.n % LOG_EVERY == 0:
             self.log.append(self.row.copy())
         self.n += 1

@@ -246,7 +246,7 @@ func _draw_panel() -> void:
 		var full := size.x - 32.0
 		_panel.draw_rect(Rect2(16, 144, full, 16), Color(0.1, 0.1, 0.12))
 		_panel.draw_rect(Rect2(16, 144, full * clampf(rpm / 9000.0, 0.0, 1.0), 16), Color(1.0, 0.35, 0.25) if rpm > 7500.0 else Color(0.4, 0.8, 1.0))
-		_panel.draw_string(font, Vector2(16, 186), "引擎 %d 轉%s" % [int(roundf(rpm / 50.0) * 50.0), "　離合器踩下" if pedal > 0.5 else ""], HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 24, Color.WHITE)
+		_panel.draw_string(font, Vector2(16, 186), "引擎 %d 轉%s" % [int(roundf(rpm / 50.0) * 50.0), ("　離合器踩下" if pedal > 0.5 else "") + ("" if _row.size() < 31 or _row[30] < 0.0 else ("　手抓住" if _row[30] > 0.5 else "　手放開"))], HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 24, Color.WHITE)
 	_panel.draw_string(font, Vector2(16, 132), "%s %.1f°   往%s傾 %.1f°   （算出來的）" % ["點頭" if _row[25] >= 0.0 else "車尾下沉", absf(rad_to_deg(_row[25])), "左" if _row[26] >= 0.0 else "右", absf(rad_to_deg(_row[26]))], HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 21, Color(0.6, 1.0, 0.7))
 	var top := size.y - 262.0
 	_panel.draw_rect(Rect2(6, top - 8, size.x - 12, 262), Color(0, 0, 0, 0.6))
