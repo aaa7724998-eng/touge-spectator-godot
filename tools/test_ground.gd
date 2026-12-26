@@ -1,0 +1,202 @@
+extends Node3D
+
+## Shows recorded tests of the car on open, flat ground, one after the other. Nobody drives: the places come from the file.
+## Args: --tests=file.json   [{"title", "note", "marks": [[x, y], ...], "log": [[t, x, y, heading, km/h, slip, turning, steer,
+## gas, brake, g ahead, g sideways, load x4 (N), slide x4 (1 = 100 %), wheel speed x4 (m/s), gear], ...]}]   x ahead, y right
+
+const ZOOM: float = 2.4
+const TAIL_S: float = 1.2
+const STEERING_RATIO: float = 16.0
+const RIDE_M: float = 0.31
+
+var _tests: Array = []
+var _which: int = -1
+var _time: float = 0.0
+var _row: PackedFloat32Array = []
+var _car: Node3D = null
+var _built: Dictionary = {}
+var _marks: Node3D = null
+var _camera: Camera3D = null
+var _panel: Control = null
+var _trail: ImmediateMesh = null
+var _rolled: Array[float] = [0.0, 0.0, 0.0, 0.0]
+
+
+func _ready() -> void:
+	WorldSim.persistence_enabled = false
+	WorldSim.auto_challenges_enabled = false
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--tests="):
+			_tests = JSON.parse_string(FileAccess.get_file_as_string(arg.trim_prefix("--tests=")))
+	var world := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.45, 0.6, 0.78)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.75, 0.8, 0.9)
+	env.ambient_light_energy = 0.8
+	world.environment = env
+	add_child(world)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55.0, -35.0, 0.0)
+	sun.light_energy = 1.2
+	sun.shadow_enabled = true
+	add_child(sun)
+	var ground := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(1200, 1200)
+	ground.mesh = plane
+	var shader := Shader.new()
+	shader.code = "shader_type spatial;\nvarying vec3 w;\nvoid vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }\nvoid fragment() { vec2 g = abs(fract(w.xz / 10.0 - 0.5) - 0.5) * 10.0; ALBEDO = mix(vec3(0.17, 0.18, 0.2), vec3(0.42), 1.0 - smoothstep(0.05, 0.12, min(g.x, g.y))); ROUGHNESS = 0.95; }"
+	var paint := ShaderMaterial.new()
+	paint.shader = shader
+	ground.material_override = paint
+	add_child(ground)
+	var spec := WorldSim.get_vehicle_by_id(&"ae86_fr")
+	_built = ProceduralCarMesh.build_car_visuals(spec)
+	_car = _built["root"]
+	add_child(_car)
+	(_built["headlight_rig"] as Node3D).visible = false
+	_trail = ImmediateMesh.new()
+	var lines := MeshInstance3D.new()
+	lines.mesh = _trail
+	var black := StandardMaterial3D.new()
+	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	black.vertex_color_use_as_albedo = true
+	black.cull_mode = BaseMaterial3D.CULL_DISABLED
+	lines.material_override = black
+	add_child(lines)
+	_camera = Camera3D.new()
+	_camera.fov = 50.0
+	add_child(_camera)
+	_camera.current = true
+	var layer := CanvasLayer.new()
+	layer.transform = Transform2D(0.0, Vector2.ONE * ZOOM, 0.0, Vector2.ZERO)
+	add_child(layer)
+	_panel = Control.new()
+	_panel.draw.connect(_draw_panel)
+	layer.add_child(_panel)
+	_next()
+
+
+func _next() -> void:
+	_which += 1
+	if _which >= _tests.size():
+		print("TESTS SHOWN")
+		get_tree().quit()
+		_which -= 1
+		return
+	_time = 0.0
+	if _marks != null:
+		_marks.queue_free()
+	_marks = Node3D.new()
+	add_child(_marks)
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.03
+	cone.bottom_radius = 0.17
+	cone.height = 0.5
+	var orange := StandardMaterial3D.new()
+	orange.albedo_color = Color(1.0, 0.35, 0.05)
+	cone.material = orange
+	for at: Array in _tests[_which]["marks"]:
+		var one := MeshInstance3D.new()
+		one.mesh = cone
+		one.position = Vector3(at[1], 0.25, -float(at[0]))
+		_marks.add_child(one)
+
+
+func _read(time: float) -> PackedFloat32Array:
+	var log: Array = _tests[_which]["log"]
+	var step := float(log[1][0]) - float(log[0][0])
+	var f := clampf((time - float(log[0][0])) / step, 0.0, log.size() - 1.001)
+	var out := PackedFloat32Array()
+	for i in range((log[0] as Array).size()):
+		out.append(lerpf(log[int(f)][i], log[int(f) + 1][i], f - int(f)))
+	return out
+
+
+func _process(delta: float) -> void:
+	if _which >= _tests.size():
+		return
+	var log: Array = _tests[_which]["log"]
+	_time += delta
+	if _time > float(log[-1][0]) + TAIL_S:
+		_next()
+		return
+	_row = _read(_time)
+	_car.position = Vector3(_row[2], RIDE_M, -_row[1])
+	_car.rotation = Vector3(0.0, -_row[3], 0.0)
+	(_built["tail_material"] as StandardMaterial3D).albedo_color = ProceduralCarMesh.BRAKE_LAMP_ON if _row[9] > 0.05 else ProceduralCarMesh.BRAKE_LAMP_OFF
+	var pivots: Array = _built.get("wheel_pivots", [])
+	var spinners: Array = _built.get("wheel_spinners", [])
+	for i in range(pivots.size()):
+		if i < 2:
+			(pivots[i] as Node3D).rotation.y = -_row[7]
+		_rolled[i] -= _row[20 + i] / RIDE_M * delta
+		(spinners[i] as Node3D).rotation.x = _rolled[i]
+	_draw_trail()
+	var way := Vector3(sin(_row[3] + _row[5]), 0.0, -cos(_row[3] + _row[5]))
+	var beside := Vector3(-way.z, 0.0, way.x)
+	_camera.position = _car.position - way * 12.0 + beside * 2.0 + Vector3.UP * 10.0
+	_camera.look_at(_car.position + way * 0.5)
+	_panel.queue_redraw()
+
+
+## Where each wheel has been: white while it grips, black where it slid.
+func _draw_trail() -> void:
+	_trail.clear_surfaces()
+	_trail.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	var log: Array = _tests[_which]["log"]
+	var step := float(log[1][0]) - float(log[0][0])
+	var last := mini(int(_time / step), log.size() - 1)
+	for i in range(4):
+		var before := Vector3.INF
+		for k in range(maxi(last - 500, 0), last, 4):
+			var r: Array = log[k]
+			var ahead := 1.13 if i < 2 else -1.27
+			var side := -0.68 if i % 2 == 0 else 0.68
+			var at := Vector3(r[2] + ahead * sin(r[3]) + side * cos(r[3]), 0.02, -(r[1] + ahead * cos(r[3]) - side * sin(r[3])))
+			if before != Vector3.INF and before.distance_to(at) > 0.001:
+				var beside := (at - before).normalized().cross(Vector3.UP) * 0.07
+				_trail.surface_set_color(Color(0.02, 0.02, 0.02) if float(r[16 + i]) > 1.2 else Color(0.75, 0.75, 0.78))
+				for corner: Vector3 in [before - beside, before + beside, at + beside, before - beside, at + beside, at - beside]:
+					_trail.surface_add_vertex(corner)
+			before = at
+	if last < 5:
+		for _i in range(3):
+			_trail.surface_add_vertex(Vector3.ZERO)
+	_trail.surface_end()
+
+
+func _draw_panel() -> void:
+	if _row.is_empty():
+		return
+	var size := _panel.get_viewport_rect().size / ZOOM
+	var font := TougeUIStyle.FONT_BOLD
+	_panel.draw_rect(Rect2(6, 8, size.x - 12, 118), Color(0, 0, 0, 0.6))
+	_panel.draw_string(font, Vector2(16, 40), _tests[_which]["title"], HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 26, Color(1.0, 0.9, 0.3))
+	_panel.draw_string(font, Vector2(16, 70), _tests[_which]["note"], HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 17, Color.WHITE)
+	_panel.draw_string(font, Vector2(16, 102), "%d km/h   車身 %d°   橫向 %.2f g   %d 檔" % [int(_row[4]), int(roundf(absf(rad_to_deg(_row[5])))), absf(_row[11]), int(roundf(_row[24]))], HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 21, Color.WHITE)
+	var top := size.y - 262.0
+	_panel.draw_rect(Rect2(6, top - 8, size.x - 12, 262), Color(0, 0, 0, 0.6))
+	var wide := size.x - 130.0
+	_draw_row("油門", top, 0.0, _row[8], Color(0.4, 1.0, 0.4), wide)
+	_draw_row("煞車", top + 30, 0.0, _row[9], Color(1.0, 0.25, 0.2), wide)
+	_draw_row("方向盤", top + 60, 0.5, 0.5 + clampf(rad_to_deg(_row[7]) * STEERING_RATIO / 576.0, -1.0, 1.0) * 0.5, Color(1.0, 0.9, 0.3), wide)
+	_panel.draw_line(Vector2(100 + wide * 0.5, top + 58), Vector2(100 + wide * 0.5, top + 86), Color.WHITE, 2.0)
+	# The four wheels from above: the bigger the disc the more weight on it, the colour is what it does.
+	for i in range(4):
+		var at := Vector2(size.x * (0.34 if i % 2 == 0 else 0.66), top + (128 if i < 2 else 204))
+		var use := _row[16 + i]
+		var stands := _row[20 + i] < 0.5 and _row[4] > 6.0
+		var colour := Color(1.0, 0.25, 0.2) if stands else (Color(0.3, 0.8, 1.0) if use < 0.95 else (Color(0.4, 1.0, 0.4) if use < 1.2 else Color(1.0, 0.55, 0.15)))
+		_panel.draw_circle(at, 9.0 + 26.0 * sqrt(maxf(_row[12 + i], 0.0) / 5000.0), colour)
+		_panel.draw_string(font, at + Vector2(-60, 7), "%d" % int(roundf(_row[12 + i] / 9.81)), HORIZONTAL_ALIGNMENT_CENTER, 120, 19, Color.BLACK)
+		_panel.draw_string(font, at + Vector2(-130 if i % 2 == 0 else 42, 7), "鎖死" if stands else ("抓地" if use < 0.95 else ("極限" if use < 1.2 else "打滑")), HORIZONTAL_ALIGNMENT_RIGHT if i % 2 == 0 else HORIZONTAL_ALIGNMENT_LEFT, 88, 19, colour)
+	_panel.draw_string(font, Vector2(size.x * 0.5 - 60, top + 171), "公斤", HORIZONTAL_ALIGNMENT_CENTER, 120, 17, Color.WHITE)
+
+
+func _draw_row(title: String, top: float, from: float, to: float, colour: Color, wide: float) -> void:
+	_panel.draw_rect(Rect2(100, top, wide, 24), Color(0, 0, 0, 0.55))
+	_panel.draw_rect(Rect2(100 + wide * minf(from, to), top, wide * absf(to - from), 24), colour)
+	_panel.draw_string(TougeUIStyle.FONT_BOLD, Vector2(14, top + 19), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 19)
