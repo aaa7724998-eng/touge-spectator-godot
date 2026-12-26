@@ -215,7 +215,7 @@ func _draw_chase() -> void:
 		var top := size.y - 248.0 + i * 122.0
 		_panel.draw_rect(Rect2(6, top - 6, size.x - 12, 118), Color(0, 0, 0, 0.6))
 		_panel.draw_string(font, Vector2(14, top + 18), "%s %s" % ["前" if i == 0 else "後", _tests[i]["title"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE if i == 0 else Color(1.0, 0.55, 0.3))
-		_panel.draw_string(font, Vector2(150, top + 18), "%d km/h  車身 %d°" % [int(row[4]), int(roundf(absf(rad_to_deg(row[5]))))], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color.WHITE)
+		_panel.draw_string(font, Vector2(150, top + 18), "%d km/h  車身 %d°  後輪 %d%%" % [int(row[4]), int(roundf(absf(rad_to_deg(row[5])))), int(maxf(row[18], row[19]) * 100.0)], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE if maxf(row[18], row[19]) < 1.0 else Color(1.0, 0.65, 0.2))
 		_draw_row("油門", top + 26, 0.0, row[8], Color(0.4, 1.0, 0.4), wide)
 		_draw_row("煞車", top + 53, 0.0, row[9], Color(1.0, 0.25, 0.2), wide)
 		_draw_row("方向盤", top + 80, 0.5, 0.5 + clampf(rad_to_deg(row[7]) * STEERING_RATIO / 576.0, -1.0, 1.0) * 0.5, Color(1.0, 0.9, 0.3), wide)
