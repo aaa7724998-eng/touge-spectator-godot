@@ -4,6 +4,9 @@
 from league import *
 import datetime
 FILE=D+'habits2.json'; FIGHTS=D+'fights2.json'
+def fill(G,R=()):      # habits that did not exist yet: 0 is what everybody did
+    for h in[*G['chase'],*[r['h']['chase'] for r in R]]:
+        for k in('spare_pct','cross'): h.setdefault(k,0.)
 def unit(h,side): return [(h[k]-a)/(b-a) for k,(a,b,_) in side.items()]
 def two(a,b,l): return np.exp(-.5*((a[:,None]-b[None])**2).sum(2)/l**2)
 class Known:
@@ -47,7 +50,7 @@ if __name__=='__main__':
     t0=time.time()
     with Room() as room:
         if sys.argv[1]=='train':
-            if os.path.exists(FILE): Q=json.load(open(FILE)); G,log=Q['habits'],Q['log']; R=json.load(open(FIGHTS))
+            if os.path.exists(FILE): Q=json.load(open(FILE)); G,log=Q['habits'],Q['log']; R=json.load(open(FIGHTS)); fill(G,R)
             else: G={'chase':[first(CHASE)],'flee':[first(FLEE)]}; log=[]; R=[]
             rng=np.random.default_rng(len(G['chase'])*17+1); hh,mm=map(int,sys.argv[2].split(':'))
             while True:
@@ -57,5 +60,5 @@ if __name__=='__main__':
                 for who in('chase','flee'): turn2(room,who,G,R,rng,log); 
                 print('  chaser:',say(G['chase'][-1]),'\n  leader:',say(G['flee'][-1]),'| %d fights'%len(R),flush=True); json.dump(dict(habits=G,log=log),open(FILE,'w'),indent=1); json.dump(R,open(FIGHTS,'w'))
         else:
-            import league; E=exam2(int(sys.argv[2])); league.exam_list=lambda:E; G=json.load(open(FILE))['habits']; n=len(G['chase'])-1; pairs=[(0,0),(n,0),(0,n),(n,n)]+[(k,k) for k in range(1,n)]; o=league.exam(room,pairs,G); pickle.dump(o,open(D+'exam2.pkl','wb')); tell(o); json.dump({'%d-%d'%k:[{a:float(b) for a,b in r[0].items()} for r in v] for k,v in o.items()},open(D+'exam2.json','w'))
+            import league; E=exam2(int(sys.argv[2])); league.exam_list=lambda:E; G=json.load(open(FILE))['habits']; fill(G); n=len(G['chase'])-1; pairs=[(0,0),(n,0),(0,n),(n,n)]+[(k,k) for k in range(1,n)]; o=league.exam(room,pairs,G); pickle.dump(o,open(D+'exam2.pkl','wb')); tell(o); json.dump({'%d-%d'%k:[{a:float(b) for a,b in r[0].items()} for r in v] for k,v in o.items()},open(D+'exam2.json','w'))
         print('%d fights, %.0f min. DONE'%(room.n,(time.time()-t0)/60))

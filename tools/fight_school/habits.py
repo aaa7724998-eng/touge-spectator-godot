@@ -5,7 +5,9 @@ from drill10 import *
 CHASE={'start_m':(40.,110.,68.),     # goes for it so many metres before the bend
        'late_m':(0.,14.,0.),         # brakes so much later than that line says
        'gap_m':(.2,2.5,.5),          # the room he wants to his bumper while he follows
-       'wide_m':(-4.,4.,1.)}         # goes round the outside once the leader is this far on the inside of the middle of the road, else inside
+       'wide_m':(-4.,4.,1.),         # goes round the outside once the leader is this far on the inside of the middle of the road, else inside
+       'spare_pct':(-2.,4.,0.),      # the same as the leader's: speed he keeps back against his practised lap
+       'cross':(0.,1.,0.)}           # past the middle of the bend: how far he comes over to the other side (0: stays, 1: all the way; the late apex)
 FLEE={'cover_m':(0.,110.,92.),       # covers the inside from so many metres before the bend; under 8: never
       'deep_m':(-8.,12.,0.),         # brakes so much deeper than the covering line says; less than 0: earlier
       'spare_pct':(-2.,4.,0.)}       # speed he keeps back against his practised lap; -2 uses the same reserve the chaser has for catching up
@@ -17,8 +19,8 @@ class Habit(Driver):
         return Driver.A(s,m)
     def bend_now(s): return next((n for n,b in enumerate(s.bends) if s.s<=b[1]+2),None)
 class Chaser(Habit):
-    phase='line'; at=None
-    def set(s,h): s.h=h; s.near=h['gap_m']
+    phase='line'; at=None; over=None
+    def set(s,h): s.h=h; s.near=h['gap_m']; s.pace=1-h['spare_pct']/100
     def back(s): s.phase='line'; s.F,s.K=drill4._mix(s,s.F,s.K,0,s.s+1,10); s.mode=0; s.side=0; s.why='line'
     def decide(s,o,t):
         n=s.bend_now()
@@ -27,7 +29,7 @@ class Chaser(Habit):
         if s.phase=='go' and n!=s.at:      # that bend is over
             if s.adv<-4.1: s.back(); s.tell(t,'back behind him')
             else:
-                if s.wide: s.F,s.K=drill4._mix(s,s.F,s.K,s.mode,s.s+1,10); s.wide=False
+                if s.wide or s.over==s.at: s.F,s.K=drill4._mix(s,s.F,s.K,s.mode,s.s+1,10); s.wide=False
                 s.at=n      # still beside him: this side is the other side of the next bend
         if s.phase=='line' and n is not None:
             i,j,turn=s.bends[n]
@@ -36,6 +38,8 @@ class Chaser(Habit):
                 s.F,s.K=blend(s.F,s.K,ENTRY['pinch10'],s.s+1,12) if s.wide else drill4._mix(s,s.F,s.K,inside,s.s+1,14)
                 if s.h['late_m']>.2: s.F=brakes(s.F,s.s,i,j,s.h['late_m']/2)
                 s.phase='go'; s.at=n; s.tell(t,'outside' if s.wide else 'inside')
+        if s.phase=='go' and s.h['cross']>.05 and n==s.at and s.over!=n and s.s>=(s.bends[n][0]+s.bends[n][1])/2:
+            c=s.h['cross']; F,K=drill4._mix(s,s.F,s.K,3-s.mode,s.s+1,12); s.F=s.F+c*(F-s.F); s.K=s.K+c*(K-s.K); s.over=n; s.mode=3-s.mode if c>.5 else s.mode; s.tell(t,'comes over')
         s.side=0; s.why='go' if s.phase=='go' else 'line'
 class Runner(Habit):
     on=None
