@@ -46,8 +46,8 @@ NOBODY=np.zeros((90,5)); NOBODY[:,3]=-900
 LANES={'four@.95':('left@.95','right@.95'),'grip@.95':('gleft@.95','gright@.95')}
 SIG=np.array([[.05],[.25]]); BEND=[(i,jj,np.sign(d0)) for i,jj,d0 in []]
 class Driver:
-    LIFT=False
-    WT=np.array([*WT,3.,.3,.02])      # stays on his bumper: a wasted metre costs, brakes when he does, uses the reserve to catch up (follow.py)
+    LIFT=True       # a front wheel stands: the foot comes off for a moment and goes back (lock_duel.py)
+    WT=np.array([*WT,3.,.3,.02,10.])      # stays on his bumper: a wasted metre costs, brakes when he does, uses the reserve to catch up (follow.py); hates a front wheel that stands
     def __init__(s,name,a,seed,near=.5):
         s.name=name; s.LN=[prep(n) for n in(name,*LANES[name])]; s.KK=[gains(n) for n in(name,*LANES[name])]; s.R=s.LN[0]; s.c=place(s.R,a); s.z=s.c.z; s.row=s.c.row; s.j=a-1; s.s=float(a); s.lat=float(s.R['F'][3][a]); s.out=np.zeros((14000,33)); s.no=0; s.off=np.zeros((2,6)); s.mode=0; s.side=0; s.rng=np.random.default_rng(seed); s.near=near; s.say=[]; s.blocked=-1; s.tick=0; s.why='line'; s.told=False
         R=s.R; s.G=(R['cx'],R['cy'],R['h'],R['k']); s.junk=np.zeros((1,33)); s.jr=np.zeros_like(s.row); s.old=[]

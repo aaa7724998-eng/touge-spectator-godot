@@ -27,7 +27,7 @@ class Wary(Driver):      # sees the door coming: leans on the wheel towards him 
                 C=m+sg*s.rng.standard_normal((40,2,6)); C[0]=m; k=1
                 for st in((.02,.05,.09) if name=='resist' else (.03,.08,.14)):
                     for br in(-.3,-.7,-1.2): C[k]=0; C[k,0,:3]=lean*st; C[k,1,:4 if name=='duck' else 3]=br; k+=1
-                B=np.array([go3(s.z.copy(),s.j,0.,1.3,*s.c.p,*A,x,s.jr,s.junk,0,0,np.array([.15*WT[0],WT[1],WT[2],WT[3],0.,1.,0.]),s.P,s.P,0,False,s.near)[3]+.02*((x/SIG)**2).sum() for x in C]); o=np.argsort(B)
+                B=np.array([go3(s.z.copy(),s.j,0.,1.3,*s.c.p,*A,x,s.jr,s.junk,0,0,np.array([.15*WT[0],WT[1],WT[2],WT[3],0.,1.,0.,10.]),s.P,s.P,0,False,s.near)[3]+.02*((x/SIG)**2).sum() for x in C]); o=np.argsort(B)
                 if B[o[0]]<b[0]: b=(B[o[0]],C[o[0]])
                 m=C[o[:5]].mean(0); sg=C[o[:5]].std(0)+.1*SIG
             out.append((*b,name,ref))

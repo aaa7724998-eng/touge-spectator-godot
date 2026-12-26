@@ -6,7 +6,7 @@ def run(q):
         k=int(n); x.c=place(x.LN[0],k); x.z=x.c.z; x.row=x.c.row; x.j=k-1; h=x.z[2]; x.z[0]+=2*(n-k)*np.cos(h); x.z[1]+=2*(n-k)*np.sin(h); x.s=float(n); x.lat=float(x.F[3][k])
     v=min(np.hypot(*f.z[3:5]),np.hypot(*g.z[3:5]))
     for x in(f,g): x.z[3:5]*=v/np.hypot(*x.z[3:5]); x.z[6:10]*=v/x.z[6:10].mean()
-    t=0.; C=[]; H=[]; near,c=wt[0],np.array([*WT,*wt[1:]]); g.near=near; g.WT=c
+    t=0.; C=[]; H=[]; near,c=wt[0],np.array([*WT,*wt[1:],10.]); g.near=near; g.WT=c
     while f.s<740 and t<62:
         f.sees(g,t); g.sees(f,t); f.adv=99.; f.side=0; f.why='line'; g.side=0; g.why='line'; f.think(); g.think()
         for i in range(10):

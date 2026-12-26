@@ -2,7 +2,7 @@
 import duel; from drill10 import *
 WT0=Driver.WT.copy()
 def one(q):
-    lift,b,mv,how,sd=q; Driver.LIFT=lift>0; Driver.WT=np.array([*WT0,float(lift)]); r=one10(('four@.95','grip@.95',b,mv,how,.8,sd)); w=[]
+    lift,b,mv,how,sd=q; Driver.LIFT=lift>0; Driver.WT=np.array([*WT0[:7],float(lift)]); r=one10(('four@.95','grip@.95',b,mv,how,.8,sd)); w=[]
     for o in r[5]: w.append((o[:,16:18].max(1)>2.).sum()*(o[1,0]-o[0,0]))
     return q,w,r[1:]
 if __name__=='__main__':
