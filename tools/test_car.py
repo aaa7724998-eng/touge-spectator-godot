@@ -41,7 +41,7 @@ def numbers(m, engine):
 
 
 @nb.njit(cache=True)
-def step(z, hands, p, gears, curve, grip_at, up, log):
+def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
     """One step of DT. z: x y heading, ahead, across, turning, 4 wheels, 4 stretched along, 4 across, nose, its speed, lean, its
     speed, g ahead, g sideways, steer, gas, brake, hand brake, gear, time without drive, time, revs of the engine, clutch pedal,
     clutch slips (1) or holds (0), how fast the wheel is steered, what the front tires do to it.
@@ -151,8 +151,8 @@ def step(z, hands, p, gears, curve, grip_at, up, log):
         log[12 + i], log[16 + i], log[20 + i] = load, rub, z[6 + i]
     speed = np.sqrt(vx * vx + vy * vy)
     rolls = (fw.ROLLING_G * weight * min(speed / .1, 1.0) + .42 * speed * speed) / max(speed, .1)
-    # up: how steep the road climbs along x
-    fx, fy = push_x - rolls * vx - weight * up * np.cos(psi), push_y - rolls * vy + weight * up * np.sin(psi)
+    # up: how steep the road climbs along the heading uphill
+    fx, fy = push_x - rolls * vx - weight * up * np.cos(psi - uphill), push_y - rolls * vy + weight * up * np.sin(psi - uphill)
     z[22] += (push_x / weight - z[22]) * DT / .01
     z[23] += (push_y / weight - z[23]) * DT / .01
     turn = spin / (inertia * mass)

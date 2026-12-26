@@ -211,6 +211,15 @@ def drive(job):
         # makes them spin or lock. (Looking back a step: a wheel answers in a few hundredths of a second.)
         o.subject_to(ca.vec(turns[:, 1:] - turns[:, :-1] - DS * spun[:, 1:]) / 5 == 0)
         o.subject_to(ca.vec(pushed) == 0)
+        if "rear_most" in car:
+            half_f, half_r, places = m["track_f"] / 2, m["track_r"] / 2, []
+            for i in range(4):
+                wide = (half_f if i < 2 else half_r) * (1 if i % 2 else -1)
+                along = X[0, :] * ca.cos(X[1, :]) - X[2, :] * wide
+                across = X[0, :] * ca.sin(X[1, :]) + (a if i < 2 else -b) * X[2, :]
+                slip = ((U[0, :] if i < 2 else 0) - ca.atan2(across, along)) / m["peak"]
+                places.append(ca.sqrt(slip ** 2 + stretch(U[3 + i, :]) ** 2 + 1e-4))
+            rubs = ca.vertcat(*places)
         o.subject_to(o.bounded(-1 / m["peak"], ca.vec(U[3:7, :]), 15))
         o.subject_to(o.bounded(-most[first:last], ca.vec(nose), most[first:last]))   # further in is understeer
         if not car["slides"]:
@@ -228,6 +237,11 @@ def drive(job):
             o.subject_to(ca.vec(X[3, :] + s * lean) >= reach - half)
         o.subject_to(o.bounded(4, ca.vec(X[0, :]), 55))
         o.subject_to(o.bounded(-car.get("widest", 0.7), ca.vec(X[1, :]), car.get("widest", 0.7)))
+        for i in np.flatnonzero(car["hang"][first:last]) if "hang" in car else ():      # only to show a style: this much tail out, at least
+            o.subject_to(-X[1, int(i)] * np.sign(car["hang"][first + i]) >= abs(car["hang"][first + i]))
+        if "rear_most" in car:      # only to show a style: the rear tires never past this, whatever they push
+            for i in (2, 3):
+                o.subject_to(rubs[i, :] <= car["rear_most"])
         o.subject_to(o.bounded(-FULL_LOCK, ca.vec(U[0, :]), FULL_LOCK))
         o.subject_to(o.bounded(0, ca.vec(U[1:3, :]), 1))
         turn = U[:, 1:] - U[:, :-1]
