@@ -3,7 +3,7 @@ from chase import *
 def go3(z,j,t0,secs,p,gears,curve,ga,cx,cy,h,k,up,W,F,K,off,row,out,no,every,wt,P,P2,side,follow,near):
     """One driver for secs on, with another car on the road. P: where the other is thought to go; P2: where he goes once he has to
     leave room (side: I am going for the left -1 or the right +1; from the moment my nose is beside his rear wheel)."""
-    lead=.1; N=int(round(secs/DT)); n0=int(round(t0/DT)); per=60/(2*np.pi*.31)*gears*4.55; bad=0.; least=9.; worst=-9.; adv=0.; since=-1.; st=pe=0.; ev=eb=el=0.; s=0.; i=0; close=wt[4] if len(wt)>4 else 0.; brk=wt[5] if len(wt)>5 else 1.; spare=wt[6] if len(wt)>6 else 0.; way=0.      # close: what a wasted metre behind him costs; brk: how much of the old careful distance; spare: share of the speed kept in reserve that he may use to catch up
+    lead=.1; N=int(round(secs/DT)); n0=int(round(t0/DT)); per=60/(2*np.pi*.31)*gears*4.55; bad=0.; least=9.; worst=-9.; adv=0.; since=-1.; st=pe=0.; ev=eb=el=0.; s=0.; i=0; close=wt[4] if len(wt)>4 else 0.; brk=wt[5] if len(wt)>5 else 1.; spare=wt[6] if len(wt)>6 else 0.; way=0.; feel=wt[7] if len(wt)>7 else 0.      # feel: how much he hates a front wheel that stands. close: what a wasted metre behind him costs; brk: how much of the old careful distance; spare: share of the speed kept in reserve that he may use to catch up
     for n in range(N):
         tn=t0+n*DT
         if n%8==0:
@@ -31,6 +31,7 @@ def go3(z,j,t0,secs,p,gears,curve,ga,cx,cy,h,k,up,W,F,K,off,row,out,no,every,wt,
             st=min(max(F[6,i2]+t2*(F[6,i2+1]-F[6,i2])+u0+o0,-.63),.63); pe=F[7,i3]+t3*(F[7,i3+1]-F[7,i3])+u1+o1
             over=abs(f[3])+.82*abs(np.cos(f[4]))+2*abs(np.sin(f[4]))-W[i]/2-.1; worst=max(worst,over)
             bad+=8*DT*(wt[0]*ev*ev+wt[1]*eb*eb+wt[2]*el*el+wt[3]*(max(over,0.)*20)**2+(1000. if abs(f[1])>1.7 else 0.)+(12*max(.5-d,0.))**2)
+            if feel>0 and n>8: bad+=8*DT*feel*min(max(max(row[16],row[17])-1.3,0.),1.)
             g=int(z[28])
             if g>1 and z[29]<=0 and (z[8]+z[9])/2*per[g-1]<7000 and f[0]*per[g-1]<7000: z[28]=g-1
         tc.step(z,np.array([st-(z[35]-tc.STEER_DAMP*z[34])/2500,min(max(pe,0.),1.),min(max(-pe,0.),1.),0.,0.,1.]),p,gears,curve,ga,up[i],row,h[i])
@@ -45,6 +46,7 @@ NOBODY=np.zeros((90,5)); NOBODY[:,3]=-900
 LANES={'four@.95':('left@.95','right@.95'),'grip@.95':('gleft@.95','gright@.95')}
 SIG=np.array([[.05],[.25]]); BEND=[(i,jj,np.sign(d0)) for i,jj,d0 in []]
 class Driver:
+    LIFT=False
     WT=np.array([*WT,3.,.3,.02])      # stays on his bumper: a wasted metre costs, brakes when he does, uses the reserve to catch up (follow.py)
     def __init__(s,name,a,seed,near=.5):
         s.name=name; s.LN=[prep(n) for n in(name,*LANES[name])]; s.KK=[gains(n) for n in(name,*LANES[name])]; s.R=s.LN[0]; s.c=place(s.R,a); s.z=s.c.z; s.row=s.c.row; s.j=a-1; s.s=float(a); s.lat=float(s.R['F'][3][a]); s.out=np.zeros((14000,33)); s.no=0; s.off=np.zeros((2,6)); s.mode=0; s.side=0; s.rng=np.random.default_rng(seed); s.near=near; s.say=[]; s.blocked=-1; s.tick=0; s.why='line'; s.told=False
@@ -106,6 +108,8 @@ class Driver:
         follow=s.adv<0 and s.why=='line'; side={'go':-1 if s.mode==1 else 1,'beside':s.side}.get(s.why,0); P2=s.P2[side or 1]; m=s.off.copy(); sg=np.repeat(SIG,6,1); bst=(1e18,s.off); Am=s.A((s.F,s.K)); s.args=(P2,side,follow)
         for q in range(2):
             C=m+sg*s.rng.standard_normal((40,2,6)); C[0]=m; C[1:8]=m; C[1]=0; C[2:7,1]=np.array([1.5,.8,.4,-.4,-.8])[:,None]; C[7]=0; C[7,1,:3]=1.2
+            if s.LIFT:      # a wheel stands: the foot comes off for a moment and goes back. Only one more thing to try, he decides
+                for w,(base,up) in enumerate(((m,(.9,.2)),(0,(.9,.2)),(0,(.5,.1)),(0,(.9,.6)),(m,(.5,.1)))): C[8+w]=base; C[8+w,1]+=.12*(w>1); C[8+w,1,0]+=up[0]; C[8+w,1,1]+=up[1]
             B=np.array([go3(s.z.copy(),s.j,0.,1.3,*s.c.p,*Am,x,s.jr,s.junk,0,0,s.WT,s.P,P2,side,follow,s.near)[3]+.02*((x/SIG)**2).sum() for x in C]); o=np.argsort(B)
             if B[o[0]]<bst[0]: bst=(B[o[0]],C[o[0]])
             m=C[o[:5]].mean(0); sg=C[o[:5]].std(0)+.1*SIG

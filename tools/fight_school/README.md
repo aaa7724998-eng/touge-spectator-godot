@@ -51,8 +51,12 @@ Road: 1 km of Irohazaka downhill. Node i is metre 700 + 2 i. Six hairpins, turni
 - `pinch10@.95` (4 hairpins, 2 defences, 2 seeds each, from 0.8 m): fast in round the outside, and once the nose is there close up to him instead of
   running wide. Out of the bend still on his bumper instead of 8 to 10 m behind, and past him in the next one. With `pinch0`: 6 passes in 32, 3 of them against a leader
   who covers the inside: the first ever. `rush0/nose0/nose15` from the same gap: 2 in 43
-- In all six passes one front tire of the leader was locked under braking (seen at other braking points too, where nobody was beside him). Not looked into yet
+- In all six passes the leader's front wheels were locked under braking. Why (`lock.py`, `lock_duel.py`): the lap brakes with 97 to 100 % of what locks a wheel,
+  one hair more and it stands, and the driver kept his foot on for 40 m: he looked only at speed and line. Alone he never locks.
+  Tried, NOT yet the default, waiting for the owner's word: he may lift for a moment (`Driver.LIFT`) and hates a standing front wheel (8th number of `WT`: 10).
+  Locked per match: leader 1.8 -> 0.7 s, chaser 1.9 -> 0.3 s. Lifting alone did nothing (1.7). Passes 5 -> 3 of 16, all three with the leader locked up
+  1.4 to 1.5 s, two of them after he had the other car beside him, one with nobody beside him. No car physics was changed
 
 ## Next
-- Why the grip driver locks a front wheel under braking. The next hairpin as a move of its own (inside, from the bumper). Runs with more seeds
+- The next hairpin as a move of its own (inside, from the bumper). Runs with more seeds
 - Defence against the crossover. Double apex. Then a table of who does what, with the seeded rng, nerves, and the port to the game
