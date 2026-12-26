@@ -159,10 +159,10 @@ class Car:
 
 
 class Foot:
-    """A good driver's brake foot. Knows about how hard the car can be braked while it corners this hard, goes there at once,
+    """A good driver's brake foot. Knows about how hard (0.95: with the brakes of an AE86, 0.91 g) the car can be braked while it corners this hard, goes there at once,
     then feels the front tires and gives or takes a little. No computer in the car, and the foot moves no faster than a foot."""
 
-    def __init__(self, full=0.95, knows=0.70, corner_g=0.95, on_s=0.25):
+    def __init__(self, full=0.95, knows=0.95, corner_g=0.95, on_s=0.25):
         self.full, self.knows, self.corner_g, self.on_s = full, knows, corner_g, on_s
         self.at, self.more = 0.0, 0.0
 

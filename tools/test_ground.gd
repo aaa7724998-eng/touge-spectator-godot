@@ -225,7 +225,7 @@ func _draw_panel() -> void:
 		var colour := Color(1.0, 0.25, 0.2) if stands else (Color(0.3, 0.8, 1.0) if use < 0.95 else (Color(0.4, 1.0, 0.4) if use < 1.2 else Color(1.0, 0.55, 0.15)))
 		_panel.draw_circle(at, 9.0 + 26.0 * sqrt(maxf(_row[12 + i], 0.0) / 5000.0), colour)
 		_panel.draw_string(font, at + Vector2(-60, 7), "%d" % int(roundf(_row[12 + i] / 9.81)), HORIZONTAL_ALIGNMENT_CENTER, 120, 19, Color.BLACK)
-		_panel.draw_string(font, at + Vector2(-130 if i % 2 == 0 else 42, 7), "鎖死" if stands else ("抓地" if use < 0.95 else ("極限" if use < 1.2 else "打滑")), HORIZONTAL_ALIGNMENT_RIGHT if i % 2 == 0 else HORIZONTAL_ALIGNMENT_LEFT, 88, 19, colour)
+		_panel.draw_string(font, at + Vector2(-130 if i % 2 == 0 else 42, 7), "抱死" if stands else ("抓地" if use < 0.95 else ("極限" if use < 1.2 else "打滑")), HORIZONTAL_ALIGNMENT_RIGHT if i % 2 == 0 else HORIZONTAL_ALIGNMENT_LEFT, 88, 19, colour)
 	_panel.draw_string(font, Vector2(size.x * 0.5 - 60, top + 171), "公斤", HORIZONTAL_ALIGNMENT_CENTER, 120, 17, Color.WHITE)
 
 
