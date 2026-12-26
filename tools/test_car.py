@@ -130,7 +130,8 @@ def step(z, hands, p, gears, curve, grip_at, up, log):
     z[2] += DT * r
     z[30] += DT
     log[0], log[1], log[2], log[3], log[4] = z[30], z[0], z[1], z[2], speed * 3.6
-    log[5] = np.arctan2(vy, vx) if speed > .3 else 0.0
+    if speed > 1.0:         # which way a car that hardly moves slides says nothing
+        log[5] = np.arctan2(vy, vx)
     log[6], log[7], log[8], log[9], log[10], log[11] = r, steer, gas, max(brake, hand), z[22], z[23]
     log[24], log[25], log[26], log[27] = z[28] + 1, z[18], z[20], hand
 
