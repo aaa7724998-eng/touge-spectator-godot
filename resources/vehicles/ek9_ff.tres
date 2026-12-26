@@ -9,11 +9,11 @@ point_count = 4
 [resource]
 script = ExtResource("1_schema")
 vehicle_id = &"ek9_ff"
-display_name_key = "CAR_EK9"
-chassis_code = "EK9"
-body_color = Color(0.96, 0.82, 0.16, 1)
+display_name_key = "CAR_EG6"
+chassis_code = "EG6"
+body_color = Color(0.74, 0.05, 0.05, 1)
 accent_livery_color = Color(0.12, 0.12, 0.14, 1)
-silhouette_type = &"ek9"
+silhouette_type = &"eg6"
 drivetrain = 1
 mass_kg = 1050.0
 center_of_mass_offset = Vector3(0, -0.33, -0.16)

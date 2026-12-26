@@ -8,7 +8,7 @@ const GLASS_SHADER := preload("res://shaders/car_glass.gdshader")
 const BRAKE_DISC_SHADER := preload("res://shaders/brake_disc_glow.gdshader")
 const HEADLIGHT_CONE_SHADER := preload("res://shaders/headlight_cone.gdshader")
 const BRAKE_LAMP_ON := Color(4.4, 0.14, 0.14)     # above 1 so it glows
-const BRAKE_LAMP_OFF := Color(0.20, 0.02, 0.025)   # unlit red plastic
+const BRAKE_LAMP_OFF := Color(0.40, 0.025, 0.03)   # unlit red plastic
 const WHEEL_R: float = 0.31
 
 static var _bodies: Dictionary = {}   # silhouette -> [builder, meshes]: a body is only grown once
@@ -47,7 +47,7 @@ static func _make_paint(color: Color, second: Color, builder: CarBodyBuilder) ->
 	if float(shape["two_tone"]) > 0.0:
 		mat.set_shader_parameter("split_y", float(shape["two_tone"]) + ground)
 	mat.set_shader_parameter("door", Vector4(builder.at(doors.x), builder.at(doors.y), float(shape["sill"]) + 0.09 + ground, (shape["cowl"] as Vector2).y + 0.02 + ground))
-	mat.set_shader_parameter("bumper", Vector2(float((shape["lamps"] as Array)[2]) - 0.025, float((shape["tails"] as Array)[2]) - 0.035) + Vector2.ONE * ground)
+	mat.set_shader_parameter("bumper", Vector2(float((shape["lamps"] as Array)[2]) - 0.025, builder._bumper_y(false)) + Vector2.ONE * ground)
 	if float(shape["rear_door"]) > 0.0:
 		mat.set_shader_parameter("back_door", builder.at(shape["rear_door"]))
 	mat.set_shader_parameter("bonnet", Vector4(float(shape["width"]) * 0.39, builder.at(0.24), builder.at((shape["cowl"] as Vector2).x - 0.03), builder.at((shape["glass_end"] as Vector2).x + 0.03)))
@@ -88,6 +88,8 @@ static func build_car_visuals(spec: VehicleSpec) -> Dictionary:
 		if skin != CarBodyBuilder.Part.PAINT and skin != CarBodyBuilder.Part.GLASS and skin != CarBodyBuilder.Part.SECOND:
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(part)
+
+	_add_lettering(root, builder)
 
 	# Headlights & twin additive cones
 	var hl_rig := Node3D.new()
@@ -220,3 +222,33 @@ static func _add_box(parent: Node3D, node_name: String, size: Vector3, pos: Vect
 	mi.material_override = mat
 	parent.add_child(mi)
 	return mi
+
+
+## Team names on the doors and numbers on the plates.
+static func _add_lettering(root: Node3D, builder: CarBodyBuilder) -> void:
+	for mark: Array in builder.shape["marks"]:
+		for side: float in [-1.0, 1.0]:
+			var label := _add_text(root, mark[0], mark[3], mark[4])
+			label.transform = builder.get_side_spot(mark[1], mark[2], side)
+	for front: bool in [true, false]:
+		if String(builder.shape["plate"]).is_empty():
+			continue
+		var label := _add_text(root, builder.shape["plate"], 0.082, Color(0.02, 0.16, 0.08))
+		label.position = builder.get_plate_spot(front) + Vector3(0.0, 0.0, -0.003 if front else 0.003)
+		label.rotation.y = PI if front else 0.0
+
+
+static func _add_text(root: Node3D, text: String, high_m: float, color: Color) -> Label3D:
+	var label := Label3D.new()
+	label.text = text
+	label.font = preload("res://assets/fonts/NotoSansTC-Bold.otf")
+	label.font_size = 64
+	label.outline_size = 0
+	label.pixel_size = high_m / 64.0
+	label.modulate = color
+	label.shaded = true
+	label.double_sided = false
+	label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	label.visibility_range_end = 45.0
+	root.add_child(label)
+	return label

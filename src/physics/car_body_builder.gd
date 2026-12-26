@@ -9,7 +9,9 @@ const GROUND_Y: float = -0.31        # the wheels stand on y = 0 of the model: t
 const ARCH_R: float = 0.355
 const STATION_M: float = 0.09
 const CREASE: float = 0.80           # cosine: faces that meet at more than 37 degrees keep a sharp edge
-const ACROSS: int = 5                # columns of a half nose or tail
+const ACROSS: int = 7                # columns of a half nose or tail
+const BUMPER_M: float = 0.045        # how far the bumpers stand out
+const BUMPER_EDGE_M: float = 0.022
 
 enum Part { PAINT, GLASS, TRIM, LAMP, TAIL, AMBER, CHROME, SECOND }
 
@@ -79,7 +81,7 @@ func _plan_x(z: float) -> float:
 	var tuck: float = shape["tuck"]
 	var front := clampf(z / 0.85, 0.0, 1.0)
 	var back := clampf((_length - z) / 0.75, 0.0, 1.0)
-	var draw := lerpf(tuck, 1.0, sin(front * PI * 0.5)) * lerpf(lerpf(tuck, 1.0, 0.35), 1.0, sin(back * PI * 0.5))
+	var draw := lerpf(tuck, 1.0, sin(front * PI * 0.5)) * lerpf(float(shape["tail_tuck"]), 1.0, sin(back * PI * 0.5))
 	return _half * draw
 
 
@@ -94,7 +96,14 @@ func _end_shift(x: float, y: float, z: float, front: bool) -> float:
 	var top := float(shape["nose"]) if front else float(shape["tail"])
 	var up := clampf((y - 0.44) / maxf(top - 0.44, 0.05), 0.0, 1.0)
 	var lean := lerpf(0.05, 0.15 if front else 0.09, shape["round"]) * up * up + 0.05 * clampf((0.36 - y) / 0.18, 0.0, 1.0)
-	return (bow + lean) * fade * (1.0 if front else -1.0)
+	var edge := _bumper_y(front)
+	var out := BUMPER_M * (1.0 - smoothstep(edge - BUMPER_EDGE_M, edge, y)) * smoothstep(0.17, 0.28, y)
+	return ((bow + lean) * fade - out * fade * fade) * (1.0 if front else -1.0)
+
+
+## Top edge of the bumper. The paint shader draws its gap at the same height.
+func _bumper_y(front: bool) -> float:
+	return float((shape["lamps"] as Array)[2]) - 0.025 if front else float(shape["tail_bumper"]) if float(shape["tail_bumper"]) > 0.0 else float((shape["tails"] as Array)[2]) - 0.035
 
 
 func _put(x: float, y: float, z: float) -> Vector3:
@@ -148,14 +157,60 @@ func _section(z: float) -> PackedVector2Array:
 	for axle in _axles:
 		var off := absf(z - axle)
 		var swell := clampf(1.0 - maxf(off - ARCH_R * 0.7, 0.0) / 0.34, 0.0, 1.0)
-		swell = swell * swell * (3.0 - 2.0 * swell) * float(shape["flare"])
+		swell = swell * swell * (3.0 - 2.0 * swell) * float(shape["flare"]) * (float(shape["hips"]) if axle == _axles[1] else 1.0)
 		for i in range(5):
 			points[i].x += swell * [1.0, 1.0, 0.85, 0.45, 0.12][i]
 		if off < ARCH_R:
 			var rim := -GROUND_Y + sqrt(ARCH_R * ARCH_R - off * off)
 			for i in range(4):
 				points[i].y = maxf(points[i].y, minf(rim + i * 0.012, belt - 0.02 + i * 0.004))
-	return points
+	return _refine(points, _bumper_y(z < _length * 0.5))
+
+
+## More rows up the side, two of them on the edge of the bumper so that it gets a sharp step.
+func _refine(points: PackedVector2Array, bumper: float) -> PackedVector2Array:
+	var heights: Array[float] = [bumper, bumper - BUMPER_EDGE_M, lerpf(bumper, points[4].y, 0.5)]
+	for i in range(5):
+		heights.append(points[i].y)
+	for i in range(heights.size()):
+		heights[i] = clampf(heights[i], points[0].y, points[4].y)
+	heights.sort()
+	var out := PackedVector2Array()
+	for y in heights:
+		var k := 0
+		while k < 3 and points[k + 1].y < y:
+			k += 1
+		out.append(points[k].lerp(points[k + 1], clampf((y - points[k].y) / maxf(points[k + 1].y - points[k].y, 0.0001), 0.0, 1.0)))
+	for i in range(5, points.size()):
+		out.append(points[i])
+	return out
+
+
+## A spot on the skin of the side, and how far the skin leans inwards there.
+func get_side_spot(z: float, y: float, side: float) -> Transform3D:
+	var rows := _section(z)
+	var k := 0
+	while k < 6 and rows[k + 1].y < y:
+		k += 1
+	var x := lerpf(rows[k].x, rows[k + 1].x, clampf((y - rows[k].y) / maxf(rows[k + 1].y - rows[k].y, 0.001), 0.0, 1.0))
+	return Transform3D(Basis(Vector3.UP, PI * 0.5 * side), Vector3((x + 0.006) * side, y + GROUND_Y, at(z)))
+
+
+## Where the number plates are: the middle of their face, on the front or the rear. They are flat, the car is not.
+func get_plate_spot(front: bool) -> Vector3:
+	var y := 0.44 if front else float(shape["plate_y"])
+	var z := 0.0 if front else _length
+	var out := -INF
+	for off: float in [-0.05, 0.05]:
+		out = maxf(out, absf(_put(0.0, y + off, z).z))
+	return Vector3(0.0, y + GROUND_Y, (out + 0.028) * (-1.0 if front else 1.0))
+
+
+func _add_plate(front: bool) -> void:
+	var spot := get_plate_spot(front)
+	var into := 1.0 if front else -1.0
+	_add_box(Part.TRIM, spot + Vector3(0.0, 0.0, 0.045 * into), Vector3(0.37, 0.125, 0.07))
+	_add_box(Part.CHROME, spot + Vector3(0.0, 0.0, 0.011 * into), Vector3(0.34, 0.10, 0.02))
 
 
 func _build_shell() -> void:
@@ -277,7 +332,7 @@ func _build_cabin() -> void:
 # --- Face and back ---------------------------------------------------------------------------------------
 
 ## A panel lying on the nose or the tail. Corners as (share of half the width, height), inner first.
-func _add_patch(skin: Part, front: bool, x0: float, x1: float, y0: float, y1: float, proud: float, slant: float = 0.0) -> void:
+func _add_patch(skin: Part, front: bool, x0: float, x1: float, y0: float, y1: float, proud: float, slant: float = 0.0, taper: float = 0.0) -> void:
 	var z := 0.0 if front else _length
 	var wide := _plan_x(z)
 	var mirror: Array[float] = [-1.0, 1.0]
@@ -291,7 +346,8 @@ func _add_patch(skin: Part, front: bool, x0: float, x1: float, y0: float, y1: fl
 			for c in range(7):
 				var t := c / 6.0
 				var x := lerpf(from, x1, t)
-				var y := lerpf(y0 - slant * (1.0 - t), y1 - slant * (1.0 - t), r / 3.0)
+				var low := y0 - slant * (1.0 - t)
+				var y := lerpf(low, lerpf(y1 - slant * (1.0 - t), low, taper * (1.0 - t)), r / 3.0)
 				var p := _put(x * wide * side, y, z)
 				p.z += -proud if front else proud
 				line.append(p)
@@ -299,18 +355,18 @@ func _add_patch(skin: Part, front: bool, x0: float, x1: float, y0: float, y1: fl
 		_add_grid(skin, grid, (side > 0.0) == front)
 
 
-## A round lamp on the tail (or nose).
-func _add_disc(skin: Part, front: bool, x: float, y: float, radius: float, proud: float) -> void:
+## A round or oval lamp on the tail (or nose), size in metres.
+func _add_oval(skin: Part, front: bool, x: float, y: float, wide_m: float, high_m: float, proud: float) -> void:
 	var z := 0.0 if front else _length
 	var wide := _plan_x(z)
 	for side: float in [-1.0, 1.0]:
 		var middle := _put(x * wide * side, y, z)
-		middle.z += -proud if front else proud
-		for k in range(16):
+		middle.z += -proud - 0.006 if front else proud + 0.006
+		for k in range(20):
 			var points: Array[Vector3] = []
 			for step in [k, k + 1]:
-				var angle: float = step * TAU / 16.0
-				var p := _put(x * wide * side + cos(angle) * radius, y + sin(angle) * radius, z)
+				var angle: float = step * TAU / 20.0
+				var p := _put(x * wide * side + cos(angle) * wide_m, y + sin(angle) * high_m, z)
 				p.z += -proud if front else proud
 				points.append(p)
 			_add_quad(skin, middle, points[0], points[1], points[1], not front)
@@ -333,32 +389,35 @@ func _build_front() -> void:
 		_add_patch(Part.CHROME, true, 0.0, float(grille[1]) * 0.12, lerpf(grille[2], grille[3], 0.30), lerpf(grille[2], grille[3], 0.75), 0.014)
 	_add_patch(Part.TRIM, true, 0.0, intake[1], intake[2], intake[3], 0.004)
 	_add_patch(Part.TRIM, true, float(intake[1]) + 0.06, 0.93, float(intake[2]) + 0.01, float(intake[3]) - 0.03, 0.004)
-	_add_patch(Part.CHROME, true, 0.0, 0.20, 0.415, 0.505, 0.022)   # number plate
+	if shape["cooler"]:
+		_add_patch(Part.CHROME, true, 0.0, float(intake[1]) * 0.86, float(intake[2]) + 0.03, float(intake[3]) - 0.055, 0.007)
+	for fog: Array in shape["fogs"]:
+		_add_oval(Part.TRIM, true, fog[0], fog[1], float(fog[2]) * 1.22, float(fog[2]) * 1.22, 0.008)
+		_add_oval(Part.LAMP if fog[3] else Part.AMBER, true, fog[0], fog[1], fog[2], fog[2], 0.022)
+	_add_plate(true)
+	# The lip under the bumper
+	var lip_y: float = float(shape["sill"]) + 0.045
+	var grid: Array[PackedVector3Array] = []
+	for c in range(-ACROSS, ACROSS + 1):
+		var x := _plan_x(0.0) * 0.98 * c / ACROSS
+		var base := _put(x, 0.22, 0.0)
+		grid.append(PackedVector3Array([Vector3(base.x, lip_y + GROUND_Y + 0.02, base.z + 0.02), Vector3(base.x, lip_y + GROUND_Y, base.z - 0.05), Vector3(base.x, lip_y + GROUND_Y - 0.035, base.z - 0.045), Vector3(base.x, lip_y + GROUND_Y - 0.04, base.z + 0.10)]))
+	_add_grid(Part.TRIM, grid, true)
 
 
 func _build_rear() -> void:
-	var tails: Array = shape["tails"]
-	var x0: float = tails[0]
-	var x1: float = tails[1]
-	var y0: float = tails[2]
-	var y1: float = tails[3]
-	match String(shape["tail_kind"]):
-		"round":
-			var radius := (y1 - y0) * 0.5
-			_add_patch(Part.TRIM, false, x0 - 0.04, x1 + 0.03, y0 - 0.012, y1 + 0.012, 0.004)
-			_add_disc(Part.TAIL, false, x1 - 0.10, (y0 + y1) * 0.5, radius, 0.012)
-			_add_disc(Part.TAIL, false, x0 + 0.08, (y0 + y1) * 0.5, radius * 0.86, 0.012)
-		"wide":
-			_add_patch(Part.TRIM, false, 0.0, x1 + 0.02, y0 - 0.02, y1 + 0.02, 0.004)
-			_add_patch(Part.TAIL, false, 0.40, x1, y0, y1, 0.012)
-		_:
-			_add_patch(Part.TRIM, false, x0 - 0.02, x1 + 0.012, y0 - 0.014, y1 + 0.014, 0.004)
-			_add_patch(Part.TAIL, false, lerpf(x0, x1, 0.30), x1, y0, y1, 0.012)
-			_add_patch(Part.AMBER, false, x0, lerpf(x0, x1, 0.26), y0, y1, 0.012)
-	_add_patch(Part.CHROME, false, 0.0, 0.20, 0.50, 0.59, 0.020)
+	for piece: Array in shape["tail_art"]:
+		var skin: Part = piece[0]
+		var proud: float = [0.004, 0.012, 0.018][int(piece[6])]
+		if String(piece[1]) == "oval":
+			_add_oval(skin, false, piece[2], piece[3], piece[4], piece[5], proud)
+		else:
+			_add_patch(skin, false, piece[2], piece[3], piece[4], piece[5], proud, piece[7] if piece.size() > 7 else 0.0, piece[8] if piece.size() > 8 else 0.0)
+	_add_plate(false)
 	_add_patch(Part.TRIM, false, 0.0, 0.80, 0.21, 0.29, 0.006)
-	var pipe := _put(_half * 0.56, 0.25, _length)
-	_add_tube(Part.CHROME, pipe + Vector3(0.0, 0.0, -0.10), 0.048, 0.18)
+	for side: float in ([1.0] if int(shape["pipes"]) == 1 else [1.0, -1.0]):
+		var pipe := _put(_half * 0.56 * side, 0.25, _length)
+		_add_tube(Part.CHROME, pipe + Vector3(0.0, 0.0, -0.10), 0.055, 0.19)
 
 
 func _build_extras() -> void:
@@ -375,6 +434,11 @@ func _build_extras() -> void:
 		for side: float in [-1.0, 1.0]:
 			var z := cowl.x * 0.52
 			_add_box(Part.TRIM, Vector3(_half * 0.36 * side, _deck_y(z) + GROUND_Y + 0.001, at(z)), Vector3(0.26, 0.012, 0.14))
+	# Skirts between the wheels
+	var from := _axles[0] + ARCH_R + 0.03
+	var to := _axles[1] - ARCH_R - 0.03
+	for side: float in [-1.0, 1.0]:
+		_add_box(Part.TRIM, Vector3(_half * 0.955 * side, float(shape["sill"]) + 0.012 + GROUND_Y, at((from + to) * 0.5)), Vector3(0.09, 0.055, to - from), 0.012)
 	_build_wing()
 
 
@@ -388,7 +452,7 @@ func _build_wing() -> void:
 	var wide := _plan_x(_length - reach) * (0.90 if kind == "lip" else 0.96)
 	var z := _length - reach
 	var y := tail + up
-	var skin := Part.PAINT if kind == "lip" else Part.SECOND
+	var skin := Part.SECOND if shape["wing_second"] else Part.PAINT
 	_add_blade(skin, y, z, wide, 0.20 if kind == "lip" else 0.24, 0.030)
 	if kind == "twin":
 		_add_blade(skin, y - 0.13, z + 0.01, wide * 0.92, 0.16, 0.022)

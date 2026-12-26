@@ -87,21 +87,21 @@ RIVALRY_CHALLENGE_DESC,%s 向 %s 下戰帖！\n地點：%s（%s）· 賽制：%s
 RIVALRY_REASON_REVENGE,宿敵復仇戰,RIVAL REVENGE
 RIVALRY_REASON_TURF,地主防衛戰,HOME TURF DEFENSE
 RIVALRY_REASON_STREAK,連勝踢館戰,WIN STREAK CHALLENGE
-DRIVER_FUJIWARA,藤原拓海風,Takumi Style
+DRIVER_FUJIWARA,藤原拓海,Takumi Fujiwara
 DRIVER_FUJIWARA_NICK,秋名山白色幽靈,White Ghost of Akina
-DRIVER_NAKAZATO,中里毅風,Takeshi Style
+DRIVER_NAKAZATO,中里毅,Takeshi Nakazato
 DRIVER_NAKAZATO_NICK,黑夜抓地戰神,Midnight Grip Ace
-DRIVER_SHINGO,庄司慎吾風,Shingo Style
+DRIVER_SHINGO,庄司慎吾,Shingo Shoji
 DRIVER_SHINGO_NICK,紅蓮膠帶死鬥,Civic Street Fighter
-DRIVER_KOGASHIWA,小柏魁風,Kai Style
+DRIVER_KOGASHIWA,小柏魁,Kai Kogashiwa
 DRIVER_KOGASHIWA_NICK,伊呂波空降刺客,Mid-Engine Jumper
-DRIVER_RYOSUKE,高橋涼介風,Ryosuke Style
+DRIVER_RYOSUKE,高橋涼介,Ryosuke Takahashi
 DRIVER_RYOSUKE_NICK,赤城的白色彗星,White Comet of Akagi
-DRIVER_KEISUKE,高橋啟介風,Keisuke Style
+DRIVER_KEISUKE,高橋啟介,Keisuke Takahashi
 DRIVER_KEISUKE_NICK,黃色油門魔術師,Yellow Throttle Wizard
-DRIVER_KYOICHI,須藤京一風,Kyoichi Style
+DRIVER_KYOICHI,須藤京一,Kyoichi Sudo
 DRIVER_KYOICHI_NICK,四驅帝王,AWD Emperor
-DRIVER_KIYOJI,岩城清次風,Kiyoji Style
+DRIVER_KIYOJI,岩城清次,Kiyoji Iwaki
 DRIVER_KIYOJI_NICK,馬力狂徒,Horsepower Brawler
 TEAM_AKINA_STARS,秋名速星隊,Akina Speed Stars
 TEAM_NIGHT_KIDS,妙義夜遊神,Myogi Night Kids
@@ -110,7 +110,7 @@ TEAM_EMPEROR,皇帝車隊,Team Emperor
 TEAM_IROHA,伊呂波獨行俠,Irohazaka Loner
 CAR_AE86,AE86 Sprinter Trueno (FR),AE86 Sprinter Trueno (FR)
 CAR_R32,BNR32 Skyline GT-R (4WD),BNR32 Skyline GT-R (4WD)
-CAR_EK9,Civic Type R EK9 (FF),Civic Type R EK9 (FF)
+CAR_EG6,Civic SiR-II EG6 (FF),Civic SiR-II EG6 (FF)
 CAR_SW20,MR2 GT-S SW20 (MR),MR2 GT-S SW20 (MR)
 CAR_FC3S,RX-7 FC3S (FR),RX-7 FC3S (FR)
 CAR_FD3S,RX-7 FD3S (FR),RX-7 FD3S (FR)
