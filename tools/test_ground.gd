@@ -4,7 +4,7 @@ extends Node3D
 ## Args: --tests=file.json   [{"title", "note", "marks": [[x, y], ...], "log": [[t, x, y, heading, km/h, slip, turning, steer,
 ## gas, brake, g ahead, g sideways, load x4 (N), slide x4 (1 = 100 %), wheel speed x4 (m/s), gear, nose down, leaning left,
 ## hand brake (may be missing)], ...],
-## "arrows": show where the front wheels point and where the nose goes. "side": seen from the side. "edges": [[[x, y], ...], ...] (lines on the ground)}]   x ahead, y right, angles in rad.
+## "above": [x, y, height, heading of what is up in the picture] of a camera that looks straight down and stays there. "arrows": show where the front wheels point and where the nose goes. "side": seen from the side. "edges": [[[x, y], ...], ...] (lines on the ground)}]   x ahead, y right, angles in rad.
 ## The body stands as the springs say, nothing is exaggerated.
 
 const ZOOM: float = 2.4
@@ -171,6 +171,10 @@ func _process(delta: float) -> void:
 	if _tests[_which].has("side"):      # from beside the car: how the body stands
 		_camera.position = _car.position + beside * 13.5 + Vector3.UP * 1.4
 		_camera.look_at(_car.position + Vector3.UP * 0.6)
+	if _tests[_which].has("above"):     # a camera that stays where it is: the only one that shows how the whole car slides
+		var over: Array = _tests[_which]["above"]
+		_camera.position = Vector3(over[1], over[2], -float(over[0]))
+		_camera.rotation = Vector3(-PI / 2.0, -float(over[3]), 0.0)
 	_panel.queue_redraw()
 
 
@@ -194,6 +198,18 @@ func _draw_trail() -> void:
 				for corner: Vector3 in [before - beside, before + beside, at + beside, before - beside, at + beside, at - beside]:
 					_trail.surface_add_vertex(corner)
 			before = at
+	if _tests[_which].has("above"):     # where the car was every 0.3 s, the nose in red
+		for k in range(0, last, int(0.3 / step)):
+			var r: Array = log[k]
+			var corners: Array[Vector3] = []
+			for spot: Vector2 in [Vector2(2.0, -0.8), Vector2(2.0, 0.8), Vector2(-2.1, 0.8), Vector2(-2.1, -0.8)]:
+				corners.append(Vector3(r[2] + spot.x * sin(r[3]) + spot.y * cos(r[3]), 0.04, -(r[1] + spot.x * cos(r[3]) - spot.y * sin(r[3]))))
+			for i in range(4):
+				var next := corners[(i + 1) % 4]
+				var thick := (next - corners[i]).normalized().cross(Vector3.UP) * (0.14 if i == 0 else 0.05)
+				_trail.surface_set_color(Color(1.0, 0.2, 0.15) if i == 0 else Color(0.5, 0.9, 1.0))
+				for corner: Vector3 in [corners[i] - thick, corners[i] + thick, next + thick, corners[i] - thick, next + thick, next - thick]:
+					_trail.surface_add_vertex(corner)
 	if _tests[_which].has("arrows"):      # from the front axle: yellow = where the wheels point, white = where the nose really goes
 		var speed := _row[4] / 3.6
 		var goes := atan2(speed * sin(_row[5]) + 1.13 * _row[6], speed * cos(_row[5])) if speed > 2.0 else _row[7]
