@@ -1,0 +1,296 @@
+diff --git a/src/ai/ai_driver_brain.gd b/src/ai/ai_driver_brain.gd
+index f6aec1e..21d6d03 100644
+--- a/src/ai/ai_driver_brain.gd
++++ b/src/ai/ai_driver_brain.gd
+@@ -61,6 +61,10 @@ const FF_HANDBRAKE_S: float = 0.25
+ const FF_PULL_S: float = 0.7
+ const FF_HANDBRAKE_MAX_SLOPE: float = 0.03  # climbing, the loaded rear will not let go: just slow down
+ const FF_HANDBRAKE_REST_S: float = 9.0
++const WHEELSPIN_FELT: float = 0.14         # the driven wheels hold most at this much too fast (100 %) ...
++const WHEELSPIN_MUCH: float = 0.40
++const WHEELSPIN_EASE: float = 0.7          # ... and beyond it the right foot gives this much back
++const LEAST_BRAKE: float = 0.15
+ const UNDERSTEER_FELT: float = 0.35
+ const LEADER_READ_S: float = 1.0          # how far ahead an attacker reads where the leader is going
+ const DRIFT_BLOCK_ANGLE_DEG: float = 2.0   # drift drivers put the whole car across the inside
+@@ -788,6 +792,9 @@ func _physics_process(delta: float) -> void:
+ 		vehicle.drive_room = maxf(vehicle.drive_room, 1.0 - smoothstep(0.0, EDGE_LOOSE_DEG, extra))
+ 	# Out of a bend a good driver feeds in only the power the tires have left over from cornering.
+ 	throttle = minf(throttle, maxf(vehicle.drive_room, 0.4 if _pull_straight_s > 0.0 else 0.15))
++	# Feet feel what the wheels do: ease off when they spin up, and brake just short of locking them.
++	throttle *= 1.0 - WHEELSPIN_EASE * smoothstep(WHEELSPIN_FELT, WHEELSPIN_MUCH, vehicle.wheelspin)
++	brake = minf(brake, maxf(vehicle.brake_room, LEAST_BRAKE))
+ 
+ 	# Being carried towards the barrier: lift, and the car tucks back in.
+ 	# (Not towards the inside of a slide: there, lifting only gives the tail more grip to cut in with.)
+diff --git a/src/physics/drivetrain_solver.gd b/src/physics/drivetrain_solver.gd
+index 9e9cedc..8e89135 100644
+--- a/src/physics/drivetrain_solver.gd
++++ b/src/physics/drivetrain_solver.gd
+@@ -33,6 +33,11 @@ func settle(spec: VehicleSpec, speed_mps: float) -> void:
+ 	current_rpm = maxf(spec.idle_rpm, wheel_rpm * spec.gear_ratios[current_gear - 1])
+ 
+ 
++## From the engine to the wheels, in the gear it is in (or another one).
++func get_ratio(spec: VehicleSpec, gear: int = 0) -> float:
++	return spec.gear_ratios[clampi((gear if gear > 0 else current_gear) - 1, 0, spec.gear_ratios.size() - 1)] * spec.final_drive_ratio
++
++
+ func step(spec: VehicleSpec, speed_mps: float, throttle: float, dt: float, wheelspin: float = 0.0) -> Dictionary:
+ 	if spec == null:
+ 		return {"total_drive_force_n": 0.0, "front_ratio": 0.0, "rpm": 1000.0, "gear": 1, "boost": 0.0}
+@@ -43,14 +48,15 @@ func step(spec: VehicleSpec, speed_mps: float, throttle: float, dt: float, wheel
+ 
+ 	var abs_speed := maxf(0.0, speed_mps)
+ 	var wheel_rpm := (abs_speed / (TAU * WHEEL_RADIUS_M)) * 60.0
+-	var target_rpm := wheel_rpm * gear_ratio * spec.final_drive_ratio * (1.0 + wheelspin)  # sliding wheels keep the revs up
++	var target_rpm := wheel_rpm * gear_ratio * spec.final_drive_ratio * (1.0 + wheelspin)  # the engine turns with the driven wheels
+ 	# Pulling away, the clutch slips and the engine is held where it has power.
+ 	target_rpm = maxf(spec.idle_rpm + throttle * (3400.0 if current_gear == 1 else 1600.0), target_rpm)
+ 	current_rpm = clampf(lerpf(current_rpm, target_rpm, clampf(dt * 14.0, 0.0, 1.0)), spec.idle_rpm, spec.redline_rpm)
+ 
+ 	# Automatic racing transmission shift logic
++	# The road decides the gear, not a wheel that spins: nobody shifts up because the tires have let go.
+ 	if _shift_cooldown <= 0.0:
+-		if current_rpm >= spec.shift_up_rpm and current_gear < ratio_count:
++		if current_rpm >= spec.shift_up_rpm and wheel_rpm * gear_ratio * spec.final_drive_ratio >= spec.shift_up_rpm * 0.99 and current_gear < ratio_count:
+ 			current_gear += 1
+ 			_shift_cooldown = 0.18
+ 		elif current_rpm <= spec.shift_down_rpm and (current_gear > 2 or (current_gear == 2 and speed_mps < FIRST_GEAR_BELOW_MPS)):
+diff --git a/src/physics/simcade_tire_model.gd b/src/physics/simcade_tire_model.gd
+index ebc4051..55b6ebd 100644
+--- a/src/physics/simcade_tire_model.gd
++++ b/src/physics/simcade_tire_model.gd
+@@ -99,12 +99,12 @@ const LOAD_SENSITIVITY: float = 0.20        # pressed harder, rubber grips less
+ ## Between sticking and sliding there is a third state: part of the rubber under the tire already slides
+ ## while the rest still bites. That is where a tire holds most. It is a narrow place, and it can only be
+ ## reached by letting the tire slip more than a careful driver likes.
+-const KINETIC: float = 0.86                 # a tire that only slides holds this much of the most
++const KINETIC: float = 0.78                 # a tire that only slides holds this much of the most
+ const PEAK_SLIP_RAD: float = 0.1396         # 8 degrees: all of the static friction, 100 %. Until here it is grip. A road tire on a
+                                             # mountain; a racing slick would be there at 5, and the worse the tire the later
+ const EDGE_FROM: float = 1.0                # times that. Beyond it the tire slides, and on a clean road it holds a little
+-const EDGE_TO: float = 1.0                  # less with every degree: 1 % at 12 degrees, 3 % at 15, all of KINETIC at 32
+-const FULL_SLIDE: float = 4.0
++const EDGE_TO: float = 1.0                  # less with every degree: 4 % at 12 degrees, 9 % at 15, all of KINETIC at 24
++const FULL_SLIDE: float = 3.0
+ const EDGE_RISE: float = 2.0
+ const TRACK_M: float = 1.46
+ 
+@@ -140,6 +140,16 @@ static func get_force(grip_n: float, asked_n: float, slip: float) -> Vector2:
+ 	return Vector2(along, -side)
+ 
+ 
++## One contact patch, one slide. spin: how much too fast (+) or too slowly (-) the wheel turns, slip: how far it is
++## dragged sideways, both in peaks. The tire pushes against the way it slides, so a wheel that spins on the gas or
++## drags on the brakes has that much less left to hold the car in the bend: that is where power oversteer comes from.
++## Returns (along the wheel, sideways).
++static func get_slide_force(grip_n: float, spin: float, slip: float) -> Vector2:
++	var slide := sqrt(spin * spin + slip * slip + 0.0001)
++	var hold := grip_n * get_side_share(slide) / slide
++	return Vector2(hold * spin, -hold * slip)
++
++
+ ## 0 = the tire holds, 1 = it slides.
+ static func get_slide_amount(slip: float) -> float:
+ 	return smoothstep(EDGE_FROM, 2.2, absf(slip))
+diff --git a/src/physics/touge_vehicle.gd b/src/physics/touge_vehicle.gd
+index 6f90065..c75dac6 100644
+--- a/src/physics/touge_vehicle.gd
++++ b/src/physics/touge_vehicle.gd
+@@ -41,7 +41,10 @@ const ROLLING_LOSS: float = 0.06      # share of the speed lost per second to ev
+ const MAX_STEER_DEG: float = 32.0
+ const GRAVITY: float = 9.81
+ const SLIPSTREAM_ACCEL: float = 1.6
+-const SLIDE_WHEELSPIN: float = 0.28        # spinning wheels keep the revs up
++const WHEEL_KG: float = 9.0                 # what a wheel weighs against being spun up, at the tread
++const ENGINE_KG: float = 104.0             # and the engine behind it in second gear, all driven wheels together
++const LSD_PRELOAD_N: float = 150.0         # push a limited slip always carries over to the slower wheel ...
++const LSD_BITES_MPS: float = 0.4           # ... and how soon its plates bite
+ const WORN_WARNING: float = 0.75
+ const LOAD_TRANSFER_LAG: float = 9.0        # the body takes a moment to lean
+ const YAW_INERTIA_PER_KG: float = 1.55      # solid box, m*(w²+l²)/12
+@@ -95,7 +98,9 @@ var lateral_offset_m: float = 0.0
+ var current_curvature: float = 0.0
+ var current_slope: float = 0.0
+ var current_sector: TrackSector = null
+-var _wheel_spin_rad: float = 0.0
++var _wheel_turned_rad: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
++var _wheel_mps: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])   # speed of each tread: every wheel turns by itself
++var wheelspin: float = 0.0          # driven wheels against the road, 0.15 = turning 15 % too fast
+ var _visual_roll: float = 0.0
+ var _visual_pitch: float = 0.0
+ var _last_brake_warn_time: float = -20.0
+@@ -119,6 +124,7 @@ var full_drive_n: float = 1000.0    # push at the wheels with the pedal to the f
+ var _tire_push_g: float = 0.0       # smoothed, moves weight between the axles
+ var _tire_side_g: float = 0.0       # smoothed, moves weight to the outer wheels
+ var drive_room: float = 1.0         # throttle the driven tires can take on top of the cornering
++var brake_room: float = 1.0         # how far the brake may go down before a whole axle locks, on top of the cornering
+ var grip_use: float = 0.0           # 0..1+, how much of the tires is spoken for (busiest axle)
+ var _worn_warned: Array[bool] = [false, false]
+ var wall_recovery_s: float = 0.0     # > 0 while the driver gathers the car up after a hit
+@@ -342,9 +348,12 @@ func place_on_track(dist_m: float, lat_offset_m: float) -> void:
+ 	following = 0.0
+ 	_tire_push_g = 0.0
+ 	_tire_side_g = 0.0
++	_wheel_mps.fill(0.0)
++	wheelspin = 0.0
+ 	rear_side_n = 0.0
+ 	grip_use = 0.0
+ 	drive_room = 1.0
++	brake_room = 1.0
+ 	drive_accel = 0.0
+ 	target_slip_rate_deg = 0.0
+ 	front_slide = 0.0
+@@ -443,7 +452,7 @@ func _physics_process(delta: float) -> void:
+ 	road_slope = track_query.sample_slope_at(track_progress_m) if track_query != null else 0.0
+ 
+ 	# Drivetrain step
+-	var dt_out := drivetrain.step(vehicle_spec, forward_speed, throttle_input, delta, SLIDE_WHEELSPIN * rear_slide * throttle_input * (1.0 - vehicle_spec.front_torque_ratio))
++	var dt_out := drivetrain.step(vehicle_spec, forward_speed, throttle_input, delta, maxf(wheelspin, 0.0))
+ 	var front_torque_ratio: float = float(dt_out["front_ratio"])
+ 	var total_drive_force: float = float(dt_out["total_drive_force_n"]) * tires.get_drive_wear_mult(front_torque_ratio)
+ 	if reversing:
+@@ -475,7 +484,14 @@ func _physics_process(delta: float) -> void:
+ 	var rear_slip := 0.0
+ 	var peak_use := 0.0
+ 	var room := 1.0
++	var room_to_brake := 1.0
+ 	var pushed_n := 0.0
++	var driven := Vector2.ZERO        # how much too fast the driven wheels turn, how many there are
++	var room_n := Vector2.ZERO        # what the tires of each axle could still push with on top of the cornering
++	var engine_kg := ENGINE_KG * pow(drivetrain.get_ratio(vehicle_spec) / drivetrain.get_ratio(vehicle_spec, 2), 2.0)
++	var is_awd := vehicle_spec.front_torque_ratio > 0.01 and vehicle_spec.front_torque_ratio < 0.99
++	var driven_kg := WHEEL_KG + engine_kg / (4.0 if is_awd else 2.0)
++	var before := _wheel_mps.duplicate()
+ 	var front_sliding := 0.0
+ 	var rear_sliding := 0.0
+ 	var grips := Vector2.ZERO
+@@ -522,39 +538,45 @@ func _physics_process(delta: float) -> void:
+ 		var lean := (front_rolled if is_front else rear_rolled) * (1.0 if i % 2 == 0 else -1.0)
+ 		var load_n := maxf((front_load if is_front else rear_load) * 0.5 + lean, 0.0)
+ 		var grip_n := load_n * SimcadeTireModel.get_mu(load_n, vehicle_spec.front_tire_load_n if is_front else vehicle_spec.rear_tire_load_n)
+-		# Limited slip and a feeling foot on the brake: the wheel that carries more gets more of the force. (Shared out
+-		# evenly, the light inside wheel spins or locks and takes the axle's cornering grip with it.)
+-		var other_n := maxf((front_load if is_front else rear_load) * 0.5 - lean, 0.0)
+-		var other_grip := other_n * SimcadeTireModel.get_mu(other_n, vehicle_spec.front_tire_load_n if is_front else vehicle_spec.rear_tire_load_n)
+-		var wheel_share := grip_n / maxf(grip_n + other_grip, 1.0)
+ 		grip_n = maxf(grip_n * rubber * (tires.get_front_wear_grip() if is_front else tires.get_rear_wear_grip()), 1.0)
+-		var axle_drive := total_drive_force * (front_torque_ratio if is_front else (1.0 - front_torque_ratio)) * wheel_share
+-		var axle_brake_share := (vehicle_spec.brake_bias_front if is_front else (1.0 - vehicle_spec.brake_bias_front)) * wheel_share
++		var axle_drive := total_drive_force * (front_torque_ratio if is_front else (1.0 - front_torque_ratio))
+ 		var brake_force := 0.0
+-		if brake_input > 0.01 and absf(v_long) > 0.35:
+-			brake_force = -signf(v_long) * brake_capacity_n * brake_input * axle_brake_share
++		if brake_input > 0.01:
++			brake_force = brake_capacity_n * brake_input * (vehicle_spec.brake_bias_front if is_front else 1.0 - vehicle_spec.brake_bias_front) * 0.5
+ 		if handbrake_input and not is_front and absf(v_long) > 0.5:
+-			brake_force = -signf(v_long) * HANDBRAKE_N * wheel_share  # locks them: nothing left to hold the tail
++			brake_force = HANDBRAKE_N * 0.5  # locks them: nothing left to hold the tail
+ 
+ 		var slip := atan2(v_lat, maxf(absf(v_long), 3.0)) / SimcadeTireModel.PEAK_SLIP_RAD
+-		var asked := axle_drive + brake_force
+-		var force := SimcadeTireModel.get_force(grip_n, asked, slip)
++		# The engine works on the wheel, the road holds it back, and what is left over spins it up. The differential
++		# hands some of the push over to the wheel that turns slower.
++		var is_driven := front_torque_ratio > 0.01 if is_front else front_torque_ratio < 0.99
++		var works := axle_drive * 0.5
++		if is_driven:
++			works += tanh((before[i + 1 if i % 2 == 0 else i - 1] - before[i]) / LSD_BITES_MPS) * (LSD_PRELOAD_N + vehicle_spec.lsd_lock_factor * absf(axle_drive)) * 0.5
++		var turns := _turn_wheel(i, v_long, slip, grip_n, works, brake_force, driven_kg if is_driven else WHEEL_KG, delta)
++		var force := SimcadeTireModel.get_slide_force(grip_n, turns, slip)
++		var slide_amount := SimcadeTireModel.get_slide_amount(Vector2(turns, slip).length()) * load_n / maxf(front_load if is_front else rear_load, 1.0)
++		if is_driven:
++			driven += Vector2(turns * SimcadeTireModel.PEAK_SLIP_RAD, 1.0)
+ 		var long_force := force.x
+ 		var lat_force := force.y
+ 		if is_front:
+ 			grips.x += grip_n
+-			front_sliding += SimcadeTireModel.get_slide_amount(slip) * 0.5
++			front_sliding += slide_amount
+ 		else:
+ 			grips.y += grip_n
+-			rear_sliding += SimcadeTireModel.get_slide_amount(slip) * 0.5
++			rear_sliding += slide_amount
+ 			rear_side_n += lat_force
+ 			rear_side_most_n += grip_n * absf(SimcadeTireModel.get_side_share(slip))
+-		if axle_drive > 0.0 and throttle_input > 0.05:
+-			# How far the pedal may go before the driven wheels lose the corner.
+-			var free := 1.0 - pow(minf(absf(SimcadeTireModel.get_side_share(slip)), 0.98), 2.0)
+-			room = minf(room, grip_n * sqrt(free) * throttle_input / maxf(axle_drive, 1.0))
++		# How far the pedals may go before a whole axle loses the corner: what the tires have left over.
++		room_n[0 if is_front else 1] += grip_n * sqrt(1.0 - pow(minf(absf(SimcadeTireModel.get_side_share(slip)), 0.98), 2.0))
++		if i % 2 == 1:
++			var left_n: float = room_n[0 if is_front else 1]
++			if axle_drive > 0.0 and throttle_input > 0.05:
++				room = minf(room, left_n * throttle_input / maxf(axle_drive, 1.0))
++			room_to_brake = minf(room_to_brake, left_n / maxf(brake_capacity_n * (vehicle_spec.brake_bias_front if is_front else 1.0 - vehicle_spec.brake_bias_front), 1.0))
+ 		pushed_n += maxf(long_force, 0.0)
+-		braked_n += minf(absf(brake_force), grip_n)
++		braked_n += minf(brake_force, grip_n)
+ 		if is_front:
+ 			front_work_n += force.length()
+ 		else:
+@@ -583,6 +605,7 @@ func _physics_process(delta: float) -> void:
+ 	rear_grip_n = maxf(grips.y, 1.0)
+ 	var travel_angle := atan2(lateral_speed, maxf(forward_speed, 3.0))
+ 	side_accel = lerpf(side_accel, (side_total * cos(travel_angle) - push_total * sin(travel_angle)) / vehicle_spec.mass_kg + rail_accel, clampf(delta * 20.0, 0.0, 1.0))
++	wheelspin = driven.x / maxf(driven.y, 1.0)
+ 	var settle := clampf(delta * LOAD_TRANSFER_LAG, 0.0, 1.0)
+ 	_tire_push_g = lerpf(_tire_push_g, push_total / weight_n, settle)
+ 	_tire_side_g = lerpf(_tire_side_g, side_total / weight_n, settle)
+@@ -598,6 +621,7 @@ func _physics_process(delta: float) -> void:
+ 	front_slide = lerpf(front_slide, front_sliding, clampf(delta * 14.0, 0.0, 1.0))  # what the driver feels
+ 	rear_slide = lerpf(rear_slide, rear_sliding, clampf(delta * 14.0, 0.0, 1.0))
+ 	drive_accel = lerpf(drive_accel, pushed_n / vehicle_spec.mass_kg, clampf(delta * 12.0, 0.0, 1.0))
++	brake_room = lerpf(brake_room, room_to_brake, clampf(delta * 12.0, 0.0, 1.0))
+ 	drive_room = lerpf(drive_room, room, clampf(delta * 12.0, 0.0, 1.0))
+ 	grip_use = lerpf(grip_use, peak_use, clampf(delta * 12.0, 0.0, 1.0))
+ 
+@@ -689,6 +713,23 @@ func _apply_wall_contact(delta: float, road_half_w: float, road_right: Vector3)
+ 		apply_central_force(-linear_velocity.normalized() * (vehicle_spec.mass_kg * WALL_RUB_DECEL))
+ 
+ 
++## Turns one wheel for one tick and returns how much too fast it goes, in peaks of slip. The tire is far stiffer than a
++## tick is short, so its hold is worked out for the end of the tick (implicit): it cannot ring.
++func _turn_wheel(i: int, v_long: float, slip: float, grip_n: float, works_n: float, brake_n: float, heavy_kg: float, delta: float) -> float:
++	var per_peak := SimcadeTireModel.PEAK_SLIP_RAD * maxf(absf(v_long), 3.0)
++	var inertia := heavy_kg / delta
++	var turning := _wheel_mps[i]
++	for _k in range(3):
++		var spin := (turning - v_long) / per_peak
++		var slide := sqrt(spin * spin + slip * slip + 0.0001)
++		var held := grip_n * SimcadeTireModel.get_side_share(slide) / slide / per_peak
++		var free := (_wheel_mps[i] * inertia + works_n + held * v_long) / (inertia + held)
++		# A brake can stop a wheel, never turn it backwards.
++		turning = move_toward(free, 0.0, brake_n / (inertia + held))
++	_wheel_mps[i] = turning
++	return clampf((turning - v_long) / per_peak, -1.0 / SimcadeTireModel.PEAK_SLIP_RAD, 15.0)
++
++
+ func _update_visuals(delta: float, forward_speed: float, lateral_speed: float) -> void:
+ 	if _visual_chassis == null or vehicle_spec == null:
+ 		return
+@@ -705,11 +746,11 @@ func _update_visuals(delta: float, forward_speed: float, lateral_speed: float) -
+ 		_flame.visible = throttle_input < 0.15 and speed_mps > 8.0 and fmod(_sim_time, 0.13) < 0.045  # bang, bang, bang
+ 
+ 	var steer_vis := -steer_input * deg_to_rad(MAX_STEER_DEG)
+-	_wheel_spin_rad += (forward_speed / WHEEL_RADIUS) * delta
+ 	for i in range(_wheel_pivots.size()):
+ 		if i < 2:
+ 			_wheel_pivots[i].rotation.y = steer_vis
+-		_wheel_spinners[i].rotation.x = -_wheel_spin_rad
++		_wheel_turned_rad[i] = fmod(_wheel_turned_rad[i] + _wheel_mps[i] / WHEEL_RADIUS * delta, TAU)
++		_wheel_spinners[i].rotation.x = -_wheel_turned_rad[i]
+ 
+ 	if _brake_mat != null:
+ 		_brake_mat.set_shader_parameter("heat", tires.brake_temp)
+@@ -732,7 +773,7 @@ func _update_visuals(delta: float, forward_speed: float, lateral_speed: float) -
+ 		if is_touching_wall:
+ 			_spark_particles.position = Vector3(BODY_HALF_WIDTH * signf(lateral_offset_m), 0.35, 1.2)
+ 
+-	var emit_smoke := (is_drifting or on_four_wheels or (handbrake_input and speed_kmh > 22.0) or is_gutter_hooked)
++	var emit_smoke := (is_drifting or (wheelspin > 0.22 and vehicle_spec.front_torque_ratio < 0.5) or on_four_wheels or (handbrake_input and speed_kmh > 22.0) or is_gutter_hooked)
+ 	for p in _smoke_particles:
+ 		if is_instance_valid(p):
+ 			p.emitting = emit_smoke
