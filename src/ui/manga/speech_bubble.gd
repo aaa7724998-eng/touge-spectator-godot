@@ -24,6 +24,12 @@ static func make(font_size: int, tail_right: bool, tail_down: bool) -> SpeechBub
 	return bubble
 
 
+## Towards a speaker on the right or on the left.
+func point(right: bool) -> void:
+	_tail_right = right
+	queue_redraw()
+
+
 func say(text: String) -> void:
 	_label.text = text
 

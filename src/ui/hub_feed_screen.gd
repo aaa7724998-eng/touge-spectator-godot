@@ -8,6 +8,8 @@ signal challenge_selected(driver_a: DriverProfile, driver_b: DriverProfile, rule
 
 var _safe: PortraitSafeArea
 var _turf_row: HBoxContainer
+var _music_btn: Button
+var _music_help: Label
 const TURF_TILE_PX: float = 158.0
 var _custom_stages: Array[MangaPanel] = []
 var _custom_cars: Array[CarPortrait] = []
@@ -35,6 +37,25 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_ui()
 	refresh_feed()
+
+
+## No songs yet: look again and say where they belong. With songs: on and off.
+func _on_music_pressed() -> void:
+	if Jukebox.count_songs() == 0:
+		Jukebox.ask_and_rescan()
+		_music_help.visible = Jukebox.count_songs() == 0
+	else:
+		Jukebox.set_enabled(not Jukebox.enabled)
+	_show_music()
+
+
+func _show_music() -> void:
+	var count := Jukebox.count_songs()
+	_music_btn.text = LocaleManager.tr_key("MUSIC_NONE") if count == 0 else LocaleManager.tr_key("MUSIC_ON_FMT" if Jukebox.enabled else "MUSIC_OFF_FMT") % count
+	TougeUIStyle.style_slab_button(_music_btn, count > 0 and Jukebox.enabled, 88, 28, TougeUIStyle.YELLOW)
+	_music_help.text = LocaleManager.tr_key("MUSIC_HELP")
+	if count > 0:
+		_music_help.visible = false
 
 
 func _build_ui() -> void:
@@ -66,7 +87,21 @@ func _build_ui() -> void:
 	var title := TougeUIStyle.make_title("", 176, TougeUIStyle.PAPER, 14)
 	TougeUIStyle.fit(title, LocaleManager.tr_key("HUB_TITLE"), 176, 900.0)
 	hvb.add_child(title)
-	hvb.add_child(TougeUIStyle.make_title(LocaleManager.tr_key("HUB_SUBTITLE"), 34, TougeUIStyle.YELLOW, 6))
+	var under := HBoxContainer.new()
+	hvb.add_child(under)
+	var subtitle := TougeUIStyle.make_title(LocaleManager.tr_key("HUB_SUBTITLE"), 34, TougeUIStyle.YELLOW, 6)
+	subtitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	under.add_child(subtitle)
+	_music_btn = Button.new()
+	_music_btn.custom_minimum_size.x = 290.0
+	_music_btn.pressed.connect(_on_music_pressed)
+	under.add_child(_music_btn)
+	_music_help = TougeUIStyle.make_label("", 28, TougeUIStyle.PAPER, true)
+	_music_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_music_help.visible = false
+	hvb.add_child(_music_help)
+	Jukebox.library_changed.connect(_show_music)
+	_show_music()
 
 	# --- WHO RULES WHICH PASS ---
 	_turf_row = HBoxContainer.new()

@@ -164,6 +164,7 @@ func _stage_default_showcase() -> void:
 	if WorldSim.drivers.size() >= 2 and not WorldSim.rules.is_empty():
 		stage_matchup_preview(WorldSim.drivers[0], WorldSim.drivers[1], WorldSim.rules[0])
 	hud.set_hud_active(false)
+	Jukebox.play(Jukebox.MENU)
 	game_flow.open_hub()
 
 
@@ -248,6 +249,7 @@ func start_race(
 	hud.bind_race(rule_controller, broadcast_director, vehicle_a, vehicle_b, brain_a, brain_b)
 	hud.set_hud_active(true)
 	game_flow.enter_grid_intro()
+	Jukebox.play(WorldSim.track_data.track_id)
 	EventBus.race_started.emit(rule, WorldSim.track_data, driver_a, driver_b)
 
 
@@ -261,6 +263,7 @@ func _process(_delta: float) -> void:
 func _on_race_finished(_winner_slot: int, _winner_name_key: String, _reason_key: String) -> void:
 	if game_flow != null and (game_flow.state == GameFlowController.FlowState.LIVE_SPECTATE or game_flow.state == GameFlowController.FlowState.GRID_INTRO):
 		hud.set_hud_active(false)
+		Jukebox.play(Jukebox.RESULT)
 		game_flow.show_post_race(_current_driver_a, _current_driver_b, stats_tracker.get_summary())
 
 
@@ -273,4 +276,5 @@ func _on_back_to_hub() -> void:
 	hud.set_hud_active(false)
 	if _current_driver_a != null and _current_driver_b != null and _current_rule != null:
 		stage_matchup_preview(_current_driver_a, _current_driver_b, _current_rule)
+	Jukebox.play(Jukebox.MENU)
 	game_flow.open_hub()

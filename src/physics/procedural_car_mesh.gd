@@ -153,10 +153,10 @@ static func build_car_visuals(spec: VehicleSpec) -> Dictionary:
 		for side: float in [-1.0, 1.0]:
 			var trail := ClassDB.instantiate(&"Trail3D") as Node3D
 			trail.position = builder.get_tail_spot(side) + Vector3(0.0, 0.0, 0.06)
-			trail.set("lifetime", 0.32)
-			trail.set("width", 0.16)
+			trail.set("lifetime", 0.24)
+			trail.set("width", 0.07)
 			trail.set("min_section_length", 0.25)
-			trail.set("color", Color(1.0, 0.10, 0.08, 0.70))
+			trail.set("color", Color(1.0, 0.10, 0.08, 0.55))
 			trail.set("emitting", false)
 			root.add_child(trail)
 			trails.append(trail)

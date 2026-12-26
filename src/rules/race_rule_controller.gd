@@ -3,6 +3,7 @@ extends Node
 
 enum State { IDLE, COUNTDOWN, RACING, ROUND_COMPLETE, RACE_FINISHED }
 
+const LAST_SPURT_M: float = 700.0    # half a minute: long enough to feel, short enough to hold the breath
 const LINE_WAIT_MAX_S: float = 3.0   # longest wait for the second car
 const LINE_LINGER_S: float = 0.7     # ... and how long to watch once both are over
 
@@ -21,6 +22,7 @@ var finish_reason_key: String = ""
 
 var _countdown_timer: float = 0.0
 var line_crossed: bool = false  # somebody has finished; waiting for the other car
+var in_last_spurt: bool = false
 var _line_timer: float = 0.0
 var _line_winner: int = -1
 var _line_reason: String = ""
@@ -66,6 +68,7 @@ func _setup_round_positions() -> void:
 	vehicle_b.race_frozen = true
 	_countdown_timer = 3.0
 	line_crossed = false
+	in_last_spurt = false
 	_round_elapsed = 0.0
 	_chase_gap_sum = 0.0
 	state = State.COUNTDOWN
@@ -138,9 +141,18 @@ func _evaluate_race_progress() -> void:
 		var pass_car := vehicle_a if lead_now == 0 else vehicle_b
 		EventBus.overtake_occurred.emit(lead_now, pass_car.speed_kmh)
 
+	if not in_last_spurt and get_metres_left() <= LAST_SPURT_M:
+		in_last_spurt = true
+		EventBus.last_spurt_started.emit(lead_now, abs_gap)
+
 	# Only the finish line decides. A pass or a big gap on the way down can still be undone.
 	if maxf(prog_a, prog_b) >= finish_line_m():
 		_cross_line(lead_now, abs_gap)
+
+
+## For the car in front.
+func get_metres_left() -> float:
+	return maxf(0.0, finish_line_m() - maxf(vehicle_a.track_progress_m, vehicle_b.track_progress_m))
 
 
 func finish_line_m() -> float:

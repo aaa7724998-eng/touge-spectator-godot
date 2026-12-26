@@ -23,6 +23,7 @@ SimClock="*res://src/autoload/sim_clock.gd"
 LocaleManager="*res://src/autoload/locale_manager.gd"
 ThermalGovernor="*res://src/autoload/thermal_governor.gd"
 WorldSim="*res://src/autoload/world_sim.gd"
+Jukebox="*res://src/autoload/jukebox.gd"
 
 [display]
 

@@ -136,7 +136,7 @@ Two sessions at once: one owns the physics and `tools/fight_school`, the other s
 - A tail of its own for every car: `tail_art` (panels and lamps), `tail_tuck`, `hips`; `marks` is the lettering on the doors
   (the tofu shop on the AE86), `plate` the number. Shingo drives the red EG6: body and name only, the file is still `ek9_ff`
 - `tools/draw_drivers.py`: the busts in `assets/drivers/<driver_id>.svg`, drawn by us; `DriverPortrait` shows them. A new
-  driver needs one, plus `QUOTE_<ID>_ATK|DEF|WIN|LOSE` and `SIG_<ID>`
+  driver needs one, plus `QUOTE_<ID>_ATK|DEF|WIN|LOSE`, `SIG_<ID>` and the `TALK_<ID>_*` lines
 - `Landmarks`: name boards, the tofu shop (Akina), brick bridge (Usui), torii, the kana of Irohazaka's hairpins. No collision
 - `MountainScenery.SKIES`: skyline, the mountain that stands out, towns in the valley; drawn by `night_sky.gdshader`
 - `MountainScenery.LOOKS`: trees, ground, leaves, sea or snow per pass. Everything is a MultiMesh per 240 m with a visibility range
@@ -144,6 +144,12 @@ Two sessions at once: one owns the physics and `tools/fight_school`, the other s
   `MountainScenery.get_lamp_light()` for the cars. Both must know the same lamps (every 42 m, right, left, right)
 - `TougeUIStyle` and `src/ui/manga/`: the comic look (slanted panels, speed lines, cut-out cars, sound words, maps). Drawn by us:
   never copy panels, lettering or logos of a real comic. Heavy titles from 36 px up, plain bold below
+- `RaceTalk`: what drivers say while racing (`TALK_<ID>_PASS|PASSED|PUSHED_1|2`, `_SLIP_1`, `_LAST_1`; a new driver needs all eight).
+  Each line once a race, quiet in between, never over a cut-in
+- The last spurt (`RaceRuleController.LAST_SPURT_M`, `EventBus.last_spurt_started`) is for the show: header, big word, words, a closer
+  camera. No driver listens to it and nobody gets faster (the arcade's Boost is not for us)
+- `Jukebox` (autoload): the arcade's songs per pass (`SONGS`). The files are the owner's, on the phone in `Music/touge`.
+  Never commit them: the repository and its APK releases are public
 - `DriverProfile.page_color`: paper behind a driver whose accent colour is white or grey
 - After adding text: `python3 tools/make_fonts.py` (title fonts are cut down to the characters in use), then re-import
 - Not practiced yet: the drivers and roads in `NOT_PRACTICED_*` of `tests/handling_test.gd` (planned lines only)

@@ -195,6 +195,8 @@ func _run_static_checks() -> void:
 	_check_thermal_governor()
 	_check_world_state()
 	_check_race_form()
+	_check_race_talk()
+	_check_jukebox()
 	_check_font_coverage()
 
 
@@ -376,6 +378,72 @@ func _check_finish_line_decides(da: DriverProfile, db: DriverProfile) -> void:
 		_assert(rc.state == RaceRuleController.State.RACE_FINISHED and rc.winner_slot == int(c[2]) and rc.finish_reason_key == c[3], "First across the line wins (%s)" % c[3])
 
 
+## Songs are known by their titles, however the file is called.
+func _check_jukebox() -> void:
+	var wanted := {
+		"01 - Rock Me To The Top (Extended Mix)": &"irohazaka", "THE TOP - Ken Blast": &"tsubaki", "running_in_the_90s": &"akagi",
+		"Don’t Stop The Music": &"usui", "akina 2": &"akina", "menu": &"menu", "Some Other Song": &"",
+	}
+	for file: String in wanted:
+		var got: StringName = Jukebox.recognise(file).get("slot", &"")
+		_assert(got == wanted[file], "\"%s\" belongs to %s (got %s)" % [file, wanted[file], got])
+	for track in WorldSim.tracks:
+		_assert(Jukebox.SONGS.has(track.track_id), "%s has songs" % track.track_id)
+
+
+## Everybody has something to say, says it once, and answers a pass.
+func _check_race_talk() -> void:
+	var mute: Array[String] = []
+	for driver in WorldSim.drivers:
+		for kind: StringName in RaceTalk.LINES:
+			for n in range(int(RaceTalk.LINES[kind])):
+				var key := RaceTalk.get_key(driver, kind, n + 1)
+				if LocaleManager.tr_key(key) == key:
+					mute.append(key)
+	_assert(mute.is_empty(), "Every driver has their lines (missing: %s)" % ", ".join(mute))
+	var talk := RaceTalk.new()
+	add_child(talk)
+	talk.begin_race(WorldSim.drivers[0], WorldSim.drivers[1])
+	talk.hear_pass(1)
+	talk.advance(0.1, true)
+	_assert(not talk.visible, "Nobody talks over a cut-in")
+	talk.advance(0.1, false)
+	_assert(talk.visible and talk._slot == 1, "Whoever got past speaks first")
+	for i in range(34):
+		talk.advance(0.1, false)
+	_assert(talk.visible and talk._slot == 0, "... and the other one answers")
+	for i in range(40):
+		talk.advance(0.1, false)
+	_assert(not talk.is_talking(), "Then they are quiet")
+	talk.hear_slip(0)
+	_assert(not talk.is_talking(), "A slip right after it is left without a word")
+	for round_no in range(6):
+		for i in range(150):
+			talk.advance(0.1, false)
+		talk.hear_pass(1)
+	_assert(int(talk._said["1/PASS"]) == int(RaceTalk.LINES[&"PASS"]) and not talk.is_talking(), "Nobody repeats a line in one race")
+	talk.queue_free()
+
+
+## The last few hundred metres are announced once per run, and only a fight gets the big word.
+func _check_last_spurt(da: DriverProfile, db: DriverProfile) -> void:
+	var rc := _stage.rule_controller
+	var hud := _stage.hud
+	for behind: float in [8.0, 200.0]:
+		_stage.start_race(da, db, load("res://resources/rules/sudden_death_downhill.tres") as RaceRule, 101, false)
+		rc.begin_race_immediately()
+		_stage.vehicle_a.track_progress_m = rc.finish_line_m() - RaceRuleController.LAST_SPURT_M - 5.0
+		_stage.vehicle_b.track_progress_m = _stage.vehicle_a.track_progress_m - behind
+		rc._physics_process(0.01)
+		_assert(not rc.in_last_spurt and not hud._in_spurt, "Before the last spurt all is as usual")
+		_stage.vehicle_a.track_progress_m += 10.0
+		rc._physics_process(0.01)
+		_assert(rc.in_last_spurt and hud._in_spurt and _stage.broadcast_director._spurting, "The last spurt reaches the picture")
+		_assert((hud._spurt_word_s > 0.0) == (behind < SpectatorHUD.SPURT_FIGHT_M), "The big word is for a fight (%.0f m apart)" % behind)
+	_stage.start_race(da, db, load("res://resources/rules/sudden_death_downhill.tres") as RaceRule, 101, false)
+	_assert(not hud._in_spurt and not _stage.broadcast_director._spurting, "A new race starts without it")
+
+
 func _run_rule_and_system_checks() -> void:
 	var alt_rule := load("res://resources/rules/alternating_lead_chase.tres") as RaceRule
 	var da: DriverProfile = WorldSim.drivers[0]
@@ -402,6 +470,7 @@ func _run_rule_and_system_checks() -> void:
 	_assert(rc.state == RaceRuleController.State.RACE_FINISHED and rc.winner_slot == 1 and rc.finish_reason_key == "HUD_WIN_BY_CLOSER", "Alternating tie goes to the closer chaser")
 
 	_check_finish_line_decides(da, db)
+	_check_last_spurt(da, db)
 
 	var stand_rule := load("res://resources/rules/standing_start.tres") as RaceRule
 	_stage.start_race(da, db, stand_rule, 101, false)

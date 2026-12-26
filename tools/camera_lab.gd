@@ -3,7 +3,7 @@ extends Node
 ## Does the picture shake? Screenshots cannot show it, so this films a race without a picture and measures, frame by
 ## frame, how the view jerks: the change of the change of where the camera looks and where the car sits in the picture.
 ## Smooth motion gives almost nothing. In pixels of a 1080 wide screen. Frames come at uneven times, as on a phone.
-## Args: --mode=1 (BroadcastDirector.CameraMode) --track=irohazaka --seconds=40; run with --fixed-fps 90
+## Args: --mode=1 (BroadcastDirector.CameraMode) --track=irohazaka --seconds=40 [--spurt]; run with --fixed-fps 90
 
 const PIXELS_PER_RADIAN: float = 1080.0 / 0.9
 
@@ -39,6 +39,8 @@ func _process(delta: float) -> void:
 		_stage.broadcast_director.set_mode(int(_args.get("mode", "1")))
 		return
 	_time += delta
+	if _args.has("spurt") and not _stage.broadcast_director._spurting:   # the camera of the last few hundred metres
+		EventBus.last_spurt_started.emit(0, 5.0)
 	if _time < 8.0:
 		return
 	var camera := _stage.broadcast_director.active_camera

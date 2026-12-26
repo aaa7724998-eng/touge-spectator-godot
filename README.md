@@ -82,3 +82,22 @@ To enable signed Release APKs on version tags (`v*`) or manual `workflow_dispatc
 - **Phase 2**: Swap procedural car bodies for stylized `.glb` meshes via `VisualChassis`, expand drift/grip camera polish & slipstream VFX.
 - **Phase 3**: Additional mountain passes (narrow technical pass, high-speed blind crest ridge).
 - **Phase 4**: Dynamic RPM-pitched engine/turbo BOV audio, tire screech modulation, and intensity-layered night synth/eurobeat music.
+
+## 音樂 (Music)
+
+歌曲檔不在專案和 APK 裡，請放自己的 mp3 / ogg / wav 到手機的 `Music/touge` 資料夾，再按主頁的「加入音樂」。
+檔名含有英文歌名就會自動配到山道；也可以直接用山道代號命名（`akina.mp3`、`menu 2.mp3`）。同一條山道有多首時隨機播。
+
+| 場合 | 歌曲 |
+|---|---|
+| 主選單 | Live in Tokyo (Kelly Wright) |
+| 結算 | The Race Is Over (Dave Rodgers) |
+| 秋名 | Grand Prix (Mega NRG Man)、Over the Rainbow (Powerful T.)、Stop Your Self Control (Marko Polo) |
+| 妙義 | Space Boy (Dave Rodgers)、Night of Fire (Niko)、Speedy Speed Boy (Marko Polo) |
+| 碓氷 | Love Is in Danger (Priscilla)、Don't Stop the Music (Lou Grant)、Remember Me (Leslie Parrish) |
+| 赤城 | Killing My Love (Leslie Parrish)、Running in the 90's (Max Coveri)、Save Me (Leslie Parrish) |
+| 伊呂波坂 | Rock Me to the Top (Dusty)、Station to Station (Derreck Simons)、Crazy for Love (Dusty) |
+| 正丸峠 | Get Me Power (Mega NRG Man)、Black Out (Overload) |
+| 椿線 | The Top (Ken Blast)、Euronight (Eurogroove)、Mad Desire (Stephy Martini) |
+| 潮鳴崖 | Heartbeat (Nathalie)、Express Love (Mega NRG Man) |
+| 霜鳴峠 | Prayer (Ducky Chix)、Power Two (Hotblade) |

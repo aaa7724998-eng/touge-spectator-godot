@@ -10,6 +10,9 @@ enum CameraMode { AUTO, CHASE, HELICOPTER, TRACKSIDE, BUMPER_WHEEL, SHOWCASE, GR
 const CAMERA_PITCH_FOLLOW: float = 0.25
 const EASE_PLACE: float = 5.0              # per second
 const EASE_LOOK: float = 6.0
+const SPURT_BACK_M: float = 1.9            # the last few hundred metres: closer, lower, wider
+const SPURT_DOWN_M: float = 1.75
+const SPURT_FOV: float = 5.0
 const HANG_BACK_S: float = 0.16            # faster cars pull away from the camera a little
 
 var active_camera: Camera3D = null
@@ -34,6 +37,8 @@ var _followed: TougeVehicle = null
 var _followed_at: Vector3 = Vector3.ZERO
 var _beside_road: Vector3 = Vector3.ZERO
 var _wheel_side: float = 1.0
+var _spurting: bool = false
+var _spurt: float = 0.0                    # 0..1, how far the camera has moved in
 var _still: bool = false                   # beside the road, it does not travel along
 
 
@@ -57,8 +62,25 @@ func setup(
 		EventBus.maneuver_triggered.connect(_on_maneuver_triggered)
 	if not EventBus.overtake_occurred.is_connected(_on_overtake_occurred):
 		EventBus.overtake_occurred.connect(_on_overtake_occurred)
+	if not EventBus.last_spurt_started.is_connected(_on_last_spurt):
+		EventBus.last_spurt_started.connect(_on_last_spurt)
+		EventBus.round_started.connect(func(_round: int, _lead: int) -> void: _end_spurt())
+	_end_spurt()
 	_cut_snap = true
 	_emit_mode()
+
+
+func _end_spurt() -> void:
+	_spurting = false
+	_spurt = 0.0
+
+
+## Behind the two of them for the start of it, whatever was on before.
+func _on_last_spurt(_leader_slot: int, _gap_m: float) -> void:
+	_spurting = true
+	if mode == CameraMode.AUTO:
+		current_shot = CameraMode.CHASE
+		_shot_timer = 5.0
 
 
 func set_mode(new_mode: CameraMode) -> void:
@@ -157,6 +179,7 @@ func _process(delta: float) -> void:
 	var safe_scale := maxf(Engine.time_scale, 0.05)
 	var real_dt := minf(delta / safe_scale, 0.1)
 	_elapsed += real_dt
+	_spurt = move_toward(_spurt, 1.0 if _spurting else 0.0, real_dt / 1.6)
 	_showcase_angle += real_dt * 0.28
 
 	if mode == CameraMode.AUTO:
@@ -179,6 +202,10 @@ func _pick_auto_shot() -> void:
 		CameraMode.BUMPER_WHEEL: 0.24 + (0.48 if drift_peak > 16.0 else 0.0),
 	}
 
+	if _spurting:   # no far view now: be with them
+		scores[CameraMode.HELICOPTER] = 0.0
+		scores[CameraMode.CHASE] += 0.30
+
 	scores[current_shot] = float(scores[current_shot]) * 0.42
 
 	var best_cam := CameraMode.CHASE
@@ -189,7 +216,7 @@ func _pick_auto_shot() -> void:
 			best_cam = k
 
 	current_shot = best_cam
-	_shot_timer = randf_range(_min_shot_dur, _max_shot_dur)
+	_shot_timer = randf_range(_min_shot_dur, _max_shot_dur) * (0.7 if _spurting else 1.0)
 	_cut_snap = (best_cam == CameraMode.TRACKSIDE or best_cam == CameraMode.BUMPER_WHEEL)
 
 
@@ -252,6 +279,9 @@ func _update_camera_transform(dt: float) -> void:
 				desired_pos = target_at - sample_tan * 9.2 + road_right * (target_car.slip_angle_deg * 0.04 + 0.8) + up * 4.4
 				look_target = target_at + sample_tan * 8.5 + up * 0.85
 				desired_fov = clampf(50.0 + target_car.speed_kmh * 0.05, 50.0, 56.0)
+			var near := smoothstep(0.0, 1.0, _spurt)
+			desired_pos += (sample_tan * SPURT_BACK_M - up * SPURT_DOWN_M) * near
+			desired_fov += SPURT_FOV * near
 		CameraMode.HELICOPTER:
 			# Align helicopter vertically along track tangent so mountain corners climb up the 9:20 portrait frame
 			var mid_p := target_at.lerp(other_at, 0.45 if target_at.distance_to(other_at) < 42.0 else 0.0)

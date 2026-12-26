@@ -347,3 +347,121 @@ QUOTE_MAKO_WIN,碓氷的彎，是我們的驕傲。,The bends of Usui are our pr
 QUOTE_MAKO_LOSE,好乾淨的走線……我心服口服。,Such a clean line... I have no complaints.
 QUOTE_WATARU_WIN,86 可不是只有你家那一台！,Yours is not the only eight-six around!
 QUOTE_WATARU_LOSE,渦輪差一拍……下次絕不讓你走！,The turbo was a beat late... next time you stay here!
+HUD_LAST_SPURT,最後衝刺！,LAST SPURT!
+HUD_METRES_LEFT_FMT,終點還有 %d 公尺,%d m TO THE LINE
+TALK_FUJIWARA_PASS_1,就是這裡……走了。,Here... now.
+TALK_FUJIWARA_PASS_2,他的內側，空了。,He left the inside open.
+TALK_FUJIWARA_PASSED_1,好快……不過還跟得上。,Fast... but I can stay with him.
+TALK_FUJIWARA_PASSED_2,原來如此，是那樣過彎的。,I see. So that is how he takes it.
+TALK_FUJIWARA_PUSHED_1,後面那台，一直沒掉隊。,That car behind is not dropping back.
+TALK_FUJIWARA_PUSHED_2,別管後照鏡，看路就好。,Forget the mirror. Watch the road.
+TALK_FUJIWARA_SLIP_1,糟了，轉進去太早了。,Too early on the turn-in.
+TALK_FUJIWARA_LAST_1,最後這幾個彎，我不想輸。,Only a few bends left. I will not lose them.
+TALK_NAKAZATO_PASS_1,讓開！GT-R 要過了！,Move! The GT-R is coming through!
+TALK_NAKAZATO_PASS_2,這就是四輪抓地的力量！,That is what four gripping wheels do!
+TALK_NAKAZATO_PASSED_1,可惡，居然從那裡鑽過去！,"Damn, he slipped through there?"
+TALK_NAKAZATO_PASSED_2,別得意，直線上見！,Enjoy it. I will see you on the straight!
+TALK_NAKAZATO_PUSHED_1,陰魂不散的傢伙……！,He just will not go away...!
+TALK_NAKAZATO_PUSHED_2,冷靜，輪胎還撐得住！,Calm down. The tires will hold!
+TALK_NAKAZATO_SLIP_1,車頭推出去了！可惡！,The nose is pushing wide! Damn!
+TALK_NAKAZATO_LAST_1,GT-R 不會輸在這裡！,The GT-R does not lose here!
+TALK_SHINGO_PASS_1,內線是我的，滾開！,The inside is mine. Beat it!
+TALK_SHINGO_PASS_2,嚇到了吧？手慢的就讓路！,Scared you? Slow hands should make room!
+TALK_SHINGO_PASSED_1,混帳，敢超我？,You dare to pass me?
+TALK_SHINGO_PASSED_2,好，看我怎麼把你逼出來。,Fine. Watch me squeeze you out.
+TALK_SHINGO_PUSHED_1,貼這麼近，想撞是吧？,That close? You want to trade paint?
+TALK_SHINGO_PUSHED_2,來啊，看誰先踩煞車！,Come on. First one to brake loses!
+TALK_SHINGO_SLIP_1,嘖，手煞車拉太晚！,Tch! Late on the handbrake!
+TALK_SHINGO_LAST_1,最後了，什麼招都用上！,Last chance. No more manners!
+TALK_KOGASHIWA_PASS_1,中置引擎，切得進去！,Mid-engine. It fits in there!
+TALK_KOGASHIWA_PASS_2,你的路線，我全看見了。,I saw every bit of your line.
+TALK_KOGASHIWA_PASSED_1,漂亮……但還沒完。,Nicely done... but it is not over.
+TALK_KOGASHIWA_PASSED_2,那個速度還能轉？有意思。,He still turned at that speed? Interesting.
+TALK_KOGASHIWA_PUSHED_1,呼吸都聽得到了，真近。,So close I can hear him breathe.
+TALK_KOGASHIWA_PUSHED_2,他在等我失誤嗎？等不到的。,Waiting for my mistake? He will wait long.
+TALK_KOGASHIWA_SLIP_1,重心沒放穩……是我急了。,The weight was not settled... I rushed it.
+TALK_KOGASHIWA_LAST_1,就用這幾個彎，分出高下。,These bends will settle it.
+TALK_RYOSUKE_PASS_1,時機正好，和算的一樣。,Right on time. As calculated.
+TALK_RYOSUKE_PASS_2,你的輪胎，已經到極限了。,Your tires have nothing left.
+TALK_RYOSUKE_PASSED_1,原來留了這一手。,So he was saving that.
+TALK_RYOSUKE_PASSED_2,修正計畫，從下個彎開始。,"New plan, from the next bend."
+TALK_RYOSUKE_PUSHED_1,他在學我的走線。,He is learning my line.
+TALK_RYOSUKE_PUSHED_2,壓力？那也在計算之內。,Pressure? That is part of the sum.
+TALK_RYOSUKE_SLIP_1,誤差比想像中大。,A larger error than I allowed for.
+TALK_RYOSUKE_LAST_1,理論到此為止，剩下全力。,Theory ends here. The rest is all I have.
+TALK_KEISUKE_PASS_1,喔啦！過去了！,Yeah! I am through!
+TALK_KEISUKE_PASS_2,渦輪沒停過，跟不上了吧！,Boost never dropped. Try and follow!
+TALK_KEISUKE_PASSED_1,混蛋，等著，馬上討回來！,You wait. I am taking that back!
+TALK_KEISUKE_PASSED_2,還早得很！油門還有！,Not yet! There is pedal left!
+TALK_KEISUKE_PUSHED_1,煩死了，別黏著我！,Get off my bumper!
+TALK_KEISUKE_PUSHED_2,想超？先跟上這腳油門！,Want past? Match this throttle first!
+TALK_KEISUKE_SLIP_1,可惡，補太多油了！,"Damn, too much throttle!"
+TALK_KEISUKE_LAST_1,全部踩下去！終點是我的！,Flat out! That line is mine!
+TALK_KYOICHI_PASS_1,破綻太多了。,Too many openings.
+TALK_KYOICHI_PASS_2,四輪出彎，你追不上的。,You cannot match four wheels off the corner.
+TALK_KYOICHI_PASSED_1,……有兩下子。,...Not bad.
+TALK_KYOICHI_PASSED_2,不急。出彎就拿回來。,No hurry. I take it back on the exit.
+TALK_KYOICHI_PUSHED_1,居然跟得住我的加速？,He keeps up with my acceleration?
+TALK_KYOICHI_PUSHED_2,別動搖，照步驟來。,Steady. Step by step.
+TALK_KYOICHI_SLIP_1,進彎太深了，不該有的失誤。,Too deep. That should not happen.
+TALK_KYOICHI_LAST_1,皇帝的最後一段路，不讓人。,An emperor gives away nothing at the end.
+TALK_KIYOJI_PASS_1,哈！馬力差太多啦！,Ha! You are short on power!
+TALK_KIYOJI_PASS_2,破車就靠邊開！,Old cars keep to the side!
+TALK_KIYOJI_PASSED_1,什麼！從哪冒出來的！,What! Where did he come from?
+TALK_KIYOJI_PASSED_2,給我等著，直線輾過你！,Just wait for the straight!
+TALK_KIYOJI_PUSHED_1,嘖，怎麼甩不掉！,"Tch, why can I not shake him?"
+TALK_KIYOJI_PUSHED_2,別以為貼著就有用！,Sitting there will not help you!
+TALK_KIYOJI_SLIP_1,不、不是我的錯，是路太滑！,N-not my fault. The road is slippery!
+TALK_KIYOJI_LAST_1,踩到底！誰都別想過！,Pedal down! Nobody gets by!
+TALK_NAGISA_PASS_1,浪來了，先走囉。,Here is the wave. I am off.
+TALK_NAGISA_PASS_2,順著彎，就過去了。,"Just followed the bend, and through."
+TALK_NAGISA_PASSED_1,啊，被浪頭帶走了。,"Ah, he caught the better wave."
+TALK_NAGISA_PASSED_2,沒關係，下一波還會來。,No matter. There is always another wave.
+TALK_NAGISA_PUSHED_1,後面的燈，像漁火一樣。,"Those lights behind, like fishing boats."
+TALK_NAGISA_PUSHED_2,他的節奏跟我好近呢。,His rhythm is so close to mine.
+TALK_NAGISA_SLIP_1,哎呀，拍子踩空了。,Oops. I missed the beat.
+TALK_NAGISA_LAST_1,最後這道浪，要乘到底。,I am riding this last wave all the way.
+TALK_REIJI_PASS_1,從煙裡出來的，是我。,Guess who comes out of the smoke.
+TALK_REIJI_PASS_2,看漏了吧？我就在旁邊。,Missed me? I was right beside you.
+TALK_REIJI_PASSED_1,喔？你看得穿這片煙？,Oh? You can see through my smoke?
+TALK_REIJI_PASSED_2,別急著走，還沒玩夠呢。,Do not rush off. I am still playing.
+TALK_REIJI_PUSHED_1,跟這麼近，不怕看不見？,So close. Not afraid of going blind?
+TALK_REIJI_PUSHED_2,再靠過來，就把你捲進去。,Come closer and I will pull you in.
+TALK_REIJI_SLIP_1,嘖，甩過頭了。,Tch. Swung it too far.
+TALK_REIJI_LAST_1,最後，送你一場大霧。,"For the finale, a proper fog."
+TALK_TOMA_PASS_1,路面好，就過得去。,Good surface. Good enough to pass.
+TALK_TOMA_PASS_2,失禮了，借過。,Pardon me. Coming through.
+TALK_TOMA_PASSED_1,嗯，開得好。,Mm. Well driven.
+TALK_TOMA_PASSED_2,慢慢來，機會還有。,Easy now. There will be a chance.
+TALK_TOMA_PUSHED_1,後面跟得很緊，不能慌。,He is right there. No panic.
+TALK_TOMA_PUSHED_2,穩住，跟雪地比不算什麼。,Steady. This is nothing next to snow.
+TALK_TOMA_SLIP_1,滑了一下，大意了。,A little slide. Careless of me.
+TALK_TOMA_LAST_1,剩一小段了，穩穩地全力。,"Not far now. Everything, but steady."
+TALK_SAYO_PASS_1,路線淨空，通過。,Path clear. Passing.
+TALK_SAYO_PASS_2,你的出彎，慢了半秒。,Half a second late on the exit.
+TALK_SAYO_PASSED_1,判斷很快，佩服。,Quick decision. Respect.
+TALK_SAYO_PASSED_2,狀況變了，重新評估。,Situation changed. Reassessing.
+TALK_SAYO_PUSHED_1,心跳一百二，還可以。,Pulse one-twenty. Acceptable.
+TALK_SAYO_PUSHED_2,他在找空隙，先補起來。,He is looking for a gap. Closing it.
+TALK_SAYO_SLIP_1,出血……不，是輪胎打滑。,"Bleeding... no, just wheelspin."
+TALK_SAYO_LAST_1,最後階段，全力處置。,Final stage. Doing all we can.
+TALK_MAKO_PASS_1,這個彎，我閉著眼都會！,I know this bend with my eyes shut!
+TALK_MAKO_PASS_2,趁現在，甩過去！,Now! Slide it through!
+TALK_MAKO_PASSED_1,被超了？還沒結束！,He got by? It is not over!
+TALK_MAKO_PASSED_2,好快……可是我不想放棄。,So fast... but I am not giving up.
+TALK_MAKO_PUSHED_1,後面越來越近了，冷靜。,He is getting closer. Keep calm.
+TALK_MAKO_PUSHED_2,相信練過的每一個彎。,Trust every bend I practised.
+TALK_MAKO_SLIP_1,啊！回正慢了！,Ah! Late on the counter-steer!
+TALK_MAKO_LAST_1,藍色的車，要第一個到！,The blue car gets there first!
+TALK_WATARU_PASS_1,渦輪來了，先走一步！,Boost is up. See you!
+TALK_WATARU_PASS_2,路窄？夠一台八六過了！,Narrow? Wide enough for an eight-six!
+TALK_WATARU_PASSED_1,喂喂，那種縫你也鑽！,"Hey, you went for that gap?"
+TALK_WATARU_PASSED_2,有種！這樣才好玩！,Got nerve! Now it is fun!
+TALK_WATARU_PUSHED_1,甩不掉啊，這傢伙真硬。,Cannot shake him. Tough one.
+TALK_WATARU_PUSHED_2,想超就來，擠得過再說！,"Come on then, if you can squeeze by!"
+TALK_WATARU_SLIP_1,渦輪來得太猛，屁股跑了！,Boost hit hard. There goes the tail!
+TALK_WATARU_LAST_1,油門焊死！衝到底！,Foot welded down! All the way!
+MUSIC_NONE,加入音樂,ADD MUSIC
+MUSIC_ON_FMT,音樂開（%d 首）,MUSIC ON (%d)
+MUSIC_OFF_FMT,音樂關（%d 首）,MUSIC OFF (%d)
+MUSIC_HELP,把歌（mp3 或 ogg）放進手機的 Music/touge 資料夾，檔名要有英文歌名，再按一次按鈕。,"Put your songs (mp3 or ogg) into Music/touge on the phone, with the title in the file name. Then press again."

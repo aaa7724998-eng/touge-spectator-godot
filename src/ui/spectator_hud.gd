@@ -9,6 +9,9 @@ extends CanvasLayer
 ## Moments worth a panel of their own; everything else gets a line of text.
 const CUT_IN_MOMENTS: Array[StringName] = [&"all_out", &"final_gamble", &"cracked"]
 
+const SPURT_FIGHT_M: float = 60.0   # further apart than this and nobody is told to hold their breath
+const SPURT_WORD_S: float = 1.3
+
 signal back_to_hub_pressed
 signal challenge_watch_requested(challenge: Dictionary)
 signal rematch_pressed
@@ -48,6 +51,12 @@ var _map: RoadMap
 var _sound: SoundWord
 var _rush: ColorRect
 var _cut_in: CutIn
+var _talk: RaceTalk
+var _lbl_song: Label
+var _song_s: float = 0.0
+var _top_panel: MangaPanel
+var _in_spurt: bool = false
+var _spurt_word_s: float = 0.0
 var _rivalry_modal: RivalryAlertModal
 
 
@@ -56,9 +65,15 @@ func _ready() -> void:
 	_build_hud()
 	EventBus.maneuver_triggered.connect(_on_maneuver_triggered)
 	EventBus.overtake_occurred.connect(_on_overtake)
+	EventBus.last_spurt_started.connect(_on_last_spurt)
+	EventBus.round_started.connect(func(_round: int, _lead: int) -> void: _end_spurt())
 	EventBus.thermal_warning.connect(_on_thermal_warning)
 	EventBus.slowmo_state_changed.connect(_on_slowmo_changed)
 	EventBus.camera_mode_changed.connect(_on_camera_mode_changed)
+	Jukebox.song_started.connect(func(title: String, artist: String) -> void:
+		TougeUIStyle.fit(_lbl_song, "BGM  %s" % title + (" / %s" % artist if not artist.is_empty() else ""), 32, 700.0)
+		_song_s = 6.0
+	)
 	SimClock.playback_speed_changed.connect(_on_playback_speed_changed)
 
 
@@ -78,6 +93,8 @@ func bind_race(
 	brain_b = bb
 	_last_countdown_num = -1
 	_cut_in.reset()
+	_talk.begin_race(va.driver_profile, vb.driver_profile)
+	_end_spurt()
 	(_card_a["face"] as DriverPortrait).show_driver(va.driver_profile)
 	(_card_b["face"] as DriverPortrait).show_driver(vb.driver_profile)
 	_sync_cam_button_highlights()
@@ -106,6 +123,7 @@ func _build_hud() -> void:
 	# BAND 1: TOP BROADCAST HEADER (~12-14%)
 	# =========================================================
 	var top_panel := MangaPanel.make(Color(TougeUIStyle.INK, 0.86), TougeUIStyle.PAPER, 5.0)
+	_top_panel = top_panel
 	top_panel.climb = Vector2(0.0, 26.0)
 	top_panel.dots = Color(0.55, 0.05, 0.10, 0.55)
 	top_panel.pad = Vector4(24.0, 14.0, 24.0, 40.0)
@@ -202,6 +220,12 @@ func _build_hud() -> void:
 	_cut_in.offset_top = 6.0
 	_cut_in.offset_bottom = 356.0
 
+	_talk = RaceTalk.new()
+	mid_spacer.add_child(_talk)
+	_talk.anchor_right = 1.0
+	_talk.offset_top = 12.0
+	_talk.offset_bottom = 12.0 + RaceTalk.TALL_PX
+
 	_sound = SoundWord.new()
 	mid_spacer.add_child(_sound)
 	_sound.anchor_right = 1.0
@@ -215,6 +239,14 @@ func _build_hud() -> void:
 	_map.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	_map.offset_right = 250.0
 	_map.offset_top = -250.0
+
+	_lbl_song = TougeUIStyle.make_label("", 32, TougeUIStyle.PAPER, true, HORIZONTAL_ALIGNMENT_RIGHT)
+	mid_spacer.add_child(_lbl_song)
+	_lbl_song.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_lbl_song.offset_left = -760.0
+	_lbl_song.offset_right = -10.0
+	_lbl_song.offset_top = -56.0
+	_lbl_song.visible = false
 
 	_lbl_countdown = TougeUIStyle.make_title("", 330, TougeUIStyle.YELLOW, 26, TougeUIStyle.INK, HORIZONTAL_ALIGNMENT_CENTER)
 	_lbl_countdown.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -464,6 +496,10 @@ func _process(delta: float) -> void:
 		if _callout_timer <= 0.0:
 			_callout_panel.visible = false
 
+	_song_s -= real_dt
+	_lbl_song.visible = _song_s > 0.0
+	_lbl_song.modulate.a = clampf(_song_s, 0.0, 1.0)
+
 	_lbl_fps_thermal.text = "%d FPS · %s" % [
 		Engine.get_frames_per_second(),
 		LocaleManager.tr_key(ThermalGovernor.get_tier_label_key()),
@@ -499,6 +535,8 @@ func _process(delta: float) -> void:
 		var role := role_a if slot == 0 else role_b
 		TougeUIStyle.get_tag_label(_role_tags[slot]).text = LocaleManager.tr_key(role)
 		(_role_tags[slot].get_theme_stylebox("panel") as StyleBoxFlat).bg_color = driver.get_page_color()
+	_show_spurt(real_dt)
+	_show_talk(real_dt, snap)
 	_show_map(r)
 	_show_rush(focus_car)
 	_lbl_gap.text = LocaleManager.format_gap_meters(float(snap["gap_m"]))
@@ -557,12 +595,60 @@ func _on_maneuver_triggered(slot: int, maneuver_id: StringName, label_key: Strin
 	var col := TougeUIStyle.ACCENT_RED if maneuver_id in [&"final_gamble", &"mistake", &"wall_hit", &"understeer", &"cracked"] else TougeUIStyle.ACCENT_GOLD
 	if not (maneuver_id in CUT_IN_MOMENTS and _cut_in.play(vehicle_a if slot == 0 else vehicle_b, LocaleManager.tr_key(label_key), slot == 0)):
 		_show_callout("%s　%s" % [_driver_name(slot), LocaleManager.tr_key(label_key)], col, 2.0)
+	if maneuver_id in [&"mistake", &"cracked", &"understeer", &"wall_hit"]:
+		_talk.hear_slip(slot)
+	elif maneuver_id == &"finish":
+		_talk.hush()
 	_sound.shout(maneuver_id, TougeUIStyle.PAPER if col == TougeUIStyle.ACCENT_GOLD else TougeUIStyle.RED, slot == 0)
 
 
 func _on_overtake(new_leader: int, _speed_kmh: float) -> void:
+	_talk.hear_pass(new_leader)
 	_cut_in.play(vehicle_a if new_leader == 0 else vehicle_b, LocaleManager.tr_key("MOVE_PASSED"), new_leader == 0, true)
 	_sound.shout(&"overtake", TougeUIStyle.PAPER, new_leader == 0)
+
+
+## The end is near: the header turns red and counts the metres. The big word is only for a fight.
+func _on_last_spurt(leader_slot: int, gap_m: float) -> void:
+	_in_spurt = true
+	_top_panel.dots = Color(1.0, 0.75, 0.1, 0.50)
+	_top_panel.recolor(Color(0.46, 0.02, 0.05, 0.92), TougeUIStyle.YELLOW)
+	TougeUIStyle.style_slab_bar(_progress_bar, TougeUIStyle.YELLOW, 12)
+	if gap_m > SPURT_FIGHT_M:
+		return
+	_spurt_word_s = SPURT_WORD_S
+	TougeUIStyle.fit(_lbl_countdown, LocaleManager.tr_key("HUD_LAST_SPURT"), 300, 1000.0)
+	_lbl_countdown.modulate = Color.WHITE
+	_lbl_countdown.visible = true
+	_sound.shout(&"last_spurt", TougeUIStyle.RED, true)
+	_talk.hear_last_spurt(leader_slot)
+
+
+func _end_spurt() -> void:
+	_in_spurt = false
+	_spurt_word_s = 0.0
+	_top_panel.dots = Color(0.55, 0.05, 0.10, 0.55)
+	_top_panel.recolor(Color(TougeUIStyle.INK, 0.86), TougeUIStyle.PAPER)
+	TougeUIStyle.style_slab_bar(_progress_bar, TougeUIStyle.RED, 12)
+	_talk.hush()
+
+
+func _show_spurt(real_dt: float) -> void:
+	if not _in_spurt:
+		return
+	_lbl_sector.text = LocaleManager.tr_key("HUD_METRES_LEFT_FMT") % int(rule_controller.get_metres_left())
+	_lbl_sector.add_theme_color_override("font_color", TougeUIStyle.YELLOW)
+	if _spurt_word_s > 0.0:
+		_spurt_word_s -= real_dt
+		if _spurt_word_s <= 0.0:
+			_lbl_countdown.visible = false
+
+
+func _show_talk(real_dt: float, snap: Dictionary) -> void:
+	if int(snap["state"]) == RaceRuleController.State.RACING and not rule_controller.line_crossed:
+		var leader := int(snap["front_slot"])
+		_talk.watch(real_dt, leader, absf(float(snap["gap_m"])), (vehicle_a if leader == 0 else vehicle_b).pressure)
+	_talk.advance(real_dt, _cut_in.visible or _spurt_word_s > 0.0)
 
 
 ## Where both cars are on the mountain.
@@ -584,7 +670,7 @@ func _show_map(rule: RaceRule) -> void:
 func _show_rush(car: TougeVehicle) -> void:
 	var fast := smoothstep(105.0, 165.0, car.speed_kmh) * 0.7
 	var strain := smoothstep(0.7, 1.0, maxf(vehicle_a.pressure, vehicle_b.pressure)) * 0.8
-	var strength := maxf(fast, strain)
+	var strength := maxf(maxf(fast, strain), 0.42 if _in_spurt else 0.0)
 	_rush.visible = strength > 0.02
 	(_rush.material as ShaderMaterial).set_shader_parameter("strength", strength)
 
