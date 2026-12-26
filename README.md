@@ -13,7 +13,7 @@
   - Situational maneuvers: **水溝蓋跑法 (Gutter Hook)**, **關燈偷襲 (Blind Attack)**, **晚煞車切內線 (Late-Braking Dive)**, and **路線封鎖 (Defensive Blocking)**. Going dark is real: the leader cannot cover a line it cannot see, and may flinch when the lights come back.
   - `RaceForm` decides how a night unfolds: per-match and per-sector form, a chaser that studies the leader before committing (`看穿了！開始進攻！`), and a leader that eases off until the showdown.
 - **Nine Mountain Passes**, seven in the spirit of the arcade game and two of our own, each with a character of its own (Akina, Shionari, Shomaru and the Tsubaki Line both ways, the others one way):
-  - **秋名 Akina** — descent with five hairpins; **妙義 Myogi** — long straights and fast bends; **碓氷 Usui** — up and down through medium bends; **赤城 Akagi** — a climb all the way; **伊呂波坂 Irohazaka** — eleven hairpins downhill; and two roads of our own: **潮鳴崖 Shionari Cliffs** — fast bends above the sea; **霜鳴峠 Shimonaki Pass** — over a snowy ridge.
+  - **秋名 Akina** — descent with five hairpins; **妙義 Myogi** — long straights and fast bends; **碓氷 Usui** — up and down through medium bends; **赤城 Akagi** — a climb all the way; **伊呂波坂 Irohazaka** — eleven hairpins downhill; **正丸峠 Shomaru** — narrow, bend after bend; **椿線 Tsubaki Line** — fast above, hairpins below; and two roads of our own: **潮鳴崖 Shionari Cliffs** — fast bends above the sea; **霜鳴峠 Shimonaki Pass** — over a snowy ridge.
   - Procedural `Path3D` → chunked `ArrayMesh` road, smooth guardrails, vertex-colored gutter zones, and batched `MultiMeshInstance3D` scenery.
   - Full **下坡賽 (Downhill)** and **上坡賽 (Uphill)** physics & spline reversal.
 - **Multi-Format Race Rules (`RaceRuleController`)**:
