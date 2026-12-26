@@ -156,12 +156,12 @@ func hear(real_dt: float, slow: float, eye: Vector3, eye_moves: Vector3) -> void
 	_pitch = lerpf(_pitch, SOUND_MPS / (SOUND_MPS - closing) * sqrt(clampf(slow, 0.2, 1.0)), 1.0 - exp(-real_dt * 14.0))
 
 	var foot := car.throttle_input
-	var rpm := car.drivetrain.current_rpm
+	var rpm := CarSenses.get_revs(car)
 	if car.race_frozen:   # on the grid they play with the throttle, each at their own pace
 		var beat := fmod(Time.get_ticks_msec() * 0.001 * (0.62 + 0.13 * car.slot_index) + car.slot_index * 0.4, 1.0)
 		foot = 1.0 if beat < 0.28 else 0.0
 		rpm = lerpf(spec.idle_rpm, spec.redline_rpm * 0.72, smoothstep(0.0, 0.28, beat) * (1.0 - smoothstep(0.30, 0.85, beat)))
-	elif car.drivetrain._shift_cooldown > 0.10:
+	elif CarSenses.is_shifting(car):
 		foot = 0.0
 	_load = lerpf(_load, foot, 1.0 - exp(-real_dt * 22.0))
 	_rpm = lerpf(_rpm, rpm, 1.0 - exp(-real_dt * 30.0))
@@ -177,10 +177,7 @@ func hear(real_dt: float, slow: float, eye: Vector3, eye_moves: Vector3) -> void
 	_hear_turbo(high)
 
 	# Rubber: a tire sings a little before it lets go
-	var sliding := 0.0
-	if not car.race_frozen:
-		for wheel in range(mini(car._wheel_rays.size(), 4)):
-			sliding = maxf(sliding, SkidMarks.get_black(car, wheel, car._wheel_rays[wheel].global_position))
+	var sliding := 0.0 if car.race_frozen else CarSenses.get_loudest(car)
 	_squeal = lerpf(_squeal, sliding, 1.0 - exp(-real_dt * (12.0 if sliding > _squeal else 6.0)))
 	_play_loop("squeal", 0.42 * _squeal, 0.86 + 0.20 * _squeal + 0.10 * clampf(car.speed_mps / 40.0, 0.0, 1.0))
 	_play_loop("wind", 0.55 * pow(clampf(car.speed_mps / 55.0, 0.0, 1.0), 1.5), 0.8 + car.speed_mps * 0.008)
@@ -190,15 +187,15 @@ func hear(real_dt: float, slow: float, eye: Vector3, eye_moves: Vector3) -> void
 
 func _hear_turbo(high: float) -> void:
 	var spec := car.vehicle_spec
-	var boost := car.drivetrain.turbo_boost if spec.has_turbo and not car.race_frozen else 0.0
+	var boost := 0.0 if car.race_frozen else CarSenses.get_boost(car)
 	_play_loop("whistle", 0.10 * boost * boost * (0.3 + 0.7 * _load), 0.75 + 0.9 * boost * (0.4 + 0.6 * high))
-	var foot_down := car.throttle_input > 0.55 and car.drivetrain._shift_cooldown <= 0.10
+	var foot_down := car.throttle_input > 0.55 and not CarSenses.is_shifting(car)
 	if spec.has_turbo and _foot_was_down and not foot_down and _boost_was > 0.45 and _hiss_wait <= 0.0:
 		_hiss_wait = 0.7
 		shout("flutter" if spec.chassis_code in FLUTTERS else "blow_off", 0.42 * _boost_was, randf_range(0.93, 1.07))
 	_foot_was_down = foot_down
 	_boost_was = boost
-	var flame := car._flame != null and car._flame.visible and not car.race_frozen
+	var flame := CarSenses.is_spitting_fire(car) and not car.race_frozen
 	if flame and not _flame_was:
 		shout("bang", randf_range(0.35, 0.65), randf_range(0.85, 1.2))
 	_flame_was = flame

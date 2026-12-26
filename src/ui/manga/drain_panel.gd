@@ -69,7 +69,7 @@ func play(car: TougeVehicle) -> bool:
 	_rest_s = REST_S
 	_age_s = 0.0
 	_car = car
-	_side = 1.0 if car.current_curvature >= 0.0 else -1.0
+	_side = CarSenses.get_inside(car)
 	_eye.world_3d = car.get_world_3d()
 	_eye.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	TougeUIStyle.fit(_word, LocaleManager.tr_key("MOVE_GUTTER_HOOK"), 64, 760.0)

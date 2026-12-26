@@ -146,7 +146,7 @@ func _show_drain(slot: int) -> void:
 	var shine := sparks.get_node("Shine") as OmniLight3D
 	shine.visible = hooked
 	if hooked:
-		var side := 1.0 if car.current_curvature >= 0.0 else -1.0
+		var side := CarSenses.get_inside(car)
 		sparks.global_transform = car.get_global_transform_interpolated() * Transform3D(Basis.IDENTITY, Vector3(side * 0.88, -0.27, -1.15))
 		shine.light_energy = 0.35 + 0.55 * absf(sin(Time.get_ticks_msec() * 0.071) * sin(Time.get_ticks_msec() * 0.043))
 		if not _hooked[slot]:

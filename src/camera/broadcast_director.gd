@@ -17,6 +17,7 @@ const SHAKE_DEG: float = 1.15               # a crash; a rub is a tenth of it
 const SHAKE_HZ: float = 10.5
 const SHAKE_DIES: float = 6.5              # per second
 const SHAKE_REACH_M: float = 40.0          # knocks further away are only seen
+const SLIDE_SEEN_DEG: float = 30.0         # further round than this the camera follows the way the car goes, not its nose
 const HANG_BACK_S: float = 0.16            # faster cars pull away from the camera a little
 
 var active_camera: Camera3D = null
@@ -307,12 +308,13 @@ func _update_camera_transform(dt: float) -> void:
 			var pair_dist := lead_at.distance_to(chase_at)
 			if pair_dist < 28.0:
 				var anchor := chase_at
-				var lead_fwd := (-lead_xf.basis.z).normalized()
-				desired_pos = anchor - sample_tan * 9.6 + road_right * (chase_car.slip_angle_deg * 0.035 + 1.1) + up * 4.65
+				var round_by := rad_to_deg(CarSenses.get_slide_angle(lead_car))
+				var lead_fwd := (-lead_xf.basis.z).normalized().rotated(up, -deg_to_rad(round_by - clampf(round_by, -SLIDE_SEEN_DEG, SLIDE_SEEN_DEG)))
+				desired_pos = anchor - sample_tan * 9.6 + road_right * (clampf(chase_car.slip_angle_deg, -SLIDE_SEEN_DEG, SLIDE_SEEN_DEG) * 0.035 + 1.1) + up * 4.65
 				look_target = anchor.lerp(lead_at, 0.62) + lead_fwd * 6.5 + up * 0.9
 				desired_fov = clampf(50.0 + target_car.speed_kmh * 0.045, 50.0, 56.0)
 			else:
-				desired_pos = target_at - sample_tan * 9.2 + road_right * (target_car.slip_angle_deg * 0.04 + 0.8) + up * 4.4
+				desired_pos = target_at - sample_tan * 9.2 + road_right * (clampf(target_car.slip_angle_deg, -SLIDE_SEEN_DEG, SLIDE_SEEN_DEG) * 0.04 + 0.8) + up * 4.4
 				look_target = target_at + sample_tan * 8.5 + up * 0.85
 				desired_fov = clampf(50.0 + target_car.speed_kmh * 0.05, 50.0, 56.0)
 			var near := smoothstep(0.0, 1.0, _spurt)

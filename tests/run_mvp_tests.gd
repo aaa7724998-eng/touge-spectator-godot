@@ -396,6 +396,12 @@ func _check_effects() -> void:
 	var marks := SkidMarks.new()
 	_assert(marks.count() == 0, "A new road has no rubber on it")
 	marks.free()
+	_assert(is_zero_approx(CarSenses.get_black(0.6, 30.0)), "A tire that grips leaves nothing on the road")
+	_assert(is_equal_approx(CarSenses.get_black(7.0, 30.0), 1.0), "A locked wheel leaves it all")
+	_assert(is_zero_approx(CarSenses.get_black(7.0, 0.5)), "A car that hardly moves paints nothing")
+	var coming := CarWithWheels.new()
+	_assert(is_equal_approx(CarSenses.get_rub(coming, 1), 6.5), "A car that knows its wheels is believed")
+	coming.free()
 	_assert(MangaMoment.is_worth_it(0, 0.0, false), "The first pass is worth a page")
 	_assert(not MangaMoment.is_worth_it(1, 5.0, false), "The next one straight after is not")
 	_assert(MangaMoment.is_worth_it(1, 5.0, true), "Unless it is the last spurt")
@@ -512,3 +518,8 @@ func _run_rule_and_system_checks() -> void:
 		bd.set_mode(m)
 	_assert(bd.mode == BroadcastDirector.CameraMode.AUTO, "BroadcastDirector cycles all camera modes")
 	_check_leaving_and_next_match()
+
+
+## A vehicle as the coming physics will have it: every wheel says how hard it works. The front ones are locked.
+class CarWithWheels extends TougeVehicle:
+	var wheel_rub := PackedFloat32Array([6.0, 6.5, 0.4, 0.4])

@@ -153,6 +153,8 @@ Two sessions at once: one owns the physics and `tools/fight_school`, the other s
 - `src/effects/`: `RaceEffects` only watches the cars, nothing in it may change how they drive. `SkidMarks` (one draw call, stays for the
   next rounds), `shaders/chase_light.gdshaderinc` (headlights of the chaser on paint and glass: the gap can be seen, and a blind attack
   goes dark), `EventBus.car_knocked` (shakes the camera; without a knock it never shakes), `CarVoice` (engine, turbo, tires, wind, barrier)
+- `CarSenses`: the only place where sound and pictures ask the car anything. New physics: give the vehicle `wheel_rub` (four numbers, the `rub` of
+  `test_car.py`) and marks and squeal follow, locked wheels too; if revs, shifting or boost move elsewhere, change it there
 - `RoadWake`: leaves or snow behind a car, as much as `MountainScenery.LOOKS` says lies there. `DrainPanel`: live close-up of the wheel in the
   drain (`EventBus.drain_hooked`; rests 22 s, never on a hot phone). `MangaMoment`: a pass stands still as a drawn page
   (`EventBus.manga_moment`, `SimClock.hold()`); at most two a race, keep it rare
