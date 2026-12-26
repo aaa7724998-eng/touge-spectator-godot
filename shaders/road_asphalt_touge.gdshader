@@ -48,7 +48,7 @@ void fragment() {
 	float paint = max(centre, edge);
 
 	// Drain covers
-	float drain = max(COLOR.r * step(u, 0.085), COLOR.g * step(0.915, u));
+	float drain = max(COLOR.r * step(u, 0.115), COLOR.g * step(0.885, u));
 	float grate = step(0.42, fract(UV.y * 7.0));
 	col = mix(col, gutter_color.rgb * (0.55 + 0.60 * grate), drain);
 

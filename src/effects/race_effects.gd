@@ -11,6 +11,12 @@ const LAMP_FADE: float = 9.0               # per second: lights switched off are
 
 var marks: SkidMarks = SkidMarks.new()
 var voices: Array[CarVoice] = []
+var wakes: Array[RoadWake] = []
+var _drain_sparks: Array[GPUParticles3D] = []
+var _hooked: Array[bool] = [false, false]
+var _pages: int = 0                        # drawn pages in this race
+var _page_s: float = 0.0                   # since the last one
+var _in_spurt: bool = false
 var _cars: Array[TougeVehicle] = []
 var _camera: Camera3D = null
 var _track_id: StringName = &""
@@ -26,12 +32,17 @@ var _running: bool = false
 func _init() -> void:
 	name = "RaceEffects"
 	add_child(marks)
+	EventBus.overtake_occurred.connect(_on_overtake)
+	EventBus.last_spurt_started.connect(func(_leader: int, _gap: float) -> void: _in_spurt = true)
+	EventBus.round_started.connect(func(_round: int, _lead: int) -> void: _in_spurt = false)
 
 
 func setup(car_a: TougeVehicle, car_b: TougeVehicle, camera: Camera3D, track_id: StringName) -> void:
 	_cars = [car_a, car_b]
 	_camera = camera
 	_running = false
+	_pages = 0
+	_in_spurt = false
 	if track_id != _track_id:
 		_track_id = track_id
 		marks.wipe()
@@ -42,6 +53,14 @@ func setup(car_a: TougeVehicle, car_b: TougeVehicle, camera: Camera3D, track_id:
 		var voice := CarVoice.new()
 		voices.append(voice)
 		add_child(voice)
+		var wake := RoadWake.new()
+		wakes.append(wake)
+		add_child(wake)
+		var sparks := RoadWake.make_drain_sparks()
+		_drain_sparks.append(sparks)
+		add_child(sparks)
+	for wake in wakes:
+		wake.dress(track_id)
 	for slot in range(2):
 		voices[slot].listen_to(_cars[slot])
 
@@ -103,7 +122,11 @@ func _process(delta: float) -> void:
 	if _cars.is_empty() or _camera == null:
 		return
 	var real_dt := clampf(delta / maxf(Engine.time_scale, 0.05), 0.0001, 0.1)
+	_page_s += real_dt
 	_light_each_other(real_dt)
+	for slot in range(wakes.size()):
+		wakes[slot].follow(_cars[slot], _running)
+		_show_drain(slot)
 	if voices.is_empty():
 		return
 	var eye := _camera.global_position
@@ -113,6 +136,31 @@ func _process(delta: float) -> void:
 	_eye = eye
 	for voice in voices:
 		voice.hear(real_dt, Engine.time_scale / maxf(SimClock.user_speed_scale, 0.05), eye, _eye_moves)
+
+
+func _show_drain(slot: int) -> void:
+	var car := _cars[slot]
+	var hooked := _running and car.is_gutter_hooked and car.speed_mps > 5.0
+	var sparks := _drain_sparks[slot]
+	sparks.emitting = hooked
+	var shine := sparks.get_node("Shine") as OmniLight3D
+	shine.visible = hooked
+	if hooked:
+		var side := 1.0 if car.current_curvature >= 0.0 else -1.0
+		sparks.global_transform = car.get_global_transform_interpolated() * Transform3D(Basis.IDENTITY, Vector3(side * 0.88, -0.27, -1.15))
+		shine.light_energy = 0.35 + 0.55 * absf(sin(Time.get_ticks_msec() * 0.071) * sin(Time.get_ticks_msec() * 0.043))
+		if not _hooked[slot]:
+			voices[slot].shout("crash", 0.45, 1.7)
+			EventBus.drain_hooked.emit(slot)
+	_hooked[slot] = hooked
+
+
+func _on_overtake(new_leader: int, _speed_kmh: float) -> void:
+	if not _running or voices.is_empty() or not MangaMoment.is_worth_it(_pages, _page_s, _in_spurt):
+		return
+	_pages += 1
+	_page_s = 0.0
+	EventBus.manga_moment.emit.call_deferred(new_leader)   # after everybody has heard of the pass
 
 
 func _light_each_other(real_dt: float) -> void:

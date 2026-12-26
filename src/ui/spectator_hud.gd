@@ -51,6 +51,9 @@ var _map: RoadMap
 var _sound: SoundWord
 var _rush: ColorRect
 var _cut_in: CutIn
+var _drain: DrainPanel
+var _page: MangaMoment
+var _page_leader: int = -1                 # whose strip comes after the drawn page
 var _talk: RaceTalk
 var _lbl_song: Label
 var _song_s: float = 0.0
@@ -66,6 +69,8 @@ func _ready() -> void:
 	EventBus.maneuver_triggered.connect(_on_maneuver_triggered)
 	EventBus.overtake_occurred.connect(_on_overtake)
 	EventBus.last_spurt_started.connect(_on_last_spurt)
+	EventBus.drain_hooked.connect(_on_drain_hooked)
+	EventBus.manga_moment.connect(_on_manga_moment)
 	EventBus.round_started.connect(func(_round: int, _lead: int) -> void: _end_spurt())
 	EventBus.thermal_warning.connect(_on_thermal_warning)
 	EventBus.slowmo_state_changed.connect(_on_slowmo_changed)
@@ -93,6 +98,9 @@ func bind_race(
 	brain_b = bb
 	_last_countdown_num = -1
 	_cut_in.reset()
+	_drain.reset()
+	_page.reset()
+	_page_leader = -1
 	_talk.begin_race(va.driver_profile, vb.driver_profile)
 	_end_spurt()
 	(_card_a["face"] as DriverPortrait).show_driver(va.driver_profile)
@@ -219,6 +227,17 @@ func _build_hud() -> void:
 	_cut_in.anchor_right = 1.0
 	_cut_in.offset_top = 6.0
 	_cut_in.offset_bottom = 356.0
+
+	_drain = DrainPanel.new()
+	mid_spacer.add_child(_drain)
+	_drain.anchor_right = 1.0
+	_drain.offset_top = 6.0
+	_drain.offset_bottom = 426.0
+
+	_page = MangaMoment.new()
+	add_child(_page)
+	move_child(_page, 0)
+	_page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_talk = RaceTalk.new()
 	mid_spacer.add_child(_talk)
@@ -535,6 +554,7 @@ func _process(delta: float) -> void:
 		var role := role_a if slot == 0 else role_b
 		TougeUIStyle.get_tag_label(_role_tags[slot]).text = LocaleManager.tr_key(role)
 		(_role_tags[slot].get_theme_stylebox("panel") as StyleBoxFlat).bg_color = driver.get_page_color()
+	_show_page(real_dt)
 	_show_spurt(real_dt)
 	_show_talk(real_dt, snap)
 	_show_map(r)
@@ -608,6 +628,35 @@ func _on_overtake(new_leader: int, _speed_kmh: float) -> void:
 	_sound.shout(&"overtake", TougeUIStyle.PAPER, new_leader == 0)
 
 
+func _on_drain_hooked(slot: int) -> void:
+	if visible and not _cut_in.visible and not _page.visible and _drain.play(vehicle_a if slot == 0 else vehicle_b):
+		_sound.shout(&"drain", TougeUIStyle.YELLOW, slot == 0)
+
+
+## The pass as a drawn page. Who it was comes afterwards, or the strip would cover the picture.
+func _on_manga_moment(new_leader: int) -> void:
+	if not visible:
+		return
+	SimClock.hold(MangaMoment.STANDS_S)
+	_cut_in.reset()
+	_page_leader = new_leader
+	_page.play()
+
+
+func _show_page(real_dt: float) -> void:
+	if not _page.visible:
+		return
+	var camera := get_viewport().get_camera_3d()
+	var middle := (vehicle_a.global_position + vehicle_b.global_position) * 0.5 + Vector3.UP * 0.4
+	var centre := Vector2(0.5, 0.45)
+	if camera != null and not camera.is_position_behind(middle):
+		centre = camera.unproject_position(middle) / get_viewport().get_visible_rect().size
+	_page.advance(real_dt, centre.clamp(Vector2(0.2, 0.2), Vector2(0.8, 0.8)))
+	if not _page.visible and _page_leader >= 0:
+		_cut_in.play(vehicle_a if _page_leader == 0 else vehicle_b, LocaleManager.tr_key("MOVE_PASSED"), _page_leader == 0, true)
+		_page_leader = -1
+
+
 ## The end is near: the header turns red and counts the metres. The big word is only for a fight.
 func _on_last_spurt(leader_slot: int, gap_m: float) -> void:
 	_in_spurt = true
@@ -648,7 +697,7 @@ func _show_talk(real_dt: float, snap: Dictionary) -> void:
 	if int(snap["state"]) == RaceRuleController.State.RACING and not rule_controller.line_crossed:
 		var leader := int(snap["front_slot"])
 		_talk.watch(real_dt, leader, absf(float(snap["gap_m"])), (vehicle_a if leader == 0 else vehicle_b).pressure)
-	_talk.advance(real_dt, _cut_in.visible or _spurt_word_s > 0.0)
+	_talk.advance(real_dt, _cut_in.visible or _drain.visible or _page.visible or _spurt_word_s > 0.0)
 
 
 ## Where both cars are on the mountain.

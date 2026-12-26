@@ -8,7 +8,7 @@ const WORDS: Dictionary = {
 	&"wall_hit": "ガシャッ", &"understeer": "ギャギャギャ", &"mistake": "ギャギャッ", &"cracked": "ズルッ",
 	&"drift_block": "ギャアアア", &"handbrake_turn": "ズザザザ", &"all_out": "ゴオオオオ", &"final_gamble": "ゴオオオッ",
 	&"commit": "ゴゴゴゴ", &"outside_pass": "ズバアアッ", &"inside_pass": "ズバッ", &"switchback": "ギュンッ",
-	&"overtake": "ズバアアッ", &"start": "ヴォオオン", &"last_spurt": "ドドドドドド",
+	&"overtake": "ズバアアッ", &"start": "ヴォオオン", &"last_spurt": "ドドドドドド", &"drain": "ガコンッ",
 }
 const LASTS_S: float = 1.15
 

@@ -81,7 +81,7 @@ func listen_to(vehicle: TougeVehicle) -> void:
 		for layer: String in LAYER_RPM:
 			for load_name: String in ["on", "off"]:
 				_set_loop("%s_%s" % [layer, load_name], "%s_%s_%s" % [engine, layer, load_name])
-	for sound: String in ["squeal", "wind", "whistle", "scrape"]:
+	for sound: String in ["squeal", "wind", "whistle", "scrape", "grate"]:
 		_set_loop(sound, sound)
 	for sound: String in ["blow_off", "flutter", "bang", "crash"]:
 		if not _shots.has(sound):
@@ -185,6 +185,7 @@ func hear(real_dt: float, slow: float, eye: Vector3, eye_moves: Vector3) -> void
 	_play_loop("squeal", 0.42 * _squeal, 0.86 + 0.20 * _squeal + 0.10 * clampf(car.speed_mps / 40.0, 0.0, 1.0))
 	_play_loop("wind", 0.55 * pow(clampf(car.speed_mps / 55.0, 0.0, 1.0), 1.5), 0.8 + car.speed_mps * 0.008)
 	_play_loop("scrape", 0.6 * smoothstep(3.0, 20.0, car.speed_mps) if car.is_touching_wall else 0.0, 0.9 + car.speed_mps * 0.004)
+	_play_loop("grate", 0.55 if car.is_gutter_hooked else 0.0, clampf(car.speed_mps / 16.0, 0.4, 2.0))
 
 
 func _hear_turbo(high: float) -> void:

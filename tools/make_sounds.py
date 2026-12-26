@@ -146,6 +146,19 @@ def scrape(rng):
     return x * np.clip(wobble(n, 30, .9, rng), .1, None)
 
 
+def grate(rng):
+    """Wheels over the bars of a drain, 26 a second at 16 m/s."""
+    n = RATE
+    x = np.zeros(n)
+    t = np.arange(n) / RATE
+    for k in range(26):
+        since = (t - k / 26 - rng.normal(0, .0015)) % 1
+        loud = 1 + .35 * rng.standard_normal()
+        for hz, g, d in [(118, 1.0, 60), (530, .5, 90), (1270, .45, 110), (2350, .35, 140)]:
+            x += loud * g * np.sin(2 * np.pi * hz * since) * np.exp(-since * d)
+    return x
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for i, (name, e) in enumerate(ENGINES.items()):
@@ -159,6 +172,7 @@ def main():
     t = np.arange(RATE) / RATE
     save("whistle", np.sin(2 * np.pi * 3000 * t) + .3 * loop_noise(1, lambda f: peak_at(f, 3000, 260), rng), .5)
     save("scrape", scrape(rng))
+    save("grate", grate(np.random.default_rng(5)))
     for name, make in {"blow_off": blow_off, "flutter": flutter, "bang": bang, "crash": crash}.items():
         save(name, make(rng))
     print(f"{len(list(OUT.glob('*.wav')))} sounds in {OUT}")

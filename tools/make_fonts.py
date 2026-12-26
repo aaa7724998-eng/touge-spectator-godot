@@ -11,7 +11,7 @@ from fontTools.ttLib import TTFont
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = HERE + "/assets/fonts/"
 ALWAYS = "".join(map(chr, range(32, 127))) + "　、。，：；！？「」『』（）〈〉《》【】…—─～·・●○▲▼◀▶★☆※→←↑↓×°％％／｜"
-SOUNDS = "ガシャッギズルザゴオバアュンヴォ"
+SOUNDS = "ガシャッギズルザゴオバアュンヴォコ"
 
 
 def wanted():

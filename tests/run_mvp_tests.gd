@@ -396,6 +396,12 @@ func _check_effects() -> void:
 	var marks := SkidMarks.new()
 	_assert(marks.count() == 0, "A new road has no rubber on it")
 	marks.free()
+	_assert(MangaMoment.is_worth_it(0, 0.0, false), "The first pass is worth a page")
+	_assert(not MangaMoment.is_worth_it(1, 5.0, false), "The next one straight after is not")
+	_assert(MangaMoment.is_worth_it(1, 5.0, true), "Unless it is the last spurt")
+	_assert(not MangaMoment.is_worth_it(MangaMoment.MOST, 999.0, true), "Pages stay rare")
+	_assert(RoadWake.get_share(0.75, 30.0, 0.45) > RoadWake.get_share(0.75, 30.0, 0.0), "More leaves fly at the edge of the road")
+	_assert(is_zero_approx(RoadWake.get_share(1.0, 2.0, 0.45)), "A standing car whirls up nothing")
 
 
 ## Songs are known by their titles, however the file is called.

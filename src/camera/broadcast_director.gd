@@ -5,7 +5,7 @@ extends Node
 ## Frames trailing car (lower-mid) -> lead car (center) -> upcoming corner (upper-mid)
 ## inside the unobstructed middle 55-60% battle band.
 
-enum CameraMode { AUTO, CHASE, HELICOPTER, TRACKSIDE, BUMPER_WHEEL, SHOWCASE, GRID_INTRO }
+enum CameraMode { AUTO, CHASE, HELICOPTER, TRACKSIDE, BUMPER_WHEEL, SHOWCASE, GRID_INTRO, PASSING }
 
 const CAMERA_PITCH_FOLLOW: float = 0.25
 const EASE_PLACE: float = 5.0              # per second
@@ -68,6 +68,8 @@ func setup(
 		EventBus.maneuver_triggered.connect(_on_maneuver_triggered)
 	if not EventBus.overtake_occurred.is_connected(_on_overtake_occurred):
 		EventBus.overtake_occurred.connect(_on_overtake_occurred)
+	if not EventBus.manga_moment.is_connected(_on_manga_moment):
+		EventBus.manga_moment.connect(_on_manga_moment)
 	if not EventBus.car_knocked.is_connected(_on_car_knocked):
 		EventBus.car_knocked.connect(_on_car_knocked)
 	_shake = 0.0
@@ -90,6 +92,16 @@ func _on_last_spurt(_leader_slot: int, _gap_m: float) -> void:
 	if mode == CameraMode.AUTO:
 		current_shot = CameraMode.CHASE
 		_shot_timer = 5.0
+
+
+## In front of the two of them, low: the picture for the page. Then behind them.
+func _on_manga_moment(new_leader_slot: int) -> void:
+	if mode != CameraMode.AUTO:
+		return
+	focus_slot = new_leader_slot
+	current_shot = CameraMode.PASSING
+	_shot_timer = MangaMoment.STANDS_S
+	_cut_snap = true
 
 
 func _on_car_knocked(slot: int, strength: float) -> void:
@@ -167,11 +179,11 @@ func _on_maneuver_triggered(slot: int, maneuver_id: StringName, _label_key: Stri
 		return
 	focus_slot = slot
 	if mode == CameraMode.AUTO:
-		if maneuver_id == &"gutter_hook" or maneuver_id == &"late_brake":
+		if maneuver_id == &"late_brake":
 			current_shot = CameraMode.BUMPER_WHEEL
 			_shot_timer = 2.4
 			_cut_snap = true
-		elif maneuver_id in [&"blind_attack", &"final_gamble", &"outside_pass", &"inside_pass", &"switchback", &"finish"]:
+		elif maneuver_id in [&"gutter_hook", &"blind_attack", &"final_gamble", &"outside_pass", &"inside_pass", &"switchback", &"finish"]:
 			current_shot = CameraMode.CHASE
 			_shot_timer = 3.2
 			_cut_snap = true
@@ -204,7 +216,12 @@ func _process(delta: float) -> void:
 	if mode == CameraMode.AUTO:
 		_shot_timer -= real_dt
 		if _shot_timer <= 0.0:
-			_pick_auto_shot()
+			if current_shot == CameraMode.PASSING:
+				current_shot = CameraMode.CHASE
+				_shot_timer = 3.2
+				_cut_snap = true
+			else:
+				_pick_auto_shot()
 
 	_update_camera_transform(real_dt)
 
@@ -301,6 +318,12 @@ func _update_camera_transform(dt: float) -> void:
 			var near := smoothstep(0.0, 1.0, _spurt)
 			desired_pos += (sample_tan * SPURT_BACK_M - up * SPURT_DOWN_M) * near
 			desired_fov += SPURT_FOV * near
+		CameraMode.PASSING:
+			var beside := (target_car.lateral_offset_m + other_car.lateral_offset_m) * 0.5
+			var ahead_at := track_query.point_at(target_car.track_progress_m + 6.8, clampf(beside + 0.5 * signf(target_car.lateral_offset_m - beside), -2.6, 2.6)) if track_query != null else target_at + fwd * 6.8
+			desired_pos = ahead_at + up * 1.05
+			look_target = target_at.lerp(other_at, 0.42) + up * 0.75
+			desired_fov = 50.0
 		CameraMode.HELICOPTER:
 			# Align helicopter vertically along track tangent so mountain corners climb up the 9:20 portrait frame
 			var mid_p := target_at.lerp(other_at, 0.45 if target_at.distance_to(other_at) < 42.0 else 0.0)
@@ -324,7 +347,7 @@ func _update_camera_transform(dt: float) -> void:
 
 	var still := current_shot == CameraMode.TRACKSIDE
 	var follow := Vector3.ZERO if still else target_at   # the camera travels with the car; only its place around it is eased
-	if follow != Vector3.ZERO:
+	if follow != Vector3.ZERO and current_shot != CameraMode.PASSING:
 		desired_pos -= target_car.linear_velocity * HANG_BACK_S
 	if _cut_snap or _still != still:
 		_offset = desired_pos - follow

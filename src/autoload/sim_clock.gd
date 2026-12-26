@@ -11,6 +11,9 @@ var _cooldown_remaining: float = 0.0
 var _is_active: bool = false
 var _enabled: bool = true
 
+const HOLD_SCALE: float = 0.05             # as good as still; everybody divides by at least this much
+var _hold_s: float = 0.0
+
 var min_cooldown_sec: float = 8.0
 
 
@@ -20,6 +23,11 @@ func _process(delta: float) -> void:
 
 	if _cooldown_remaining > 0.0:
 		_cooldown_remaining = maxf(0.0, _cooldown_remaining - real_dt)
+
+	if _hold_s > 0.0:
+		_hold_s -= real_dt
+		Engine.time_scale = HOLD_SCALE
+		return
 
 	if _slowmo_remaining > 0.0:
 		_slowmo_remaining -= real_dt
@@ -63,6 +71,12 @@ func cycle_user_speed_scale() -> float:
 	return next_scale
 
 
+## The race stands still for a moment, then slow motion or normal speed goes on.
+func hold(real_sec: float) -> void:
+	if _enabled:
+		_hold_s = clampf(real_sec, 0.0, 1.5)
+
+
 func trigger_slowmo(scale: float = 0.34, duration_real_sec: float = 1.15) -> bool:
 	if not _enabled:
 		return false
@@ -81,6 +95,7 @@ func is_slowmo_active() -> bool:
 
 
 func reset_immediate() -> void:
+	_hold_s = 0.0
 	_slowmo_remaining = 0.0
 	_target_scale = user_speed_scale
 	Engine.time_scale = user_speed_scale
