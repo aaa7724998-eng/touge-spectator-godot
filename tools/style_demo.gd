@@ -30,6 +30,7 @@ var _rear: float = 0.0
 var _spin: float = 0.0   # the rear wheel furthest from the speed of the road: + spins, - drags, as a share of the speed
 var _grip_front: float = 1.0   # what the axle can hold now, compared with the car standing on a flat road: the
 var _grip_rear: float = 1.0    # weight goes forward on the brakes and downhill, backwards on the gas and uphill
+var _state: String = "抓地"
 var _high: bool = false
 var _rows: PackedStringArray = ["m,t,v,lat,angle,front,rear,throttle,brake,steer"]
 var _last_m: int = -1
@@ -152,7 +153,9 @@ func _draw_bars() -> void:
 		var use := _front if i == 0 else _rear
 		var colour := Color(0.3, 0.8, 1.0) if use < 0.95 else (Color(0.4, 1.0, 0.4) if use < 1.4 else Color(1.0, 0.55, 0.15))
 		_draw_row("前輪用量" if i == 0 else "後輪用量", top + i * ROW, 0.0, use / 4.0, colour)
-	_draw_row("後輪空轉", top + ROW * 2.0, 0.5, 0.5 + clampf(_spin / SPIN_SHOWN, -1.0, 1.0) * 0.5, Color(1.0, 0.45, 0.9) if _spin > 0.0 else Color(1.0, 0.25, 0.2))
+	var slides := _state != "抓地"
+	_draw_row("後輪", top + ROW * 2.0, 0.5, 0.5 + (clampf(_spin / SPIN_SHOWN, -1.0, 1.0) * 0.5 if slides else 0.0), Color(1.0, 0.45, 0.9) if _spin > 0.0 else Color(1.0, 0.25, 0.2))
+	_bars.draw_string(TougeUIStyle.FONT_BOLD, Vector2(108, top + ROW * 2.0 + 21), _state, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.4, 1.0, 0.4) if not slides else Color(1.0, 0.55, 0.15))
 	_bars.draw_line(Vector2(100 + wide * 0.5, top + ROW * 2.0 - 2), Vector2(100 + wide * 0.5, top + ROW * 2.0 + 28), Color.WHITE, 3.0)
 	_bars.draw_line(Vector2(100 + wide * 0.25, top - 6), Vector2(100 + wide * 0.25, top + ROW * 2.0 - 4), Color.WHITE, 3.0)
 	for i in range(2):
@@ -174,6 +177,15 @@ func _draw_row(title: String, top: float, from: float, to: float, colour: Color)
 ## What the hands turn, + = to the right.
 func _get_wheel_deg() -> float:
 	return _stage.vehicle_a.steer_input * TougeVehicle.MAX_STEER_DEG * STEERING_RATIO
+
+
+## A tire that pushes always turns a little faster than the road. It only spins once the axle is past its static friction.
+func _get_rear_state() -> String:
+	if _rear <= 1.0:
+		return "抓地"
+	if absf(_spin) < _peak * 0.5:
+		return "側滑"
+	return "空轉" if _spin > 0.0 else "煞車拖滑"
 
 
 ## The gear of the lap, where it is known.
@@ -214,6 +226,7 @@ func _physics_process(delta: float) -> void:
 		_grip_front = lerpf(_grip_front, _stage.brain_a.drift_plan.read_hands(_at, 8), smooth)
 		_grip_rear = lerpf(_grip_rear, _stage.brain_a.drift_plan.read_hands(_at, 9), smooth)
 	_spin = lerpf(_spin, (turns[2] if absf(turns[2]) > absf(turns[3]) else turns[3]) * _peak, smooth)
+	_state = _get_rear_state()
 	var at := car.track_progress_m
 	if at >= _from:
 		_time += delta
@@ -221,7 +234,7 @@ func _physics_process(delta: float) -> void:
 			_last_m = int(at)
 			_rows.append("%.1f,%.3f,%.2f,%.2f,%.2f,%.3f,%.3f,%.2f,%.2f,%.2f" % [at, _time, car.speed_mps, car.lateral_offset_m, car.slip_angle_deg, _front, _rear, car.throttle_input, car.brake_input, car.steer_input * 32.0])
 	_hits = car.wall_hits
-	_text.text = "%s\n%.1f 秒   %d km/h   %s\n車身 %d°   方向盤%s %d°\n後輪比車速 %+d%%" % [_args.get("title", ""), _time, int(car.speed_kmh), _get_gear(), int(roundf(absf(car.slip_angle_deg))), "右" if _get_wheel_deg() >= 0.0 else "左", int(roundf(absf(_get_wheel_deg()))), int(roundf(_spin * 100.0))]
+	_text.text = "%s\n%.1f 秒   %d km/h   %s\n車身 %d°   方向盤%s %d°\n後輪 %s" % [_args.get("title", ""), _time, int(car.speed_kmh), _get_gear(), int(roundf(absf(car.slip_angle_deg))), "右" if _get_wheel_deg() >= 0.0 else "左", int(roundf(absf(_get_wheel_deg()))), _state + (" %+d%%" % int(roundf(_spin * 100.0)) if _state == "空轉" else "")]
 	_bars.queue_redraw()
 	var high := not _args.has("up") and HIGH_VIEW.any(func(part: Vector2) -> bool: return at >= part.x and at < part.y)
 	if high != _high:

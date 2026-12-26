@@ -40,6 +40,13 @@ CHUNK, LAP = 420, 70    # samples solved at a time, and shared with the next
 GRIP_HABIT = 0.1396     # rad of slip at the rear: SimcadeTireModel.PEAK_SLIP_RAD
 
 
+def stretch(spin):
+    """How much of the grip a wheel uses that turns faster or slower than the road, in peaks. A tire is stiffer lengthways than
+    sideways: half of its grip at 3 % slip, 70 % at 4.6 %, all of it at 12 % (Magic Formula, dry tarmac). None of that is
+    wheelspin yet: a tire can only push while its rubber is stretched. Once it slides, there is no difference any more."""
+    return spin * (1 + 0.4 / (1 + (spin / 0.8) ** 4))
+
+
 def build(car):
     """The car as a function: state (speed, angle, turning, place, direction), hands and feet (wheel, gas, brake), curvature
     and slope -> change per metre, seconds per metre, grip left front and rear, slip front and rear."""
@@ -77,10 +84,11 @@ def build(car):
             along, across = vx - r * right * wide / 2, vy + (a if fore else -b) * r
             slip = ((steer if fore else 0) - ca.atan2(across, along)) / m["peak"]
             spin = u[3 + i]
-            rub = ca.sqrt(slip * slip + spin * spin + 1e-4)
+            pull_ = stretch(spin)
+            rub = ca.sqrt(slip * slip + pull_ * pull_ + 1e-4)
             hold = grip * share(rub) / rub
             # One contact patch: the tire pushes against the way it slides, along and across together.
-            wheels.append((hold * spin, hold * slip, along + spin * m["peak"] * v, right * wide / 2, slip))
+            wheels.append((hold * pull_, hold * slip, along + spin * m["peak"] * v, right * wide / 2, slip))
         # The differential: the wheel that turns slower gets more, up to what the plates can carry over.
         faster = ca.tanh((wheels[3][2] - wheels[2][2]) / LSD_BITES_MPS)
         engine = drive * (1 - m["front_drive"])
