@@ -48,7 +48,7 @@ if __name__=='__main__':
     with Room() as room:
         if sys.argv[1]=='train':
             if os.path.exists(FILE): Q=json.load(open(FILE)); G,log=Q['habits'],Q['log']; R=json.load(open(FIGHTS))
-            else: G=json.load(open(D+'habits.json'))['habits']; log=[]; R=[]
+            else: G={'chase':[first(CHASE)],'flee':[first(FLEE)]}; log=[]; R=[]
             rng=np.random.default_rng(len(G['chase'])*17+1); hh,mm=map(int,sys.argv[2].split(':'))
             while True:
                 now=datetime.datetime.utcnow()
