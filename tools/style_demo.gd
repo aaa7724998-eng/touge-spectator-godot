@@ -11,6 +11,7 @@ const ROW: float = 34.0
 const STEERING_RATIO: float = 16.0       # degrees at the steering wheel per degree at the front wheels
 const WHEEL_SHOWN_DEG: float = 36.0 * STEERING_RATIO   # full lock, a turn and a half
 const SPIN_SHOWN: float = 0.4   # the bar reaches its end when a rear wheel turns 40 % faster (right) or slower (left) than the road
+const SLIDES_FROM: float = 1.2   # up to here an axle past 100 % loses less than 1 % of its grip: that is the limit, not a slide
 const HIGH_VIEW: Array[Vector2] = [Vector2(1590, 1830), Vector2(2050, 2400)]
 
 var _stage: RaceStage = null
@@ -153,7 +154,7 @@ func _draw_bars() -> void:
 		var use := _front if i == 0 else _rear
 		var colour := Color(0.3, 0.8, 1.0) if use < 0.95 else (Color(0.4, 1.0, 0.4) if use < 1.4 else Color(1.0, 0.55, 0.15))
 		_draw_row("前輪用量" if i == 0 else "後輪用量", top + i * ROW, 0.0, use / 4.0, colour)
-	var slides := _state != "抓地"
+	var slides := _rear > SLIDES_FROM
 	_draw_row("後輪", top + ROW * 2.0, 0.5, 0.5 + (clampf(_spin / SPIN_SHOWN, -1.0, 1.0) * 0.5 if slides else 0.0), Color(1.0, 0.45, 0.9) if _spin > 0.0 else Color(1.0, 0.25, 0.2))
 	_bars.draw_string(TougeUIStyle.FONT_BOLD, Vector2(108, top + ROW * 2.0 + 21), _state, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.4, 1.0, 0.4) if not slides else Color(1.0, 0.55, 0.15))
 	_bars.draw_line(Vector2(100 + wide * 0.5, top + ROW * 2.0 - 2), Vector2(100 + wide * 0.5, top + ROW * 2.0 + 28), Color.WHITE, 3.0)
@@ -179,10 +180,10 @@ func _get_wheel_deg() -> float:
 	return _stage.vehicle_a.steer_input * TougeVehicle.MAX_STEER_DEG * STEERING_RATIO
 
 
-## A tire that pushes always turns a little faster than the road. It only spins once the axle is past its static friction.
+## A tire that pushes always turns a little faster than the road. It only spins once the axle is well past its static friction.
 func _get_rear_state() -> String:
-	if _rear <= 1.0:
-		return "抓地"
+	if _rear <= SLIDES_FROM:
+		return "抓地" if _rear < 0.95 else "極限"
 	if absf(_spin) < _peak * 0.5:
 		return "側滑"
 	return "空轉" if _spin > 0.0 else "煞車拖滑"
