@@ -3,7 +3,7 @@ extends Node3D
 ## Shows recorded tests of the car on open, flat ground, one after the other. Nobody drives: the places come from the file.
 ## Args: --tests=file.json   [{"title", "note", "marks": [[x, y], ...], "log": [[t, x, y, heading, km/h, slip, turning, steer,
 ## gas, brake, g ahead, g sideways, load x4 (N), slide x4 (1 = 100 %), wheel speed x4 (m/s), gear, nose down, leaning left], ...],
-## "edges": [[[x, y], ...], ...] (lines on the ground)}]   x ahead, y right, angles in rad.
+## "side": seen from the side. "edges": [[[x, y], ...], ...] (lines on the ground)}]   x ahead, y right, angles in rad.
 ## The body stands as the springs say, nothing is exaggerated.
 
 const ZOOM: float = 2.4
@@ -167,6 +167,9 @@ func _process(delta: float) -> void:
 	var beside := Vector3(-way.z, 0.0, way.x)
 	_camera.position = _car.position - way * 12.0 + beside * 2.0 + Vector3.UP * 10.0
 	_camera.look_at(_car.position + way * 0.5)
+	if _tests[_which].has("side"):      # from beside the car: how the body stands
+		_camera.position = _car.position + beside * 13.5 + Vector3.UP * 1.4
+		_camera.look_at(_car.position + Vector3.UP * 0.6)
 	_panel.queue_redraw()
 
 
