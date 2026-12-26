@@ -41,6 +41,11 @@ before anything about two cars is tuned. Never balance win rates by making a car
   any road, with draw calls
 - Headless cannot see rendering: for UI or visual work, also take a real screenshot.
 
+## Fights are being learned outside the game first
+`tools/fight_school/README.md`: what the owner taught about passing and defending, the training drills and what they showed.
+Read it before touching anything about two cars. The new physics lives in `tools/test_car.py`; the game does not have it yet.
+Two sessions at once: one owns the physics and `tools/fight_school`, the other stays with looks, menus and sound, on its own branch.
+
 ## Where balance lives
 - `tools/draw_road.py`: the outlines of the passes. Akina (7552 m), Akagi (5804 m) and Irohazaka (5130 m) are traced from
   the arcade maps at their official length; Myogi and Usui are drawn after their character (no map found). It writes sectors

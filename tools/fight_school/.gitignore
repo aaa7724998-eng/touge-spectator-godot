@@ -1,0 +1,4 @@
+data/*
+!data/sf_dry_*.npy
+!data/drill1_*.pkl
+!data/practice_irohazaka.json
