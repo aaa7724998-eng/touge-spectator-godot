@@ -71,7 +71,7 @@ def build(car):
         stop = brake * m["brake"]
         weight = mass * G + m["downforce"] * v * v
         front = weight * m["front_weight"] - u[7] * mass * G * m["cg"] / m["wheelbase"]     # u[7]: what the tires really push, in g
-        lean = v * r * mass * m["cg"]            # turning right the weight goes to the left
+        lean = u[8] * mass * G * m["cg"]         # u[8]: the same sideways. Pushed to the right, the weight goes to the left
         wheels = []                              # front left, front right, rear left, rear right
         for i in range(4):
             fore, right = i < 2, 1 if i % 2 else -1
@@ -99,20 +99,20 @@ def build(car):
         works = (ahead - held[0], ahead - held[1], engine / 2 + over - held[2], engine / 2 - over - held[3])
         engine_kg = ENGINE_KG * (1 + low * ((engine_data["gears"][0] / engine_data["gears"][1]) ** 2 - 1) if engine_data else 1)
         spun_up = [(works[i] - wheels[i][0]) / (WHEEL_KG if i < 2 and not m["front_drive"] else WHEEL_KG + engine_kg) for i in range(4)]
-        pushed = -mass * G * u[7]
+        pushed, aside = -mass * G * u[7], -mass * G * u[8]
         rolls = ROLLING_G * mass * G if engine_data else 0      # holds back the car, not the engine
         fx, fy, spun = -0.42 * v * v - rolls - mass * G * up * ca.cos(be), mass * G * up * ca.sin(be), 0
         for i, (lengthways, sideways, _, place, _) in enumerate(wheels):
             c, d = (ca.cos(steer), ca.sin(steer)) if i < 2 else (1, 0)
             px, py = lengthways * c - sideways * d, lengthways * d + sideways * c
-            pushed += px
+            pushed, aside = pushed + px, aside + py
             fx, fy, spun = fx + px, fy + py, spun + (a if i < 2 else -b) * py - place * px
         ds = v * ca.cos(xi + be) / (1 - lat * k)
         dx = ca.vertcat((fx * ca.cos(be) + fy * ca.sin(be)) / mass, (fy * ca.cos(be) - fx * ca.sin(be)) / (mass * v) - r,
                         spun / (m["inertia"] * mass), v * ca.sin(xi + be), r - k * ds)
-        return dx / ds, 1 / ds, ca.vertcat(*[w[2] for w in wheels]), ca.vertcat(*spun_up) / ds, pushed / (mass * G), (steer - ca.atan2(vy + a * r, vx)) / m["peak"], -ca.atan2(vy - b * r, vx) / m["peak"]
+        return dx / ds, 1 / ds, ca.vertcat(*[w[2] for w in wheels]), ca.vertcat(*spun_up) / ds, ca.vertcat(pushed, aside) / (mass * G), (steer - ca.atan2(vy + a * r, vx)) / m["peak"], -ca.atan2(vy - b * r, vx) / m["peak"]
 
-    X_, U_, k_, up_ = ca.SX.sym("x", 5), ca.SX.sym("u", 8), ca.SX.sym("k"), ca.SX.sym("up")
+    X_, U_, k_, up_ = ca.SX.sym("x", 5), ca.SX.sym("u", 9), ca.SX.sym("k"), ca.SX.sym("up")
     fit = np.polyfit(speeds[4:56], np.array(car["push"])[4:56], 8)
     push = lambda v: sum(c * v ** (len(fit) - 1 - i) for i, c in enumerate(fit))
     engine_data = car.get("engine")
@@ -169,7 +169,7 @@ def drive(job):
         last = min(first + car.get("chunk", CHUNK), n)
         N = last - first
         o = ca.Opti()
-        X, U = o.variable(5, N), o.variable(8, N)
+        X, U = o.variable(5, N), o.variable(9, N)
         k, up, half = curv[first:last], slope[first:last], width[first:last] / 2 - CLEAR - np.minimum(CARE_CLEAR * care[first:last], 0.6)
         F = f.map(N)
         gear = [ca.DM(np.array(car[key][first:last], dtype=float)).T for key in ("low", "clutch")] if "low" in car else []
