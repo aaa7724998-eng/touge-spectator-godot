@@ -232,7 +232,7 @@ func _draw_panel() -> void:
 ## A tire past its limit slides because the wheel turns too fast, too slowly, or because it points too far across.
 func _name_slide(i: int) -> String:
 	var road := _row[4] / 3.6 * cos(_row[5])
-	if absf(_row[5]) < 1.2 and _row[20 + i] > road * 1.10 + 0.3:
+	if i > 1 and absf(_row[5]) < 1.2 and _row[20 + i] > road * 1.10 + 0.3:
 		return "空轉"
 	return "拖滑" if _row[9] > 0.05 and _row[20 + i] < road * 0.85 else "側滑"
 
