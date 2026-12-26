@@ -2,6 +2,8 @@ extends "res://tools/test_ground.gd"
 
 ## Shows a recorded drive of the test car (test_car.py) on a real pass. Nobody drives here and the game's physics has no
 ## say: place, body, wheels and pedals are the recording.
+## Two tests in the file are a chase: the first car leads, the second is behind it, both on one clock (their logs start at the
+## time they pass the start). Neither knows of the other.
 ## Args: --tests=file.json  as in test_ground.gd, every row with four more numbers at the end: metre of the road, place across
 ## (+ right), heading against the road (+ right). [--track=irohazaka]
 
@@ -11,10 +13,7 @@ const MARKS: int = 260
 var _stage: RaceStage = null
 var _ticks: int = 0
 var _look: Vector3 = Vector3.ZERO
-var _marks_left: Array[PackedVector3Array] = [[], [], [], []]
-var _slid: Array[PackedByteArray] = [[], [], [], []]
-var _high: bool = false
-var _hide: Array[Node3D] = []
+var _cars: Array[Dictionary] = []      # {car, body, built, rolled, row, marks, slid} each
 
 
 func _ready() -> void:
@@ -45,13 +44,8 @@ func _start() -> void:
 		car.process_mode = Node.PROCESS_MODE_DISABLED
 		car.visible = false
 	_stage.broadcast_director.process_mode = Node.PROCESS_MODE_DISABLED
-	_built = ProceduralCarMesh.build_car_visuals(WorldSim.get_vehicle_by_id(&"ae86_fr"))
-	_body = _built["root"]
-	_car = Node3D.new()
-	add_child(_car)
-	_car.add_child(_body)
-	for pivot: Node3D in _built["wheel_pivots"]:
-		pivot.reparent(_car)
+	for i in range(_tests.size()):
+		_cars.append(_make_car(Color(0.95, 0.95, 0.95) if i == 0 else Color(0.95, 0.35, 0.12)))
 	_trail = ImmediateMesh.new()
 	var lines := MeshInstance3D.new()
 	lines.mesh = _trail
@@ -61,12 +55,6 @@ func _start() -> void:
 	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 	lines.material_override = paint
 	add_child(lines)
-	# A little light of our own: the pass is dark, and this is for judging how the car moves.
-	var lamp := OmniLight3D.new()
-	lamp.position = Vector3(0.0, 5.0, 2.0)
-	lamp.omni_range = 14.0
-	lamp.light_energy = 1.2
-	_car.add_child(lamp)
 	_camera = Camera3D.new()
 	_camera.fov = 58.0
 	add_child(_camera)
@@ -76,8 +64,28 @@ func _start() -> void:
 	layer.transform = Transform2D(0.0, Vector2.ONE * ZOOM, 0.0, Vector2.ZERO)
 	add_child(layer)
 	_panel = Control.new()
-	_panel.draw.connect(_draw_panel)
+	_panel.draw.connect(_draw_panel if _tests.size() == 1 else _draw_chase)
 	layer.add_child(_panel)
+
+
+func _make_car(paint: Color) -> Dictionary:
+	var spec: VehicleSpec = WorldSim.get_vehicle_by_id(&"ae86_fr").duplicate()
+	spec.body_color = paint
+	var built := ProceduralCarMesh.build_car_visuals(spec)
+	var car := Node3D.new()
+	add_child(car)
+	car.add_child(built["root"])
+	for pivot: Node3D in built["wheel_pivots"]:
+		pivot.reparent(car)
+	# A little light of our own: the pass is dark, and this is for judging how the car moves.
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3(0.0, 5.0, 2.0)
+	lamp.omni_range = 14.0
+	lamp.light_energy = 1.2
+	car.add_child(lamp)
+	var marks: Array[PackedVector3Array] = [[], [], [], []]
+	var slid: Array[PackedByteArray] = [[], [], [], []]
+	return {"car": car, "built": built, "rolled": [0.0, 0.0, 0.0, 0.0], "row": PackedFloat32Array(), "marks": marks, "slid": slid}
 
 
 func _process(delta: float) -> void:
@@ -87,46 +95,63 @@ func _process(delta: float) -> void:
 	if _ticks == 5:
 		_start()
 		return
-	var log: Array = _tests[0]["log"]
+	var behind := _tests.size() - 1
 	_time += delta
-	if _time > float(log[-1][0]) + 0.3:
+	if _time > float(_tests[behind]["log"][-1][0]) + (0.3 if behind == 0 else 1.2):
 		print("TESTS SHOWN")
 		get_tree().quit()
 		return
-	_row = _read(maxf(_time, float(log[0][0])))
+	for i in range(_cars.size()):
+		_which = i
+		var log: Array = _tests[i]["log"]
+		_cars[i]["row"] = _read(clampf(_time, float(log[0][0]), float(log[-1][0])))
+		_place(_cars[i], delta)
+	_draw_trail()
+	_row = _cars[behind]["row"]
+	var car: Node3D = _cars[behind]["car"]
+	# Follows where the car goes, not where it points: the slide shows.
+	var goes := (-car.global_transform.basis.z).rotated(car.global_transform.basis.y, -_row[5])
+	_look = goes if _look == Vector3.ZERO else _look.slerp(goes, 1.0 - exp(-5.0 * delta)).normalized()
 	var at := _row[31]
+	var middle := car.global_position
+	if behind == 1:
+		var other := (_cars[0]["car"] as Node3D).global_position
+		middle = middle.lerp(other, 0.5 if middle.distance_to(other) < 26.0 else 13.0 / middle.distance_to(other))
+	if HIGH_M.any(func(part: Vector2) -> bool: return at >= part.x and at < part.y):
+		_camera.global_position = middle + Vector3.UP * (26.0 if behind == 0 else 32.0) - Vector3(_look.x, 0.0, _look.z).normalized() * 9.0
+		_camera.look_at(middle - _look * 1.5)
+	elif behind == 0:
+		_camera.global_position = car.global_position - _look * 8.6 + Vector3.UP * 4.6
+		_camera.look_at(car.global_position + _look * 1.0 - Vector3.UP * 0.9)      # the car above the panel
+	else:
+		_camera.global_position = car.global_position - _look * 8.6 + Vector3.UP * 4.2
+		_camera.look_at(car.global_position + _look * 5.0 + Vector3.UP * 0.2)
+	_panel.queue_redraw()
+
+
+func _place(one: Dictionary, delta: float) -> void:
+	var row: PackedFloat32Array = one["row"]
+	var car: Node3D = one["car"]
 	var road := _stage.track_query
-	var way := road.tangent_at(at)
+	var way := road.tangent_at(row[31])
 	var beside := way.cross(Vector3.UP).normalized()
 	var up := beside.cross(way).normalized()
-	var stands := Basis(beside, up, -way).rotated(up, -_row[33])
-	_car.global_transform = Transform3D(stands, road.point_at(at, _row[32]) + up * RIDE_M)
-	_body.rotation = Vector3(-_row[25], 0.0, _row[26])
-	(_built["tail_material"] as StandardMaterial3D).albedo_color = ProceduralCarMesh.BRAKE_LAMP_ON if _row[9] > 0.05 else ProceduralCarMesh.BRAKE_LAMP_OFF
-	var pivots: Array = _built.get("wheel_pivots", [])
-	var spinners: Array = _built.get("wheel_spinners", [])
+	car.global_transform = Transform3D(Basis(beside, up, -way).rotated(up, -row[33]), road.point_at(row[31], row[32]) + up * RIDE_M)
+	var built: Dictionary = one["built"]
+	(built["root"] as Node3D).rotation = Vector3(-row[25], 0.0, row[26])
+	(built["tail_material"] as StandardMaterial3D).albedo_color = ProceduralCarMesh.BRAKE_LAMP_ON if row[9] > 0.05 else ProceduralCarMesh.BRAKE_LAMP_OFF
+	var pivots: Array = built.get("wheel_pivots", [])
+	var spinners: Array = built.get("wheel_spinners", [])
 	for i in range(pivots.size()):
 		if i < 2:
-			(pivots[i] as Node3D).rotation.y = -_row[7]
-		_rolled[i] -= _row[20 + i] / RIDE_M * delta
-		(spinners[i] as Node3D).rotation.x = _rolled[i]
-		_marks_left[i].append(_car.global_transform * Vector3((-0.68 if i % 2 == 0 else 0.68), 0.04 - RIDE_M, -1.13 if i < 2 else 1.27))
-		_slid[i].append(1 if _row[16 + i] > 1.2 else 0)
-		if _marks_left[i].size() > MARKS:
-			_marks_left[i].remove_at(0)
-			_slid[i].remove_at(0)
-	_draw_trail()
-	# Follows where the car goes, not where it points: the slide shows.
-	var goes := (-stands.z).rotated(up, -_row[5])
-	_look = goes if _look == Vector3.ZERO else _look.slerp(goes, 1.0 - exp(-5.0 * delta)).normalized()
-	var high := HIGH_M.any(func(part: Vector2) -> bool: return at >= part.x and at < part.y)
-	if high:
-		_camera.global_position = _car.global_position + Vector3.UP * 26.0 - Vector3(_look.x, 0.0, _look.z).normalized() * 9.0
-		_camera.look_at(_car.global_position - _look * 1.5)
-	else:
-		_camera.global_position = _car.global_position - _look * 8.6 + Vector3.UP * 4.6
-		_camera.look_at(_car.global_position + _look * 1.0 - Vector3.UP * 0.9)      # the car above the panel
-	_panel.queue_redraw()
+			(pivots[i] as Node3D).rotation.y = -row[7]
+		one["rolled"][i] -= row[20 + i] / RIDE_M * delta
+		(spinners[i] as Node3D).rotation.x = one["rolled"][i]
+		one["marks"][i].append(car.global_transform * Vector3((-0.68 if i % 2 == 0 else 0.68), 0.04 - RIDE_M, -1.13 if i < 2 else 1.27))
+		one["slid"][i].append(1 if row[16 + i] > 1.2 else 0)
+		if one["marks"][i].size() > MARKS:
+			one["marks"][i].remove_at(0)
+			one["slid"][i].remove_at(0)
 
 
 ## Only where a tire slid.
@@ -135,14 +160,55 @@ func _draw_trail() -> void:
 	_trail.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	for _i in range(3):
 		_trail.surface_add_vertex(Vector3.ZERO)
-	for i in range(4):
-		for k in range(1, _marks_left[i].size()):
-			if _slid[i][k] == 0:
-				continue
-			var from := _marks_left[i][k - 1]
-			var to := _marks_left[i][k]
-			var wide := (to - from).normalized().cross(Vector3.UP) * 0.08
-			_trail.surface_set_color(Color(1.0, 0.55, 0.15) if i > 1 else Color(1.0, 0.9, 0.4))
-			for corner: Vector3 in [from - wide, from + wide, to + wide, from - wide, to + wide, to - wide]:
-				_trail.surface_add_vertex(corner)
+	for one in _cars:
+		for i in range(4):
+			var spots: PackedVector3Array = one["marks"][i]
+			for k in range(1, spots.size()):
+				if one["slid"][i][k] == 0 or spots[k].is_equal_approx(spots[k - 1]):
+					continue
+				var wide := (spots[k] - spots[k - 1]).normalized().cross(Vector3.UP) * 0.08
+				_trail.surface_set_color(Color(1.0, 0.55, 0.15) if i > 1 else Color(1.0, 0.9, 0.4))
+				for corner: Vector3 in [spots[k - 1] - wide, spots[k - 1] + wide, spots[k] + wide, spots[k - 1] - wide, spots[k] + wide, spots[k] - wide]:
+					_trail.surface_add_vertex(corner)
 	_trail.surface_end()
+
+
+## Seconds between the two cars at the place where the one behind is now (or at the finish).
+func _get_gap() -> float:
+	var ahead: Array = _tests[0]["log"]
+	var metre: float = _cars[1]["row"][31]
+	var log: Array = _tests[1]["log"]
+	var low := 0
+	var high := ahead.size() - 1
+	while high - low > 1:
+		var half := (low + high) >> 1
+		if float(ahead[half][31]) < metre:
+			low = half
+		else:
+			high = half
+	var share := clampf((metre - float(ahead[low][31])) / maxf(float(ahead[high][31]) - float(ahead[low][31]), 0.01), 0.0, 1.0)
+	return clampf(_time, float(log[0][0]), float(log[-1][0])) - lerpf(ahead[low][0], ahead[high][0], share)
+
+
+func _draw_chase() -> void:
+	if _row.is_empty():
+		return
+	var size := _panel.get_viewport_rect().size / ZOOM
+	var font := TougeUIStyle.FONT_BOLD
+	var started := _time >= float(_tests[1]["log"][0][0])
+	var gap := _get_gap()
+	_panel.draw_rect(Rect2(6, 8, size.x - 12, 96), Color(0, 0, 0, 0.6))
+	_panel.draw_string(font, Vector2(16, 34), _tests[0]["note"], HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 19, Color.WHITE)
+	_panel.draw_string(font, Vector2(16, 72), "差距 %.2f 秒" % gap if started else "準備出發", HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 32, Color(1.0, 0.9, 0.3))
+	_panel.draw_string(font, Vector2(16, 96), "剩 %d 公尺" % int(maxf(float(_tests[1]["log"][-1][31]) - _row[31], 0.0)), HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 18, Color.WHITE)
+	var wide := size.x - 130.0
+	for i in range(2):
+		var row: PackedFloat32Array = _cars[i]["row"]
+		var top := size.y - 248.0 + i * 122.0
+		_panel.draw_rect(Rect2(6, top - 6, size.x - 12, 118), Color(0, 0, 0, 0.6))
+		_panel.draw_string(font, Vector2(14, top + 18), "%s %s" % ["前" if i == 0 else "後", _tests[i]["title"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE if i == 0 else Color(1.0, 0.55, 0.3))
+		_panel.draw_string(font, Vector2(150, top + 18), "%d km/h  車身 %d°" % [int(row[4]), int(roundf(absf(rad_to_deg(row[5]))))], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color.WHITE)
+		_draw_row("油門", top + 26, 0.0, row[8], Color(0.4, 1.0, 0.4), wide)
+		_draw_row("煞車", top + 53, 0.0, row[9], Color(1.0, 0.25, 0.2), wide)
+		_draw_row("方向盤", top + 80, 0.5, 0.5 + clampf(rad_to_deg(row[7]) * STEERING_RATIO / 576.0, -1.0, 1.0) * 0.5, Color(1.0, 0.9, 0.3), wide)
+		_panel.draw_line(Vector2(100 + wide * 0.5, top + 78), Vector2(100 + wide * 0.5, top + 106), Color.WHITE, 2.0)
