@@ -4,7 +4,7 @@ extends Node3D
 ## Args: --tests=file.json   [{"title", "note", "marks": [[x, y], ...], "log": [[t, x, y, heading, km/h, slip, turning, steer,
 ## gas, brake, g ahead, g sideways, load x4 (N), slide x4 (1 = 100 %), wheel speed x4 (m/s), gear, nose down, leaning left,
 ## hand brake (may be missing)], ...],
-## "above": [x, y, height, heading of what is up in the picture] of a camera that looks straight down and stays there. "arrows": show where the front wheels point and where the nose goes. "side": seen from the side. "edges": [[[x, y], ...], ...] (lines on the ground)}]   x ahead, y right, angles in rad.
+## "above": [x, y, height, heading of what is up in the picture] of a camera that looks straight down and stays there. "rev": [rpm per m/s in every gear] shows the engine. "arrows": show where the front wheels point and where the nose goes. "side": seen from the side. "edges": [[[x, y], ...], ...] (lines on the ground)}]   x ahead, y right, angles in rad.
 ## The body stands as the springs say, nothing is exaggerated.
 
 const ZOOM: float = 2.4
@@ -237,6 +237,12 @@ func _draw_panel() -> void:
 	_panel.draw_string(font, Vector2(16, 40), _tests[_which]["title"], HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 24, Color(1.0, 0.9, 0.3))
 	_panel.draw_string(font, Vector2(16, 70), _tests[_which]["note"], HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 17, Color.WHITE)
 	_panel.draw_string(font, Vector2(16, 102), "%d km/h   車身 %d°   橫向 %.2f g   %d 檔" % [int(_row[4]), int(roundf(absf(rad_to_deg(_row[5])))), absf(_row[11]), int(roundf(_row[24]))], HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 21, Color.WHITE)
+	if _tests[_which].has("rev"):       # what the engine turns, from the driven wheels
+		var rpm: float = (_row[22] + _row[23]) / 2.0 * _tests[_which]["rev"][int(roundf(_row[24])) - 1]
+		var full := size.x - 32.0
+		_panel.draw_rect(Rect2(16, 144, full, 16), Color(0.1, 0.1, 0.12))
+		_panel.draw_rect(Rect2(16, 144, full * clampf(rpm / 9000.0, 0.0, 1.0), 16), Color(1.0, 0.35, 0.25) if rpm > 7500.0 else Color(0.4, 0.8, 1.0))
+		_panel.draw_string(font, Vector2(16, 186), "引擎 %d 轉" % int(roundf(rpm / 50.0) * 50.0), HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 24, Color.WHITE)
 	_panel.draw_string(font, Vector2(16, 132), "%s %.1f°   往%s傾 %.1f°   （算出來的）" % ["點頭" if _row[25] >= 0.0 else "車尾下沉", absf(rad_to_deg(_row[25])), "左" if _row[26] >= 0.0 else "右", absf(rad_to_deg(_row[26]))], HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 21, Color(0.6, 1.0, 0.7))
 	var top := size.y - 262.0
 	_panel.draw_rect(Rect2(6, top - 8, size.x - 12, 262), Color(0, 0, 0, 0.6))
