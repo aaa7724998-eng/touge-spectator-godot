@@ -4,7 +4,7 @@ extends Node3D
 ## Args: --tests=file.json   [{"title", "note", "marks": [[x, y], ...], "log": [[t, x, y, heading, km/h, slip, turning, steer,
 ## gas, brake, g ahead, g sideways, load x4 (N), slide x4 (1 = 100 %), wheel speed x4 (m/s), gear, nose down, leaning left,
 ## hand brake (may be missing)], ...],
-## "side": seen from the side. "edges": [[[x, y], ...], ...] (lines on the ground)}]   x ahead, y right, angles in rad.
+## "arrows": show where the front wheels point and where the nose goes. "side": seen from the side. "edges": [[[x, y], ...], ...] (lines on the ground)}]   x ahead, y right, angles in rad.
 ## The body stands as the springs say, nothing is exaggerated.
 
 const ZOOM: float = 2.4
@@ -194,6 +194,18 @@ func _draw_trail() -> void:
 				for corner: Vector3 in [before - beside, before + beside, at + beside, before - beside, at + beside, at - beside]:
 					_trail.surface_add_vertex(corner)
 			before = at
+	if _tests[_which].has("arrows"):      # from the front axle: yellow = where the wheels point, white = where the nose really goes
+		var speed := _row[4] / 3.6
+		var goes := atan2(speed * sin(_row[5]) + 1.13 * _row[6], speed * cos(_row[5])) if speed > 2.0 else _row[7]
+		for arrow: Array in [[goes, Color.WHITE, 0.05], [_row[7], Color(1.0, 0.85, 0.0), 0.06]]:
+			var way: float = _row[3] + arrow[0]
+			var from := Vector3(_row[2] + 1.13 * sin(_row[3]), arrow[2], -(_row[1] + 1.13 * cos(_row[3])))
+			var along := Vector3(sin(way), 0.0, -cos(way))
+			var wide := along.cross(Vector3.UP) * 0.09
+			_trail.surface_set_color(arrow[1])
+			for corner: Vector3 in [from - wide, from + wide, from + along * 6.0 + wide, from - wide, from + along * 6.0 + wide, from + along * 6.0 - wide,
+					from + along * 6.0 - wide * 4.0, from + along * 6.0 + wide * 4.0, from + along * 7.0]:
+				_trail.surface_add_vertex(corner)
 	if last < 5:
 		for _i in range(3):
 			_trail.surface_add_vertex(Vector3.ZERO)
