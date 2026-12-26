@@ -25,10 +25,17 @@ static func build(radius: float, spokes: int) -> ArrayMesh:
 static func _make_spokes(rim: float, count: int) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	var foot := lerpf(0.060, 0.034, clampf((count - 5) / 4.0, 0.0, 1.0))
+	var mesh_wheel := count >= 12      # so many are a mesh: thin ones that lean left and right by turns and cross
+	if mesh_wheel:
+		foot = 0.017
 	for k in range(count):
 		var turn := Basis(Vector3.RIGHT, k * TAU / count)
 		var a := Vector3(0.072, 0.02, 0.0)         # hub
 		var b := Vector3(0.094, rim * 0.92, 0.0)   # rim
+		if mesh_wheel:
+			var lean := (1.3 if k % 2 == 0 else -1.3) * TAU / count
+			a = Vector3(0.072, 0.045, 0.0).rotated(Vector3.RIGHT, -lean)
+			b = b.rotated(Vector3.RIGHT, lean)
 		var w := Vector3(0.0, 0.0, foot * 0.62)
 		var v := Vector3(0.0, 0.0, foot * 0.44)
 		var back := Vector3(-0.045, 0.0, 0.0)

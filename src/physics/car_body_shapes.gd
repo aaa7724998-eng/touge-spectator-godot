@@ -47,14 +47,13 @@ const SHAPES: Dictionary = {
 		"tails": [0.40, 0.93, 0.67, 0.81], "wing": "lip", "spokes": 8, "rim": Color(0.10, 0.10, 0.11), "two_tone": 0.56,
 	},
 	&"levin": {
-		"plate": "86-204", "plate_y": 0.60, "tail_bumper": 0.50, "wing_second": true, 
-		"marks": [["TURBO", 2.06, 0.70, 0.10, Color(0.95, 0.92, 0.85)]],
-		"tail_art": [[_BLACK, "bar", 0.0, 0.95, 0.655, 0.825, 0], [_RED, "bar", 0.66, 0.935, 0.67, 0.81, 1], [_AMBER, "bar", 0.54, 0.645, 0.67, 0.81, 1], [_WHITE, "bar", 0.41, 0.525, 0.67, 0.81, 1]],
+		"plate": "86-204", "plate_y": 0.60, "tail_bumper": 0.50, 
+		"tail_art": [[_BLACK, "bar", 0.0, 0.95, 0.655, 0.825, 0], [_AMBER, "bar", 0.80, 0.935, 0.67, 0.81, 1], [_RED, "bar", 0.655, 0.79, 0.67, 0.81, 1], [_WHITE, "bar", 0.59, 0.645, 0.67, 0.81, 1], [_RED, "bar", 0.42, 0.58, 0.67, 0.81, 1]],
 		"length": 4.205, "width": 1.625, "height": 1.335, "wheelbase": 2.40, "overhang": 0.80,
 		"nose": 0.70, "cowl": Vector2(1.40, 0.89), "roof_front": 2.02, "roof_rear": 2.88, "glass_end": Vector2(3.92, 0.93), "tail": 0.91,
 		"flare": 0.022, "tuck": 0.86, "bow": 0.08, "doors": Vector2(1.46, 2.66), "round": 0.12, "popup": false,
 		"lamps": [0.44, 0.95, 0.54, 0.655], "grille": [0.0, 0.42, 0.55, 0.645], "intake": [0.0, 0.70, 0.24, 0.34],
-		"tails": [0.40, 0.93, 0.67, 0.81], "wing": "lip", "spokes": 8, "rim": Color(0.80, 0.62, 0.20), "two_tone": 0.56,
+		"tails": [0.40, 0.93, 0.67, 0.81], "wing": "lip", "spokes": 18, "rim": Color(0.62, 0.63, 0.66), "two_tone": 0.56,
 	},
 	&"sil80": {
 		"length": 4.50, "width": 1.69, "height": 1.29, "wheelbase": 2.475, "overhang": 0.92,
