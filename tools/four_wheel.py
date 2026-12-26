@@ -259,7 +259,8 @@ def drive(job):
         if "springs" in m:
             o.subject_to(X[5:, 0] == 0)
         calm = car.get("calm", 1.0)       # 0: nothing but the clock. What looks odd then is a hole in the physics
-        o.minimize(miss + DS * ca.sum2(dt) + calm * (0.4 * ca.sumsqr(turn[0, :]) + 0.002 * ca.sumsqr(turn[1:3, :]) + 0.02 * ca.sum2(U[1, :] * U[2, :])))
+        hurry = ca.DM(np.asarray(car["hurry"][first:last], float)).T if "hurry" in car else 1.0      # to win a place and not a lap: some metres count for more than others
+        o.minimize(miss + DS * ca.sum2(dt * hurry) + calm * (0.4 * ca.sumsqr(turn[0, :]) + 0.002 * ca.sumsqr(turn[1:3, :]) + 0.02 * ca.sum2(U[1, :] * U[2, :])))
         guess = np.minimum(np.sqrt(0.75 * G / np.maximum(np.abs(k), 1e-3)), 20)
         o.set_initial(X[0, :], guess)
         o.set_initial(X[2, :], guess * k)
