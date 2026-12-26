@@ -60,7 +60,8 @@ Road: 1 km of Irohazaka downhill. Node i is metre 700 + 2 i. Six hairpins, turni
 ## Learning from the fights (`habits.py`, `league.py`, `league2.py`)
 The owner's task: chaser and leader take turns learning a few habits (numbers, kept for every generation in `data/league/`), against the newest and
 earlier opponents, over two hairpins. No physics, no buffs, no new moves, marks not changed. Not yet approved by the owner.
-- `league.py` (3 generations): picked habits by luck in too few fights. Both got worse: 3 passes in 32, then wrecks. Kept in `habits.json`, do not build on it
+- `league.py` (3 generations): picked habits by luck in too few fights. Both got worse (32 fights each): 0 v 0 1 pass 1 wreck,
+  1 v 1 11 passes, 2 v 2 18 wrecks, 3 v 3 0 passes 7 wrecks; leader 3 let the untrained chaser by 10 times. Kept in `habits.json`, do not build on it
 - `league2.py train HH:MM` (5 generations, 1440 fights, 66 minutes each): learns from all fights so far, and a new self must beat the old one on 16 fresh fights.
   `league2.py exam 48`: seeds and two hairpins never trained on; 288 fights
 - Exam: chaser 0 v leader 0: 1 pass in 48. Newest chaser v leader 0: 1 in 48. Chaser 0 v newest leader: 0. Newest v newest: 0. Differences in passes cannot be seen
