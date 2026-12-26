@@ -6,7 +6,7 @@ import datetime
 FILE=D+'habits2.json'; FIGHTS=D+'fights2.json'
 def fill(G,R=()):      # habits that did not exist yet: 0 is what everybody did
     for h in[*G['chase'],*[r['h']['chase'] for r in R]]:
-        for k in('spare_pct','cross'): h.setdefault(k,0.)
+        for k in('spare_pct','cross','stay_m'): h.setdefault(k,0.)
 def unit(h,side): return [(h[k]-a)/(b-a) for k,(a,b,_) in side.items()]
 def two(a,b,l): return np.exp(-.5*((a[:,None]-b[None])**2).sum(2)/l**2)
 class Known:

@@ -7,7 +7,8 @@ CHASE={'start_m':(40.,110.,68.),     # goes for it so many metres before the ben
        'gap_m':(.2,2.5,.5),          # the room he wants to his bumper while he follows
        'wide_m':(-4.,4.,1.),         # goes round the outside once the leader is this far on the inside of the middle of the road, else inside
        'spare_pct':(-2.,4.,0.),      # the same as the leader's: speed he keeps back against his practised lap
-       'cross':(0.,1.,0.)}           # past the middle of the bend: how far he comes over to the other side (0: stays, 1: all the way; the late apex)
+       'cross':(0.,1.,0.),           # past the middle of the bend: how far he comes over to the other side (0: stays, 1: all the way; the late apex)
+       'stay_m':(0.,140.,0.)}        # out of the bend, still behind: so many metres he goes on, on the side the leader leaves free, before he tucks in again
 FLEE={'cover_m':(0.,110.,92.),       # covers the inside from so many metres before the bend; under 8: never
       'deep_m':(-8.,12.,0.),         # brakes so much deeper than the covering line says; less than 0: earlier
       'spare_pct':(-2.,4.,0.)}       # speed he keeps back against his practised lap; -2 uses the same reserve the chaser has for catching up
@@ -19,7 +20,7 @@ class Habit(Driver):
         return Driver.A(s,m)
     def bend_now(s): return next((n for n,b in enumerate(s.bends) if s.s<=b[1]+2),None)
 class Chaser(Habit):
-    phase='line'; at=None; over=None
+    phase='line'; at=None; over=None; on=None
     def set(s,h): s.h=h; s.near=h['gap_m']; s.pace=1-h['spare_pct']/100
     def back(s): s.phase='line'; s.F,s.K=drill4._mix(s,s.F,s.K,0,s.s+1,10); s.mode=0; s.side=0; s.why='line'
     def decide(s,o,t):
@@ -27,7 +28,10 @@ class Chaser(Habit):
         if s.phase=='ahead': s.blocked=s.bends[n][0] if n is not None else -1; Driver.decide(s,o,t); return
         if s.adv>4.6: s.back(); s.phase='ahead'; s.tell(t,'past him'); return
         if s.phase=='go' and n!=s.at:      # that bend is over
-            if s.adv<-4.1: s.back(); s.tell(t,'back behind him')
+            e=s.bends[s.at][1]+2
+            if s.adv<-4.1 and s.s<e+s.h['stay_m']/2-1 and (n is None or s.s<s.bends[n][0]-s.h['start_m']/2):
+                if s.on!=s.at: s.on=s.at; s.mode=1 if o.lat>0 else 2; s.F,s.K=drill4._mix(s,s.F,s.K,s.mode,s.s+1,14); s.wide=False; s.over=None; s.tell(t,'stays on it, '+('left' if s.mode==1 else 'right'))
+            elif s.adv<-4.1: s.back(); s.tell(t,'back behind him')
             else:
                 if s.wide or s.over==s.at: s.F,s.K=drill4._mix(s,s.F,s.K,s.mode,s.s+1,10); s.wide=False
                 s.at=n      # still beside him: this side is the other side of the next bend
