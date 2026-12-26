@@ -51,7 +51,7 @@ Road: 1 km of Irohazaka downhill. Node i is metre 700 + 2 i. Six hairpins, turni
 - `pinch10@.95` (4 hairpins, 2 defences, 2 seeds each, from 0.8 m): fast in round the outside, and once the nose is there close up to him instead of
   running wide. Out of the bend still on his bumper instead of 8 to 10 m behind, and past him in the next one. With `pinch0`: 6 passes in 32, 3 of them against a leader
   who covers the inside: the first ever. `rush0/nose0/nose15` from the same gap: 2 in 43
-- In all six passes one front tire of the leader was locked under braking (`grip` often does that, also alone behind nobody). Not looked into yet
+- In all six passes one front tire of the leader was locked under braking (seen at other braking points too, where nobody was beside him). Not looked into yet
 
 ## Next
 - Why the grip driver locks a front wheel under braking. The next hairpin as a move of its own (inside, from the bumper). Runs with more seeds
