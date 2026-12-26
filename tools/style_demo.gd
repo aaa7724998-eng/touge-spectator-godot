@@ -3,7 +3,7 @@ extends Node
 ## One lap, alone on a piece of road, with what the front and the rear tires are doing on the screen. For
 ## judging a lap by eye. It comes from four_wheel.py ("way" in the practice file).
 ## --ideal: the car is carried along the practised lap itself, nobody drives. To judge the lap before the driver.
-## Args: --lap=file.bin (merge_four_wheel.py --bins) --title=text --track=irohazaka --from=1050 --to=2150 [--csv=file]
+## Args: --lap=file.bin (merge_four_wheel.py --bins) --title=text --track=irohazaka --from=1050 --to=2150 [--up] [--csv=file]
 
 const ZOOM: float = 2.4
 const LEAD_IN_M: float = 30.0
@@ -58,12 +58,13 @@ func _start() -> void:
 	var known: PracticedLines = track.practiced
 	var line := PackedFloat32Array()
 	var every := PracticedLines.STEP_M / PracticedLines.DRIFT_STEP_M
-	for i in range(known.get_line(&"fujiwara", RaceRule.Direction.DOWNHILL, known.road_length_m).size()):
+	var way := RaceRule.Direction.UPHILL if _args.has("up") else RaceRule.Direction.DOWNHILL
+	for i in range(known.get_line(&"fujiwara", way, known.road_length_m).size()):
 		line.append(place[mini(int(i * every), place.size() - 1)])
-	known.lines["fujiwara_dh"] = line
-	known.drifts["fujiwara_dh"] = lap
+	known.lines["fujiwara_uh" if _args.has("up") else "fujiwara_dh"] = line
+	known.drifts["fujiwara_uh" if _args.has("up") else "fujiwara_dh"] = lap
 	var rule := WorldSim.rules[3].on_track(track)
-	rule.direction = RaceRule.Direction.DOWNHILL
+	rule.direction = way
 	rule.enable_dramatic_slowmo = false
 	var driver := WorldSim.get_driver_by_id(&"fujiwara")
 	_stage.start_race(driver, driver, rule, 5, false)
@@ -175,6 +176,12 @@ func _get_wheel_deg() -> float:
 	return _stage.vehicle_a.steer_input * TougeVehicle.MAX_STEER_DEG * STEERING_RATIO
 
 
+## The gear of the lap, where it is known.
+func _get_gear() -> String:
+	var gear := int(roundf(_stage.brain_a.drift_plan.read_hands(_at, 12))) if _ideal else 0
+	return "%d 檔" % gear if gear > 0 else ""
+
+
 func _physics_process(delta: float) -> void:
 	_ticks += 1
 	if _ticks < 5:
@@ -214,9 +221,9 @@ func _physics_process(delta: float) -> void:
 			_last_m = int(at)
 			_rows.append("%.1f,%.3f,%.2f,%.2f,%.2f,%.3f,%.3f,%.2f,%.2f,%.2f" % [at, _time, car.speed_mps, car.lateral_offset_m, car.slip_angle_deg, _front, _rear, car.throttle_input, car.brake_input, car.steer_input * 32.0])
 	_hits = car.wall_hits
-	_text.text = "%s\n%.1f 秒   %d km/h\n車身 %d°   方向盤%s %d°\n後輪比車速 %+d%%" % [_args.get("title", ""), _time, int(car.speed_kmh), int(roundf(absf(car.slip_angle_deg))), "右" if _get_wheel_deg() >= 0.0 else "左", int(roundf(absf(_get_wheel_deg()))), int(roundf(_spin * 100.0))]
+	_text.text = "%s\n%.1f 秒   %d km/h   %s\n車身 %d°   方向盤%s %d°\n後輪比車速 %+d%%" % [_args.get("title", ""), _time, int(car.speed_kmh), _get_gear(), int(roundf(absf(car.slip_angle_deg))), "右" if _get_wheel_deg() >= 0.0 else "左", int(roundf(absf(_get_wheel_deg()))), int(roundf(_spin * 100.0))]
 	_bars.queue_redraw()
-	var high := HIGH_VIEW.any(func(part: Vector2) -> bool: return at >= part.x and at < part.y)
+	var high := not _args.has("up") and HIGH_VIEW.any(func(part: Vector2) -> bool: return at >= part.x and at < part.y)
 	if high != _high:
 		_high = high
 		_stage.broadcast_director.set_mode(BroadcastDirector.CameraMode.HELICOPTER if high else BroadcastDirector.CameraMode.CHASE)
