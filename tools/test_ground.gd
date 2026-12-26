@@ -2,7 +2,8 @@ extends Node3D
 
 ## Shows recorded tests of the car on open, flat ground, one after the other. Nobody drives: the places come from the file.
 ## Args: --tests=file.json   [{"title", "note", "marks": [[x, y], ...], "log": [[t, x, y, heading, km/h, slip, turning, steer,
-## gas, brake, g ahead, g sideways, load x4 (N), slide x4 (1 = 100 %), wheel speed x4 (m/s), gear, nose down, leaning left], ...],
+## gas, brake, g ahead, g sideways, load x4 (N), slide x4 (1 = 100 %), wheel speed x4 (m/s), gear, nose down, leaning left,
+## hand brake (may be missing)], ...],
 ## "side": seen from the side. "edges": [[[x, y], ...], ...] (lines on the ground)}]   x ahead, y right, angles in rad.
 ## The body stands as the springs say, nothing is exaggerated.
 
@@ -213,7 +214,7 @@ func _draw_panel() -> void:
 	_panel.draw_rect(Rect2(6, top - 8, size.x - 12, 262), Color(0, 0, 0, 0.6))
 	var wide := size.x - 130.0
 	_draw_row("油門", top, 0.0, _row[8], Color(0.4, 1.0, 0.4), wide)
-	_draw_row("煞車", top + 30, 0.0, _row[9], Color(1.0, 0.25, 0.2), wide)
+	_draw_row("手煞車" if _row.size() > 27 and _row[27] > 0.05 else "煞車", top + 30, 0.0, _row[9], Color(1.0, 0.25, 0.2), wide)
 	_draw_row("方向盤", top + 60, 0.5, 0.5 + clampf(rad_to_deg(_row[7]) * STEERING_RATIO / 576.0, -1.0, 1.0) * 0.5, Color(1.0, 0.9, 0.3), wide)
 	_panel.draw_line(Vector2(100 + wide * 0.5, top + 58), Vector2(100 + wide * 0.5, top + 86), Color.WHITE, 2.0)
 	# The four wheels from above: the bigger the disc the more weight on it, the colour is what it does.
