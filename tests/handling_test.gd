@@ -339,13 +339,14 @@ const ROADS: Dictionary = {
 	&"akina": [13, -0.07, -0.1], &"myogi": [2, -0.04, 0.04], &"usui": [4, -0.055, 0.09],
 	&"akagi": [16, -0.09, -0.1], &"irohazaka": [28, -0.09, -0.1],
 	&"shionari": [2, -0.05, 0.02], &"shimonaki": [6, -0.075, 0.075],
+	&"shomaru": [7, -0.07, -0.02], &"tsubaki": [5, -0.07, -0.02],
 }
 
 
 ## Practice waits until the car in the game and the one in tools/four_wheel.py are the same. Whoever is listed here
 ## drives the planned racing line. Empty both lists after tools/run_practice.sh.
-const NOT_PRACTICED_DRIVERS: Array[StringName] = [&"nagisa", &"reiji", &"toma", &"sayo"]
-const NOT_PRACTICED_ROADS: Array[StringName] = [&"shionari", &"shimonaki"]
+const NOT_PRACTICED_DRIVERS: Array[StringName] = [&"nagisa", &"reiji", &"toma", &"sayo", &"mako", &"wataru"]
+const NOT_PRACTICED_ROADS: Array[StringName] = [&"shionari", &"shimonaki", &"shomaru", &"tsubaki"]
 
 
 func _check_road() -> void:

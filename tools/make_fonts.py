@@ -61,4 +61,8 @@ if __name__ == "__main__":
     write("DelaGothicOne-Subset.ttf", pieces)
     pieces, lost = collect("noto-sans-tc", 900, missing, work)
     write("NotoSansTC-Black-Subset.ttf", pieces)
+    have = set(TTFont(OUT + "NotoSansTC-Bold.otf").getBestCmap()) & set(TTFont(OUT + "NotoSansTC-Regular.otf").getBestCmap())
+    extra, _ = collect("noto-sans-tc", 700, {c for c in chars if c > 126 and c not in have}, work)     # what the text fonts lack
+    if extra:
+        write("NotoSansTC-Extra.ttf", extra)
     print("titles lack:", "".join(map(chr, sorted(lost))) or "nothing")

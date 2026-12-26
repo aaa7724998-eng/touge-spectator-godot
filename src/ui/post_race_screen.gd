@@ -14,6 +14,7 @@ var _btn_next: Button
 var _btn_auto: Button
 var _win_panel: MangaPanel
 var _win_car: CarPortrait
+var _win_bust: DriverPortrait
 var _lbl_winner: Label
 var _lbl_reason: Label
 var _lbl_rivalry: Label
@@ -22,6 +23,10 @@ var _lbl_slip_val: Label
 var _lbl_ot_val: Label
 var _lbl_time_val: Label
 var _highlights_box: VBoxContainer
+var _win_bubble: SpeechBubble
+var _lose_panel: MangaPanel
+var _lose_bust: DriverPortrait
+var _lose_bubble: SpeechBubble
 
 
 func _ready() -> void:
@@ -55,10 +60,15 @@ func _build_ui() -> void:
 	_win_panel.pad = Vector4(34.0, 22.0, 34.0, 88.0)
 	_win_panel.add_art(TougeUIStyle.make_lines(Color(1.0, 1.0, 1.0, 0.60), false, 1.0, 0.24, 170.0))
 	vb.add_child(_win_panel)
+	_win_bust = DriverPortrait.make(9.0)
+	_win_panel.add_art(_win_bust)
+	_win_bust.stand(920.0, 1.0, -310.0, 150.0)
 	_win_car = CarPortrait.make(36.0, Vector2i(1200, 700), 9.0)
 	_win_panel.add_art(_win_car)
-	_win_car.offset_top = 210.0
-	_win_car.offset_bottom = -120.0
+	_win_car.offset_left = -180.0
+	_win_car.offset_right = -180.0
+	_win_car.offset_top = 440.0
+	_win_car.offset_bottom = -110.0
 	var wvb := VBoxContainer.new()
 	wvb.add_theme_constant_override("separation", 0)
 	_win_panel.add_child(wvb)
@@ -67,6 +77,10 @@ func _build_ui() -> void:
 	wvb.add_child(tag)
 	_lbl_winner = TougeUIStyle.make_title("", 140, TougeUIStyle.PAPER, 14)
 	wvb.add_child(_lbl_winner)
+	_win_bubble = SpeechBubble.make(32, true, false)
+	_win_bubble.custom_minimum_size.x = 500.0
+	_win_bubble.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	wvb.add_child(_win_bubble)
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	wvb.add_child(spacer)
@@ -98,6 +112,26 @@ func _build_ui() -> void:
 	_highlights_box = VBoxContainer.new()
 	_highlights_box.add_theme_constant_override("separation", 10)
 	hvb.add_child(_highlights_box)
+
+	# And the one who lost gets the last word.
+	_lose_panel = MangaPanel.make(TougeUIStyle.INK, TougeUIStyle.PAPER, 5.0)
+	_lose_panel.custom_minimum_size.y = 250.0
+	_lose_panel.climb = Vector2(24.0, 0.0)
+	_lose_panel.pad = Vector4(330.0, 44.0, 30.0, 16.0)
+	_lose_panel.add_art(TougeUIStyle.make_lines(Color(0.0, 0.0, 0.0, 0.45), true, 1.0, 0.0, 90.0))
+	vb.add_child(_lose_panel)
+	_lose_bust = DriverPortrait.make(8.0)
+	_lose_panel.add_art(_lose_bust)
+	_lose_bust.stand(470.0, 0.0, 170.0, -38.0)
+	_lose_bubble = SpeechBubble.make(30, false, true)
+	_lose_bubble.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_lose_panel.add_child(_lose_bubble)
+	var lost := TougeUIStyle.make_tag(LocaleManager.tr_key("POST_LOSER"), TougeUIStyle.INK, TougeUIStyle.PAPER, 28)
+	_lose_panel.add_art(lost)
+	lost.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	lost.offset_left = 18.0
+	lost.offset_top = -58.0
+	lost.offset_bottom = -14.0
 
 	var top_row := HBoxContainer.new()
 	top_row.add_theme_constant_override("separation", 24)
@@ -151,6 +185,12 @@ func show_results(da: DriverProfile, db: DriverProfile, stats: Dictionary) -> vo
 
 	TougeUIStyle.fit(_lbl_winner, LocaleManager.tr_key(winner.name_key), 140, 930.0)
 	_win_panel.recolor(winner.get_page_color(), TougeUIStyle.PAPER)
+	_win_bust.show_driver(winner)
+	var loser := db if w_slot == 0 else da
+	_win_bubble.say(LocaleManager.tr_key("QUOTE_%s_WIN" % String(winner.driver_id).to_upper()))
+	_lose_panel.recolor(loser.get_page_color().darkened(0.45), TougeUIStyle.PAPER)
+	_lose_bust.show_driver(loser)
+	_lose_bubble.say(LocaleManager.tr_key("QUOTE_%s_LOSE" % String(loser.driver_id).to_upper()))
 	_win_car.show_car(WorldSim.get_vehicle_by_id(winner.default_vehicle_id))
 	_lbl_reason.text = LocaleManager.tr_key(reason_key)
 	if reason_key == "HUD_WIN_BY_CLOSER":

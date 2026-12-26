@@ -44,16 +44,16 @@ func _setup_environment() -> void:
 	env.sky.sky_material = _sky_mat
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED   # the paint mirrors a sky of its own
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.18, 0.24, 0.40)
-	env.ambient_light_energy = 0.85
+	env.ambient_light_color = Color(0.22, 0.29, 0.48)
+	env.ambient_light_energy = 1.05
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.glow_enabled = true
 	env.glow_intensity = 0.55
 	env.glow_bloom = 0.16
 	env.glow_hdr_threshold = 1.08
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.05, 0.07, 0.14)
-	env.fog_density = 0.0036
+	env.fog_light_color = Color(0.075, 0.105, 0.21)
+	env.fog_density = 0.0030
 	env.fog_sky_affect = 0.0
 	world_env.environment = env
 	add_child(world_env)
@@ -81,7 +81,7 @@ func use_track(track: TougeTrackData) -> void:
 	if track_builder != null:
 		remove_child(track_builder)
 	WorldSim.track_data = track
-	_sky_mat.set_shader_parameter("ridge_seed", float(hash(String(track.track_id)) % 97))
+	MountainScenery.dress_sky(_sky_mat, track.track_id)
 	track_builder = _built_tracks.get(track.track_id)
 	if track_builder == null:
 		track_builder = TougeTrackBuilder.new()

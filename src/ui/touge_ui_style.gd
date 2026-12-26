@@ -8,6 +8,7 @@ const FONT_REGULAR: FontFile = preload("res://assets/fonts/NotoSansTC-Regular.ot
 const FONT_BOLD: FontFile = preload("res://assets/fonts/NotoSansTC-Bold.otf")
 const FONT_DELA: FontFile = preload("res://assets/fonts/DelaGothicOne-Subset.ttf")
 const FONT_BLACK: FontFile = preload("res://assets/fonts/NotoSansTC-Black-Subset.ttf")   # what Dela Gothic lacks
+const FONT_EXTRA: FontFile = preload("res://assets/fonts/NotoSansTC-Extra.ttf")   # characters added since, for both
 
 const INK := Color(0.030, 0.030, 0.040, 1.0)
 const PAPER := Color(0.955, 0.935, 0.885, 1.0)
@@ -33,6 +34,11 @@ const BORDER_SUBTLE := Color(0.32, 0.40, 0.56, 0.55)
 const MIN_TOUCH_HEIGHT_PX: int = 128
 
 static var _title_font: FontVariation = null
+
+
+static func _static_init() -> void:
+	for font: FontFile in [FONT_REGULAR, FONT_BOLD]:
+		font.fallbacks = [FONT_EXTRA]
 
 
 static func make_panel_style(
@@ -81,7 +87,10 @@ static func get_title_font() -> Font:
 	if _title_font == null:
 		_title_font = FontVariation.new()
 		_title_font.base_font = FONT_DELA
-		_title_font.fallbacks = [FONT_BLACK, FONT_BOLD]
+		var black := FontVariation.new()      # thickened, or these characters look pale beside the others
+		black.base_font = FONT_BLACK
+		black.variation_embolden = 0.75
+		_title_font.fallbacks = [black, FONT_BOLD]
 	return _title_font
 
 

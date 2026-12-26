@@ -122,6 +122,32 @@ ROADS = {
         ("SECTOR_MEDIUM_BENDS", -.07, [(388, -22), (384, -4), (400, 10), (394, 28), (408, 42)]),
         ("SECTOR_FINISH_SPRINT", -.03, [(404, 66), (372, 104)]),
     ]),
+    # Shomaru: narrow and old, hardly a straight anywhere, bend after bend under the cedars. Drawn after its character.
+    "shomaru_pass": (5000, .42, [
+        ("SECTOR_START_STRAIGHT", -.035, [(0, 0), (24, 10)]),
+        ("SECTOR_CLIFF_ES", -.065, [(38, 4), (50, 16), (66, 10), (76, 24), (92, 20)]),
+        ("SECTOR_HAIRPINS_UPPER", -.075, [(126, 26, H), (96, 42), (70, 62, H), (100, 66), (136, 80, H), (108, 92)]),
+        ("SECTOR_MEDIUM_BENDS", -.065, [(96, 104), (104, 118), (94, 132), (104, 146), (96, 160)]),
+        ("SECTOR_BLIND_CREST", -.05, [(110, 172), (128, 166), (142, 176), (158, 170)]),
+        ("SECTOR_HAIRPINS", -.08, [(196, 172, H), (170, 192), (146, 214, H), (178, 214), (212, 226, H), (184, 240)]),
+        ("SECTOR_CLIFF_ES", -.065, [(170, 252), (176, 266), (162, 276), (166, 292), (150, 300)]),
+        ("SECTOR_HAIRPINS_LAST", -.07, [(118, 318, H), (150, 326), (164, 338)]),
+        ("SECTOR_MEDIUM_BENDS", -.055, [(182, 334), (192, 346), (208, 342), (220, 354)]),
+        ("SECTOR_FINISH_SPRINT", -.03, [(240, 352), (270, 364)]),
+    ]),
+    # Tsubaki Line, Hakone down to the hot springs: open grassland on top, a long fall through the woods below.
+    "tsubaki_line": (6400, .42, [
+        ("SECTOR_START_STRAIGHT", -.03, [(0, 0), (40, -6)]),
+        ("SECTOR_FAST_SWEEPERS", -.05, [(74, -24), (110, -20), (134, 6), (168, 14), (196, 0)]),
+        ("SECTOR_LONG_STRAIGHT", -.06, [(222, 4), (270, 34)]),
+        ("SECTOR_HAIRPINS_UPPER", -.075, [(300, 58, H), (268, 62), (240, 88, H), (276, 88), (304, 100)]),
+        ("SECTOR_MEDIUM_BENDS", -.065, [(310, 116), (326, 124), (324, 142), (342, 150), (340, 168)]),
+        ("SECTOR_FAST_SWEEPERS", -.07, [(322, 188), (292, 190), (266, 206), (238, 200), (212, 214)]),
+        ("SECTOR_HAIRPINS", -.08, [(176, 208, H), (204, 236), (240, 246, H), (206, 256), (172, 262, H), (206, 280)]),
+        ("SECTOR_CLIFF_ES", -.07, [(222, 276), (236, 288), (252, 282), (266, 296), (284, 292)]),
+        ("SECTOR_BLIND_CREST", -.06, [(302, 304), (320, 298), (336, 310)]),
+        ("SECTOR_FINISH_SPRINT", -.035, [(362, 312), (404, 330)]),
+    ]),
 }
 
 

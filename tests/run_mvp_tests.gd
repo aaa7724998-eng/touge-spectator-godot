@@ -149,11 +149,11 @@ func _run_static_checks() -> void:
 	_assert(int(ProjectSettings.get_setting("display/window/size/viewport_height")) == 2400, "Viewport height locked to 2400 (9:20 portrait)")
 	_assert(int(ProjectSettings.get_setting("display/window/handheld/orientation")) == DisplayServer.SCREEN_SENSOR_PORTRAIT, "Handheld orientation locked to SCREEN_SENSOR_PORTRAIT")
 	_assert(LocaleManager.get_locale() == "zh_TW", "Locale defaults to zh_TW")
-	_assert(WorldSim.drivers.size() == 12, "Loaded 12 DriverProfile resources")
-	_assert(WorldSim.vehicles.size() == 12, "Loaded 12 VehicleSpec resources")
+	_assert(WorldSim.drivers.size() == 14, "Loaded 14 DriverProfile resources")
+	_assert(WorldSim.vehicles.size() == 14, "Loaded 14 VehicleSpec resources")
 	_assert(WorldSim.rules.size() == 4, "Loaded 4 RaceRule resources")
 	_assert(WorldSim.track_data != null and WorldSim.track_data.sectors.size() >= 7, "Akina Pass has its sectors")
-	_assert(WorldSim.tracks.size() == 7, "Loaded 7 mountain roads")
+	_assert(WorldSim.tracks.size() == 9, "Loaded 9 mountain roads")
 	for t in WorldSim.tracks:
 		for key: String in [t.name_key, t.region_key, t.tactic_key] + t.sectors.map(func(s: TrackSector) -> String: return s.name_key):
 			_assert(LocaleManager.tr_key(key) != key, "%s: %s is translated" % [t.track_id, key])
@@ -222,8 +222,8 @@ func _check_world_state() -> void:
 	ws._init_world_state()
 
 	var before: float = ws.get_rivalry(&"shingo", &"nakazato")
-	_assert(ws.get_turf_owner_id(ws.get_track_by_id(&"usui")) == &"", "Nobody rules Usui yet")
-	ws.track_data = ws.get_track_by_id(&"usui")
+	_assert(ws.get_turf_owner_id(ws.get_track_by_id(&"tsubaki")) == &"", "Nobody rules the Tsubaki Line yet")
+	ws.track_data = ws.get_track_by_id(&"tsubaki")
 	ws.record_race_result(&"shingo", &"nakazato")
 	_assert(ws.get_turf_owner_id() == &"", "One win does not make a king")
 	ws.record_race_result(&"shingo", &"nakazato")
@@ -259,7 +259,7 @@ func _check_world_state() -> void:
 	_assert(reloaded.load_state(), "Saved world state loads")
 	_assert(
 		reloaded.get_turf_owner_id() == &"kogashiwa"
-		and reloaded.home_turf_owner[&"usui"] == &"shingo"
+		and reloaded.home_turf_owner[&"tsubaki"] == &"shingo"
 		and int(reloaded.win_streaks[&"kogashiwa"]) == 3
 		and reloaded.get_head_to_head_wins(&"kogashiwa", &"fujiwara") == 1
 		and not reloaded.autoplay_enabled

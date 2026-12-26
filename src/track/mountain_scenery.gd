@@ -20,7 +20,34 @@ const LOOKS: Dictionary = {
 	&"irohazaka": {"trees": {"maple": 0.7, "pine": 0.3}, "leaf": Color(0.50, 0.085, 0.030), "ground": Color(0.100, 0.055, 0.035), "ground_two": Color(0.150, 0.070, 0.035), "leaves": 0.75, "leaf_road": Color(0.62, 0.17, 0.05), "density": 0.85},
 	&"shionari": {"trees": {"pine": 0.35, "broad": 0.30, "rock": 0.35}, "leaf": Color(0.10, 0.16, 0.08), "ground": Color(0.085, 0.080, 0.065), "ground_two": Color(0.055, 0.085, 0.045), "leaves": 0.03, "leaf_road": Color(0.30, 0.24, 0.10), "density": 0.55, "sea": true},
 	&"shimonaki": {"trees": {"snowy": 0.75, "bare": 0.25}, "leaf": Color(0.42, 0.48, 0.58), "ground": Color(0.36, 0.41, 0.52), "ground_two": Color(0.22, 0.25, 0.32), "leaves": 0.0, "leaf_road": Color(0.6, 0.6, 0.6), "density": 0.85, "snow": true},
+	&"shomaru": {"trees": {"cedar": 0.7, "broad": 0.3}, "leaf": Color(0.13, 0.19, 0.06), "ground": Color(0.050, 0.065, 0.035), "ground_two": Color(0.085, 0.070, 0.040), "leaves": 0.30, "leaf_road": Color(0.34, 0.24, 0.09), "density": 0.95},
+	&"tsubaki": {"trees": {"camellia": 0.55, "broad": 0.30, "pine": 0.15}, "leaf": Color(0.07, 0.16, 0.06), "ground": Color(0.085, 0.095, 0.045), "ground_two": Color(0.140, 0.125, 0.060), "leaves": 0.35, "leaf_road": Color(0.62, 0.08, 0.10), "density": 0.65},
 }
+
+## The skyline. peak: which way it stands (radians), how high, how wide; jag: rocks instead of ridges; town: how many
+## lights there are down in the valley.
+const SKIES: Dictionary = {
+	&"akina": {"peak": Vector3(0.0, 0.30, 0.55), "town": 1.0},              # the little Fuji of Haruna
+	&"myogi": {"peak": Vector3(0.9, 0.12, 1.2), "jag": 1.0, "town": 0.6},
+	&"usui": {"peak": Vector3(2.4, 0.10, 1.4), "jag": 0.25, "town": 0.35},
+	&"akagi": {"peak": Vector3(-2.2, 0.20, 1.1), "town": 1.0},
+	&"irohazaka": {"peak": Vector3(0.6, 0.36, 0.85), "town": 0.5},          # Nantai
+	&"shionari": {"peak": Vector3(2.0, 0.08, 1.2), "town": 0.0},
+	&"shimonaki": {"peak": Vector3(1.4, 0.24, 0.9), "jag": 0.35, "town": 0.3, "snow": 1.0},
+	&"shomaru": {"peak": Vector3(-0.8, 0.12, 1.0), "town": 0.7},
+	&"tsubaki": {"peak": Vector3(2.7, 0.42, 0.62), "town": 0.8, "snow": 0.7},   # Fuji itself
+}
+
+
+## Everything the sky shader wants to know about this pass.
+static func dress_sky(sky: ShaderMaterial, track_id: StringName) -> void:
+	var own: Dictionary = SKIES.get(track_id, {})
+	sky.set_shader_parameter("ridge_seed", float(hash(String(track_id)) % 97))
+	sky.set_shader_parameter("peak", own.get("peak", Vector3(0.0, 0.0, 1.0)))
+	sky.set_shader_parameter("jag", own.get("jag", 0.0))
+	sky.set_shader_parameter("town", own.get("town", 0.5))
+	sky.set_shader_parameter("snow", own.get("snow", 0.0))
+
 
 var _road: TrackQueryService
 var _root: Node3D
@@ -64,6 +91,7 @@ func build(root: Node3D, track_id: StringName, road: TrackQueryService, slope_ed
 	var count := road.get_sample_count()
 	for from in range(0, count - 1, CHUNK_SAMPLES):
 		_dress(from, mini(from + CHUNK_SAMPLES, count - 1))
+	Landmarks.new().build(root, track_id, road, _is_hill, is_on_road)
 	if _look.get("sea", false):
 		_pour_sea()
 	if _look.get("snow", false):
@@ -220,6 +248,7 @@ func _make_kit() -> void:
 	_add("cedar", _make_conifer(6, 12.5, 1.7, Color(0.030, 0.075, 0.045)), grown)
 	_add("broad", _make_leafy(leaf, Color(0.075, 0.055, 0.040), 3.0, 1.0), grown)
 	_add("maple", _make_leafy(leaf, Color(0.075, 0.050, 0.040), 2.6, 1.15), grown)
+	_add("camellia", _make_leafy(leaf, Color(0.075, 0.055, 0.040), 1.7, 0.95, Color(0.75, 0.06, 0.10)), grown)
 	_add("birch", _make_leafy(leaf, Color(0.46, 0.46, 0.43), 4.2, 0.75), grown)
 	_add("rock", _make_rock(), grown)
 	_add("snowy", _make_conifer(5, 9.0, 1.9, Color(0.24, 0.31, 0.38)), grown)
@@ -267,7 +296,7 @@ static func _shift(mesh: PrimitiveMesh, by: Vector3) -> ArrayMesh:
 	return tool.commit()
 
 
-static func _paint_in(tool: SurfaceTool, mesh: PrimitiveMesh, place: Transform3D, low: Color, high: Color) -> void:
+static func _paint_in(tool: SurfaceTool, mesh: PrimitiveMesh, place: Transform3D, low: Color, high: Color, rough: float = 0.0) -> void:
 	var data := mesh.get_mesh_arrays()
 	var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = data[Mesh.ARRAY_NORMAL]
@@ -277,6 +306,20 @@ static func _paint_in(tool: SurfaceTool, mesh: PrimitiveMesh, place: Transform3D
 	for p in points:
 		bottom = minf(bottom, p.y)
 		top = maxf(top, p.y)
+	if rough > 0.0:
+		# Pushed in and out, so that a ball becomes a heap of leaves with faces of its own.
+		for i in range(points.size()):
+			var key := Vector3i((points[i] * 100.0).round())
+			points[i] *= 1.0 + (float(posmod(hash(key), 1000)) / 500.0 - 1.0) * rough
+		for t in range(0, order.size(), 3):
+			var n := (points[order[t + 2]] - points[order[t]]).cross(points[order[t + 1]] - points[order[t]])
+			n = (place.basis.inverse().transposed() * n).normalized()
+			for k in range(3):
+				var p := points[order[t + k]]
+				tool.set_color(low.lerp(high, clampf((p.y - bottom) / maxf(top - bottom, 0.001), 0.0, 1.0)))
+				tool.set_normal(n)
+				tool.add_vertex(place * p)
+		return
 	for i in order:
 		tool.set_color(low.lerp(high, (points[i].y - bottom) / maxf(top - bottom, 0.001)))
 		tool.set_normal((place.basis.inverse().transposed() * normals[i]).normalized())
@@ -307,7 +350,7 @@ static func _make_conifer(tiers: int, tall: float, reach: float, green: Color) -
 	return tool.commit()
 
 
-static func _make_leafy(leaf: Color, bark: Color, trunk_m: float, spread: float) -> ArrayMesh:
+static func _make_leafy(leaf: Color, bark: Color, trunk_m: float, spread: float, blossom: Color = Color.TRANSPARENT) -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_paint_in(tool, _make_cylinder(0.15, 0.09, trunk_m + 1.2, 5), Transform3D(Basis.IDENTITY, Vector3.UP * (trunk_m + 1.2) * 0.5), bark, bark)
@@ -322,7 +365,13 @@ static func _make_leafy(leaf: Color, bark: Color, trunk_m: float, spread: float)
 		blob.radial_segments = 6
 		blob.rings = 3
 		var shade := rng.randf_range(0.8, 1.2)
-		_paint_in(tool, blob, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), off + Vector3.UP * (trunk_m + rng.randf_range(0.5, 1.1) + (1.3 if k == 5 else 0.0))), leaf * 0.35 * shade, leaf * 1.25 * shade)
+		_paint_in(tool, blob, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), off + Vector3.UP * (trunk_m + rng.randf_range(0.5, 1.1) + (1.3 if k == 5 else 0.0))), leaf * 0.35 * shade, leaf * 1.25 * shade, 0.22)
+	if blossom.a > 0.0:
+		for k in range(26):
+			var dot := BoxMesh.new()
+			dot.size = Vector3(0.24, 0.24, 0.24)
+			var way := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-0.2, 1.0), rng.randf_range(-1.0, 1.0)).normalized()
+			_paint_in(tool, dot, Transform3D(Basis(Vector3(1, 1, 0).normalized(), k), Vector3.UP * (trunk_m + 1.2) + way * Vector3(2.1, 1.7, 2.1) * spread), blossom, blossom * 1.4)
 	return tool.commit()
 
 

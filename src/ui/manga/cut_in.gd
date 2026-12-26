@@ -9,6 +9,7 @@ const COOLDOWN_S: float = 14.0
 
 var _panel: MangaPanel
 var _car: CarPortrait
+var _bust: DriverPortrait
 var _name: Label
 var _line: Label
 var _age_s: float = 0.0
@@ -25,6 +26,8 @@ func _ready() -> void:
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_art(TougeUIStyle.make_lines(Color(1.0, 1.0, 1.0, 0.75), true, 1.0, 0.0, 110.0))
 	add_child(_panel)
+	_bust = DriverPortrait.make(9.0)
+	_panel.add_art(_bust)
 	_car = CarPortrait.make(58.0, Vector2i(900, 460), 8.0)
 	_car.fov = 15.5
 	_panel.add_art(_car)
@@ -54,6 +57,7 @@ func play(car: TougeVehicle, text: String, from_left: bool, is_pass: bool = fals
 	_from_left = from_left
 	_panel.recolor(car.driver_profile.get_page_color(), TougeUIStyle.PAPER)
 	_car.show_car(car.vehicle_spec)
+	_bust.show_driver(car.driver_profile)
 	var align := HORIZONTAL_ALIGNMENT_LEFT if from_left else HORIZONTAL_ALIGNMENT_RIGHT
 	_name.horizontal_alignment = align
 	_line.horizontal_alignment = align
@@ -81,8 +85,11 @@ func _pose() -> void:
 	var leave := pow(clampf((_age_s - LASTS_S + 0.18) / 0.18, 0.0, 1.0), 2.0)
 	_panel.size = size
 	_panel.position.x = (side * come - side * leave) * size.x * 1.05
-	var drift := side * (150.0 - 60.0 * _age_s) * -1.0
+	# The face fills the strip from top to bottom, the car comes past in front of it.
+	var tall := size.y * 2.05
+	_bust.stand(tall, 0.5, side * (-230.0 - 14.0 * _age_s), size.y * 0.47 - tall * DriverPortrait.EYES_AT)
+	var drift := side * (210.0 + 60.0 * _age_s)
 	_car.offset_left = drift
 	_car.offset_right = drift
-	_car.offset_top = 16.0
-	_car.offset_bottom = -16.0
+	_car.offset_top = 20.0
+	_car.offset_bottom = -70.0

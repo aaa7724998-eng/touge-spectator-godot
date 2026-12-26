@@ -8,6 +8,7 @@ extends Control
 signal proceed_pressed
 
 const AUTO_ADVANCE_SEC: float = 4.6
+const CAR_SHIFT_X: float = 190.0       # the car makes room for its driver
 
 var _lbl_reason: Label
 var _lbl_track_rule: Label
@@ -63,9 +64,9 @@ func _build_ui() -> void:
 	var star := Burst.new()
 	star.fill = TougeUIStyle.YELLOW
 	_versus.add_child(star)
-	star.position = Vector2(-220.0, -170.0)
-	star.size = Vector2(440.0, 340.0)
-	var letters := TougeUIStyle.make_title("VS", 158, TougeUIStyle.RED, 14, TougeUIStyle.INK, HORIZONTAL_ALIGNMENT_CENTER)
+	star.position = Vector2(-170.0, -130.0)
+	star.size = Vector2(340.0, 260.0)
+	var letters := TougeUIStyle.make_title("VS", 122, TougeUIStyle.RED, 14, TougeUIStyle.INK, HORIZONTAL_ALIGNMENT_CENTER)
 	letters.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_versus.add_child(letters)
 	letters.position = Vector2(-220.0, -170.0)
@@ -103,12 +104,15 @@ func _build_side(page: Control, slot: int) -> Dictionary:
 	panel.anchor_bottom = 0.5 if on_top else 1.0
 	panel.offset_bottom = 66.0 if on_top else 0.0
 	panel.offset_top = 0.0 if on_top else -66.0
+	var bust := DriverPortrait.make(8.0)
+	panel.add_art(bust)
+	bust.stand(860.0, 1.0 if on_top else 0.0, -270.0 if on_top else 280.0, 150.0 if on_top else 110.0)
 	var car := CarPortrait.make(34.0 if on_top else -34.0, Vector2i(1200, 700), 9.0)
 	panel.add_art(car)
-	car.offset_left = -30.0
-	car.offset_right = 30.0
-	car.offset_top = 170.0 if on_top else 190.0
-	car.offset_bottom = -260.0 if on_top else -270.0
+	car.offset_left = CAR_SHIFT_X * (-1.0 if on_top else 1.0)
+	car.offset_right = car.offset_left
+	car.offset_top = 470.0 if on_top else 140.0
+	car.offset_bottom = -40.0 if on_top else -430.0
 
 	var align := HORIZONTAL_ALIGNMENT_LEFT if on_top else HORIZONTAL_ALIGNMENT_RIGHT
 	var words := VBoxContainer.new()
@@ -131,18 +135,18 @@ func _build_side(page: Control, slot: int) -> Dictionary:
 	var ride := TougeUIStyle.make_title("", 32, TougeUIStyle.PAPER, 7, TougeUIStyle.INK, align)
 	words.add_child(ride)
 
-	var bubble := SpeechBubble.make(36, on_top, not on_top)
+	var bubble := SpeechBubble.make(34, on_top, not on_top)
 	page.add_child(bubble)
-	bubble.anchor_left = 0.0 if on_top else 0.22
-	bubble.anchor_right = 0.78 if on_top else 1.0
+	bubble.anchor_left = 0.0 if on_top else 0.42
+	bubble.anchor_right = 0.58 if on_top else 1.0
 	bubble.anchor_top = 0.5
 	bubble.anchor_bottom = 0.5
 	bubble.offset_left = 24.0 if on_top else 0.0
 	bubble.offset_right = 0.0 if on_top else -24.0
-	bubble.offset_top = -330.0 if on_top else 150.0
-	bubble.offset_bottom = -170.0 if on_top else 310.0
+	bubble.offset_top = -480.0 if on_top else 330.0
+	bubble.offset_bottom = -320.0 if on_top else 490.0
 	bubble.grow_vertical = Control.GROW_DIRECTION_BEGIN if on_top else Control.GROW_DIRECTION_END
-	return {"panel": panel, "car": car, "words": words, "name": who, "nick": nick, "ride": ride, "bubble": bubble}
+	return {"panel": panel, "car": car, "bust": bust, "words": words, "name": who, "nick": nick, "ride": ride, "bubble": bubble}
 
 
 func _fill_side(slot: int, driver: DriverProfile, quote_kind: String) -> void:
@@ -150,6 +154,7 @@ func _fill_side(slot: int, driver: DriverProfile, quote_kind: String) -> void:
 	var spec := WorldSim.get_vehicle_by_id(driver.default_vehicle_id)
 	(side["panel"] as MangaPanel).recolor(driver.get_page_color(), TougeUIStyle.PAPER)
 	(side["car"] as CarPortrait).show_car(spec)
+	(side["bust"] as DriverPortrait).show_driver(driver)
 	TougeUIStyle.fit(side["name"], LocaleManager.tr_key(driver.name_key), 132, 940.0)
 	TougeUIStyle.fit(side["nick"], "%s · %s" % [LocaleManager.tr_key(driver.team_key), LocaleManager.tr_key(driver.nickname_key)], 34, 940.0)
 	TougeUIStyle.fit(side["ride"], "%s · %s" % [LocaleManager.tr_key(spec.display_name_key) if spec != null else "", LocaleManager.tr_key(driver.get_style_key())], 32, 940.0)
@@ -180,8 +185,10 @@ func _pose(age_s: float) -> void:
 		var panel: Control = side["panel"]
 		panel.position.x = from * slam * 1300.0
 		var car: Control = side["car"]
-		car.offset_left = -30.0 + from * pow(1.0 - clampf((age_s - 0.08) / 0.45, 0.0, 1.0), 3.0) * 900.0 + from * -12.0 * age_s
-		car.offset_right = car.offset_left + 60.0
+		car.offset_left = CAR_SHIFT_X * from + from * pow(1.0 - clampf((age_s - 0.08) / 0.45, 0.0, 1.0), 3.0) * 900.0 + from * -12.0 * age_s
+		car.offset_right = car.offset_left
+		var bust: DriverPortrait = side["bust"]
+		bust.stand(860.0, 1.0 if slot == 0 else 0.0, from * (270.0 - 10.0 * age_s) - from * pow(1.0 - clampf((age_s - 0.14) / 0.35, 0.0, 1.0), 3.0) * 700.0, 150.0 if slot == 0 else 110.0)
 		(side["words"] as Control).modulate.a = clampf((age_s - 0.35) / 0.12, 0.0, 1.0)
 		var bubble: Control = side["bubble"]
 		bubble.visible = age_s > (0.75 if slot == 0 else 1.25)

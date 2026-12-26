@@ -119,10 +119,13 @@ func _build_driver_card(row: HBoxContainer, slot: int) -> Dictionary:
 	panel.pad = Vector4(24.0, 16.0, 24.0, 18.0)
 	panel.add_art(TougeUIStyle.make_lines(Color(1.0, 1.0, 1.0, 0.22), true, 1.0, 0.0, 120.0))
 	row.add_child(panel)
+	var bust := DriverPortrait.make(8.0)
+	panel.add_art(bust)
+	bust.stand(600.0, 0.5, 10.0 if left else -10.0, 74.0)
 	var car := CarPortrait.make(48.0 if left else -48.0, Vector2i(760, 480), 6.0)
 	panel.add_art(car)
-	car.offset_top = 60.0
-	car.offset_bottom = -190.0
+	car.offset_top = 430.0
+	car.offset_bottom = -110.0
 	car.offset_left = -20.0
 	car.offset_right = 20.0
 	var align := HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT
@@ -144,7 +147,7 @@ func _build_driver_card(row: HBoxContainer, slot: int) -> Dictionary:
 	moves.add_theme_constant_override("outline_size", 10)
 	moves.add_theme_color_override("font_outline_color", TougeUIStyle.INK)
 	box.add_child(moves)
-	return {"panel": panel, "car": car, "name": who, "ride": ride, "style": style, "moves": moves}
+	return {"panel": panel, "car": car, "bust": bust, "name": who, "ride": ride, "style": style, "moves": moves}
 
 
 func _build_stat_row(title: String) -> Control:
@@ -207,6 +210,7 @@ func show_tape(da: DriverProfile, db: DriverProfile, rule: RaceRule, auto_countd
 		var card := _cards[slot]
 		(card["panel"] as MangaPanel).recolor(driver.get_page_color(), TougeUIStyle.PAPER)
 		(card["car"] as CarPortrait).show_car(spec)
+		(card["bust"] as DriverPortrait).show_driver(driver)
 		TougeUIStyle.fit(card["name"], LocaleManager.tr_key(driver.name_key), 60, 400.0)
 		if spec != null:
 			TougeUIStyle.fit(card["ride"], "%s %s" % [spec.chassis_code, LocaleManager.tr_key(spec.get_drivetrain_key())], 38, 430.0)

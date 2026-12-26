@@ -1,0 +1,46 @@
+[gd_resource type="Resource" script_class="VehicleSpec" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://resources/schemas/vehicle_spec.gd" id="1_schema"]
+
+[sub_resource type="Curve" id="Curve_ae86"]
+_data = [Vector2(0, 0.6), 0.0, 0.8, 0, 0, Vector2(0.45, 0.88), 0.4, 0.4, 0, 0, Vector2(0.78, 1), 0.0, -0.3, 0, 0, Vector2(1, 0.86), -0.6, 0.0, 0, 0]
+point_count = 4
+
+[resource]
+script = ExtResource("1_schema")
+vehicle_id = &"levin_fr"
+display_name_key = "CAR_LEVIN"
+chassis_code = "AE86T"
+body_color = Color(0.78, 0.10, 0.07, 1)
+accent_livery_color = Color(0.08, 0.09, 0.12, 1)
+silhouette_type = &"levin"
+drivetrain = 0
+mass_kg = 970.0
+center_of_mass_offset = Vector3(0, -0.34, 0)
+front_torque_ratio = 0.0
+lsd_lock_factor = 0.72
+peak_torque_nm = 152.0
+idle_rpm = 1000.0
+redline_rpm = 8000.0
+shift_up_rpm = 7700.0
+shift_down_rpm = 4600.0
+torque_curve = SubResource("Curve_ae86")
+gear_ratios = PackedFloat32Array(3.58, 2.02, 1.38, 1.0, 0.86)
+final_drive_ratio = 4.55
+has_turbo = true
+turbo_max_boost_mult = 1.42
+turbo_spool_rate = 1.5
+front_weight = 0.55
+cg_height_m = 0.5
+wheelbase_m = 2.4
+front_tire_load_n = 3000.0
+rear_tire_load_n = 3000.0
+front_roll_share = 0.54
+optimal_drift_slip_deg = 29.0
+drift_assist_damping = 0.76
+max_brake_force_n = 12600.0
+brake_bias_front = 0.75
+brake_heat_kj_per_k = 6.4
+visual_roll_multiplier = 1.55
+visual_pitch_multiplier = 1.4
+turbo_full_boost_rpm = 4600.0

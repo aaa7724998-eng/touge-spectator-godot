@@ -27,9 +27,12 @@ func _ready() -> void:
 
 
 func _shoot(picture: String, frames: int = 6) -> void:
+	var drawing := RenderingServer.render_loop_enabled
+	RenderingServer.render_loop_enabled = true
 	for _i in range(frames):
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
+	RenderingServer.render_loop_enabled = drawing
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [_out, picture])
 	print("LOOK ", picture)
 
@@ -114,6 +117,9 @@ func _show_screens() -> void:
 	for _i in range(int(_args.get("race_frames", "500"))):
 		await get_tree().process_frame
 	await _shoot("ui_6_race", 1)
+	stage.hud._cut_in.play(stage.vehicle_a, LocaleManager.tr_key("MOVE_PASSED"), true, true)
+	stage.hud._cut_in._age_s = 0.5
+	await _shoot("ui_6b_cutin", 2)
 	print("LOOK race frames took ", Time.get_ticks_msec() - from, " ms")
 	stage.hud.set_hud_active(false)
 	stage.game_flow.show_post_race(a, b, stage.stats_tracker.get_summary())
@@ -122,6 +128,7 @@ func _show_screens() -> void:
 
 func _show_road() -> void:
 	var stage := _make_stage()
+	RenderingServer.render_loop_enabled = false    # needs --fixed-fps; _shoot turns it on for its frames
 	for t in WorldSim.tracks:
 		if String(t.track_id) == String(_args.get("track", "akina")):
 			stage.stage_matchup_preview(WorldSim.drivers[0], WorldSim.drivers[1], WorldSim.get_rules_for(t)[0])
@@ -129,6 +136,19 @@ func _show_road() -> void:
 	stage.set_process(false)
 	stage.broadcast_director.set_process(false)
 	stage.broadcast_director.set_physics_process(false)
+	if _args.has("mark"):      # --mark=House|Torii|Bridge: that landmark, from the road
+		var stands := stage.track_builder.find_child(String(_args["mark"]), true, false) as Node3D
+		if stands == null:
+			print("LOOK no ", _args["mark"])
+			return
+		var there := float(stage.track_query.project_world_point(stands.global_position)["distance_m"])
+		var eye := stage.active_camera
+		eye.global_position = stage.track_query.point_at(there - 17.0, 0.0) + Vector3.UP * 3.0
+		eye.look_at(stands.global_position + Vector3.UP * 2.0)
+		eye.reset_physics_interpolation()
+		print("LOOK %s at %d m" % [_args["mark"], int(there)])
+		await _shoot("road_%s_%s" % [_args.get("track", "akina"), _args["mark"]], 8)
+		return
 	for text in String(_args.get("at", "300,900")).split(","):
 		var at := float(text)
 		stage.vehicle_a.place_on_track(at, -1.2)

@@ -8,8 +8,10 @@ signal challenge_selected(driver_a: DriverProfile, driver_b: DriverProfile, rule
 
 var _safe: PortraitSafeArea
 var _turf_row: HBoxContainer
+const TURF_TILE_PX: float = 158.0
 var _custom_stages: Array[MangaPanel] = []
 var _custom_cars: Array[CarPortrait] = []
+var _custom_busts: Array[DriverPortrait] = []
 var _tab_feed_btn: Button
 var _tab_custom_btn: Button
 var _feed_view: Control
@@ -69,7 +71,12 @@ func _build_ui() -> void:
 	# --- WHO RULES WHICH PASS ---
 	_turf_row = HBoxContainer.new()
 	_turf_row.add_theme_constant_override("separation", 10)
-	main_vb.add_child(_turf_row)
+	var turf_scroll := ScrollContainer.new()      # more passes than fit side by side: swipe
+	turf_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	turf_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	turf_scroll.custom_minimum_size.y = 184.0
+	turf_scroll.add_child(_turf_row)
+	main_vb.add_child(turf_scroll)
 
 	# --- TABS ---
 	var tab_row := HBoxContainer.new()
@@ -138,8 +145,13 @@ func _build_ui() -> void:
 		stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		stage.lean = Vector2(0.0, 40.0) if slot == 0 else Vector2(40.0, 0.0)
 		stage.add_art(TougeUIStyle.make_lines(Color(1.0, 1.0, 1.0, 0.35), false, 1.0, 0.30, 90.0))
+		var bust := DriverPortrait.make(8.0)
+		stage.add_art(bust)
+		bust.stand(470.0, 0.5, -60.0 if slot == 0 else 60.0, 14.0)
+		_custom_busts.append(bust)
 		var picture := CarPortrait.make(38.0 if slot == 0 else -38.0, Vector2i(640, 400), 5.0)
 		stage.add_art(picture)
+		picture.offset_top = 220.0
 		pair.add_child(stage)
 		_custom_stages.append(stage)
 		_custom_cars.append(picture)
@@ -243,6 +255,7 @@ func _show_custom_cars() -> void:
 		var opt := _opt_driver_a if slot == 0 else _opt_driver_b
 		var driver := WorldSim.drivers[clampi(opt.selected, 0, WorldSim.drivers.size() - 1)]
 		_custom_stages[slot].recolor(driver.get_page_color(), TougeUIStyle.PAPER)
+		_custom_busts[slot].show_driver(driver)
 		_custom_cars[slot].show_car(WorldSim.get_vehicle_by_id(driver.default_vehicle_id))
 
 
@@ -253,7 +266,8 @@ func _show_turf() -> void:
 	for track in WorldSim.tracks:
 		var ruler := WorldSim.get_driver_by_id(WorldSim.get_turf_owner_id(track)) if WorldSim.get_turf_owner_id(track) != &"" else null
 		var panel := MangaPanel.make(Color(TougeUIStyle.INK, 0.90), Color(TougeUIStyle.PAPER, 0.85), 4.0)
-		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		panel.custom_minimum_size.x = TURF_TILE_PX
+		panel.mouse_filter = Control.MOUSE_FILTER_PASS
 		panel.pad = Vector4(8.0, 8.0, 8.0, 10.0)
 		_turf_row.add_child(panel)
 		var box := VBoxContainer.new()
@@ -264,7 +278,7 @@ func _show_turf() -> void:
 		map.thick = 4.0
 		map.show_track(track)
 		box.add_child(map)
-		var room := 960.0 / WorldSim.tracks.size() - 34.0
+		var room := TURF_TILE_PX - 20.0
 		var place := TougeUIStyle.make_title("", 26, TougeUIStyle.PAPER, 0, TougeUIStyle.INK, HORIZONTAL_ALIGNMENT_CENTER)
 		TougeUIStyle.fit(place, LocaleManager.tr_key(track.name_key), 26, room)
 		box.add_child(place)
@@ -299,10 +313,16 @@ func _build_challenge_card(item: Dictionary) -> Control:
 		half.offset_left = 0.0 if slot == 0 else -38.0
 		half.offset_right = 38.0 if slot == 0 else 0.0
 		half.dots = Color(0.0, 0.0, 0.0, 0.5)
+		var bust := DriverPortrait.make(9.0)
+		half.add_art(bust)
+		bust.stand(390.0, 0.0 if slot == 0 else 1.0, 150.0 if slot == 0 else -150.0, 34.0)
+		bust.show_driver(driver)
 		var picture := CarPortrait.make(42.0 if slot == 0 else -42.0, Vector2i(640, 400), 5.0)
 		half.add_art(picture)
-		picture.offset_top = 6.0
-		picture.offset_bottom = -72.0
+		picture.offset_top = 130.0
+		picture.offset_bottom = -52.0
+		picture.offset_left = 60.0 if slot == 0 else -60.0
+		picture.offset_right = picture.offset_left
 		picture.show_car(WorldSim.get_vehicle_by_id(driver.default_vehicle_id))
 		var align := HORIZONTAL_ALIGNMENT_LEFT if slot == 0 else HORIZONTAL_ALIGNMENT_RIGHT
 		var who := TougeUIStyle.make_title("", 54, TougeUIStyle.PAPER, 9, TougeUIStyle.INK, align)

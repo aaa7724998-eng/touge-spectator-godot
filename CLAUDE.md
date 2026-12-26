@@ -12,8 +12,8 @@ A change is good if it makes races more worth watching: distinct drivers, uncert
 the hairpins, a world that remembers. "All cars finish" is necessary, not sufficient.
 
 Who is strong is decided by the road, never by a buff. Five passes in the spirit of the arcade game: Akina (both ways),
-Myogi (long straights: the GT-R), Usui (up and down), Akagi (climb only), Irohazaka (hairpins down: Takumi), and two of our
-own: Shionari (cliffs above the sea, fast bends, both ways) and Shimonaki (snow, up and down). Takumi loses
+Myogi (long straights: the GT-R), Usui (up and down), Akagi (climb only), Irohazaka (hairpins down: Takumi), Shomaru (narrow, bend after bend: Wataru) and the
+Tsubaki Line (fast above, hairpins below), and two of our own: Shionari (cliffs above the sea, fast bends, both ways) and Shimonaki (snow, up and down). Takumi loses
 on climbs and on long straights, and must: keep his advantages in the downhill slide, not in the AE86.
 
 One car first: every driver must be beautiful and fast alone (out-in-out, one clean slide per bend, no wagging, no wall)
@@ -24,7 +24,7 @@ before anything about two cars is tuned. Never balance win rates by making a car
 - `godot --headless --path . --fixed-fps 120 res://tests/handling_test.tscn`: road, racing lines, gutter, barriers, car differences
 - `GODOT=godot tools/run_race_gate.sh 2`: driving quality. Run after touching physics or AI.
 - `GODOT=godot tools/run_balance_gate.sh 1`: win rates and drama. Run after touching AI, rules, drivers or vehicles.
-  Twelve drivers: it plays a rotating quarter of the pairings (112 matches, about 35 minutes).
+  Fourteen drivers: it plays a rotating quarter of the pairings (more matches than the 112 of twelve drivers).
   Prints wins per driver and road. Add a `track/rule` substring (`2 irohazaka/sudden`) for a quick tuning run.
 - `tools/solo_lab.tscn -- --track=myogi --cars=0,1 --direction=0` then `python3 tools/solo_lab.py build/solo` (`--plot` for pictures):
   how each driver takes each bend alone. `--gutter` hooks every hairpin. Run before the gates; it takes a minute or two.
@@ -38,7 +38,7 @@ before anything about two cars is tuned. Never balance win rates by making a car
 - `tools/camera_lab.tscn -- --mode=1` with `--fixed-fps 90`: does the picture shake? Screenshots cannot show it. Run after touching
   the camera or anything it follows (`tangent_at`, never `sample_at`: that one moves in 2 m steps); under 1 px is smooth
 - `tools/look.tscn -- --what=cars|ui|road --out=DIR` (needs a display, e.g. xvfb): pictures of every car, every screen, any metre of
-  any road, with draw calls
+  any road, with draw calls. `--what=road --track=akina --mark=House|Torii|Bridge` looks at a landmark (use `--fixed-fps 60`)
 - Headless cannot see rendering: for UI or visual work, also take a real screenshot.
 
 ## Fights are being learned outside the game first
@@ -133,6 +133,12 @@ Two sessions at once: one owns the physics and `tools/fight_school`, the other s
 ## Where the looks live
 - `CarBodyShapes.SHAPES`: the measures of every body, `CarBodyBuilder` and `WheelBuilder` turn them into meshes. A new car needs
   an entry there. `ProceduralCarMesh` puts the car together; few materials, no shadows from small parts
+- A tail of its own for every car: `tail_art` (panels and lamps), `tail_tuck`, `hips`; `marks` is the lettering on the doors
+  (the tofu shop on the AE86), `plate` the number. Shingo drives the red EG6: body and name only, the file is still `ek9_ff`
+- `tools/draw_drivers.py`: the busts in `assets/drivers/<driver_id>.svg`, drawn by us; `DriverPortrait` shows them. A new
+  driver needs one, plus `QUOTE_<ID>_ATK|DEF|WIN|LOSE` and `SIG_<ID>`
+- `Landmarks`: name boards, the tofu shop (Akina), brick bridge (Usui), torii, the kana of Irohazaka's hairpins. No collision
+- `MountainScenery.SKIES`: skyline, the mountain that stands out, towns in the valley; drawn by `night_sky.gdshader`
 - `MountainScenery.LOOKS`: trees, ground, leaves, sea or snow per pass. Everything is a MultiMesh per 240 m with a visibility range
 - Street lamps are not lights: `shaders/street_lamps.gdshaderinc` works out their light for road, walls and hillside, and
   `MountainScenery.get_lamp_light()` for the cars. Both must know the same lamps (every 42 m, right, left, right)

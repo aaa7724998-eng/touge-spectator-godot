@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="DriverProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/schemas/driver_profile.gd" id="1_schema"]
+
+[resource]
+script = ExtResource("1_schema")
+driver_id = &"wataru"
+name_key = "DRIVER_WATARU"
+nickname_key = "DRIVER_WATARU_NICK"
+team_key = "TEAM_SHOMARU"
+home_pass_id = &"shomaru"
+default_vehicle_id = &"levin_fr"
+accent_color = Color(0.45, 0.78, 0.40, 1)
+page_color = Color(0.16, 0.34, 0.24, 1)
+aggression = 0.78
+focus = 0.8
+composure_under_pressure = 0.74
+overtaking_appetite = 0.82
+risk_tolerance = 0.72
+base_mistake_probability = 0.022
+preferred_style = 2
+drift_bias = 0.7
+car_feel = 0.86
+blind_attack_affinity = 0.3
+late_brake_affinity = 0.76
+defensive_block_affinity = 0.66

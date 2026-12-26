@@ -298,3 +298,52 @@ TRACK_SHIMONAKI_REGION,虛構・雪國,Fictional snow country
 TRACK_SHIONARI_TACTIC,海崖關鍵：高速彎一路接到海邊，誰敢不收油，誰就留在前面。,Fast bends down to the sea: whoever dares to stay on the throttle stays in front.
 TRACK_SHIMONAKI_TACTIC,雪嶺關鍵：先爬上雪線，再一路髮夾彎下來，半場之後情勢會翻轉。,Up to the snow line then down through hairpins: the second half turns the race around.
 MOVE_PASSED,超過去了！,GOT PAST!
+CAR_SIL80,SilEighty RPS13 (FR),SilEighty RPS13 (FR)
+CAR_LEVIN,AE86 Corolla Levin Turbo (FR),AE86 Corolla Levin Turbo (FR)
+DRIVER_MAKO,佐藤真子,Mako Sato
+DRIVER_MAKO_NICK,碓氷的藍色閃光,Blue Flash of Usui
+TEAM_IMPACT_BLUE,碓氷 Impact Blue,Usui Impact Blue
+DRIVER_WATARU,秋山涉,Wataru Akiyama
+DRIVER_WATARU_NICK,正丸峠的渦輪八六,Turbo Eight-Six of Shomaru
+TEAM_SHOMARU,正丸峠獨行客,Shomaru Loner
+QUOTE_MAKO_ATK,到了 C121，你就知道我們有多認真。,"Wait until C121, then you will see we mean it."
+QUOTE_MAKO_DEF,碓氷最快的，一直是這台藍色的車。,The fastest car on Usui has always been this blue one.
+QUOTE_WATARU_ATK,同樣是八六，差別就在渦輪跟我的腳。,Both are eight-sixes. The difference is my turbo and my foot.
+QUOTE_WATARU_DEF,這麼窄的路，你要從哪裡超？,On a road this narrow where would you pass?
+SIG_MAKO,四彎連續甩尾 · 碓氷地頭 · 高速入彎,Linked Drifts · Knows Usui · Fast Entries
+SIG_WATARU,渦輪八六 · 窄路攻防 · 油門不放,Turbo Eight-Six · Narrow Roads · Flat Out
+TRACK_SHOMARU,正丸峠,Shomaru Pass
+TRACK_SHOMARU_REGION,埼玉・秩父,"Chichibu, Saitama"
+TRACK_SHOMARU_TACTIC,窄路關鍵：彎接著彎，幾乎沒有直線，搶到彎內側的人說了算。,Narrow and twisting: hardly a straight; whoever owns the inside owns the road.
+TRACK_TSUBAKI,椿線,Tsubaki Line
+TRACK_TSUBAKI_REGION,神奈川・箱根,"Hakone, Kanagawa"
+TRACK_TSUBAKI_TACTIC,長坡關鍵：上段高速、下段髮夾，煞車撐到最後的人才贏得了。,"Fast above, hairpins below: the brakes have to last to the bottom."
+POST_LOSER,敗者,DEFEATED
+QUOTE_FUJIWARA_WIN,……贏了嗎？該回去送豆腐了。,...I won? I should get back to the deliveries.
+QUOTE_FUJIWARA_LOSE,輸了……原來不甘心是這種感覺。,I lost... so this is what it feels like.
+QUOTE_NAKAZATO_WIN,看到沒有！這就是 GT-R 的抓地力！,See that? That is GT-R grip!
+QUOTE_NAKAZATO_LOSE,可惡！到底差在哪裡！,Damn it! Where did I lose it?
+QUOTE_SHINGO_WIN,哼，不擇手段才叫下坡王。,Heh. A downhill king uses everything.
+QUOTE_SHINGO_LOSE,少得意，下次綁上膠帶再來。,"Do not get cocky. Next time, with the tape on."
+QUOTE_KOGASHIWA_WIN,中置引擎的平衡，懂了吧。,Now you know what mid-engine balance means.
+QUOTE_KOGASHIWA_LOSE,這條路，我還沒看透嗎……,Have I still not seen all of this road...?
+QUOTE_RYOSUKE_WIN,一切都在計算之中。,Everything went as calculated.
+QUOTE_RYOSUKE_LOSE,有意思。我的理論得改寫了。,Interesting. I have to rewrite my theory.
+QUOTE_KEISUKE_WIN,怎麼樣！這就是我的油門！,How about that! That is my right foot!
+QUOTE_KEISUKE_LOSE,混帳！再來一次！,Dammit! Once more!
+QUOTE_KYOICHI_WIN,回去把車調好再來挑戰。,"Go home, tune that car, then challenge me."
+QUOTE_KYOICHI_LOSE,四驅也有到不了的地方嗎……,So there is a place four wheels cannot reach...
+QUOTE_KIYOJI_WIN,就說了，馬力贏一切！,I told you: power beats everything!
+QUOTE_KIYOJI_LOSE,那種破車……怎麼可能！,That old thing...? Impossible!
+QUOTE_NAGISA_WIN,今晚的海浪，剛剛好。,The waves were just right tonight.
+QUOTE_NAGISA_LOSE,沒跟上拍子啊。明晚再來吧。,"I lost the beat. Tomorrow night, then."
+QUOTE_REIJI_WIN,煙散了，看清楚誰在前面了吧？,The smoke has cleared. See who is in front?
+QUOTE_REIJI_LOSE,嘖，被風吹散了啊。,Tch. The wind took my smoke.
+QUOTE_TOMA_WIN,平常心而已。路很滑，回去小心。,"Just stay calm. The road is slippery, take care."
+QUOTE_TOMA_LOSE,還得再多剷幾個冬天的雪。,I need to plough a few more winters.
+QUOTE_SAYO_WIN,好，手術成功。我去睡了。,Operation complete. I am off to bed.
+QUOTE_SAYO_LOSE,失誤一處。下次會修正。,One error. It will be corrected.
+QUOTE_MAKO_WIN,碓氷的彎，是我們的驕傲。,The bends of Usui are our pride.
+QUOTE_MAKO_LOSE,好乾淨的走線……我心服口服。,Such a clean line... I have no complaints.
+QUOTE_WATARU_WIN,86 可不是只有你家那一台！,Yours is not the only eight-six around!
+QUOTE_WATARU_LOSE,渦輪差一拍……下次絕不讓你走！,The turbo was a beat late... next time you stay here!

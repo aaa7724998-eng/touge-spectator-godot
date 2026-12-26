@@ -2,10 +2,14 @@ shader_type sky;
 
 // Stars, a moon and three rows of mountains. Nothing moves, so the sky is drawn from the direction alone.
 uniform vec3 moon_dir = vec3(-0.43, 0.67, 0.61);
-uniform vec4 zenith : source_color = vec4(0.008, 0.013, 0.040, 1.0);
-uniform vec4 horizon : source_color = vec4(0.075, 0.095, 0.200, 1.0);
-uniform vec4 town_glow : source_color = vec4(0.30, 0.17, 0.09, 1.0);
+uniform vec4 zenith : source_color = vec4(0.030, 0.052, 0.150, 1.0);
+uniform vec4 horizon : source_color = vec4(0.150, 0.200, 0.400, 1.0);
+uniform vec4 town_glow : source_color = vec4(0.42, 0.24, 0.13, 1.0);
 uniform float ridge_seed = 1.0;
+uniform vec3 peak = vec3(0.0, 0.0, 1.0);   // the mountain of this pass: direction, height, width
+uniform float jag = 0.0;                   // rock towers instead of ridges
+uniform float town = 0.5;                  // lights in the valley
+uniform float snow = 0.0;
 
 float hash31(vec3 p) {
 	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -39,7 +43,7 @@ void sky() {
 	col += vec3(0.020, 0.025, 0.045) * smoothstep(0.1, 0.9, cloud) * exp(-up * 1.8);
 
 	float to_moon = dot(d, normalize(moon_dir));
-	col += vec3(0.95, 0.96, 0.88) * smoothstep(0.99955, 0.99970, to_moon) * 1.5;
+	col += vec3(0.95, 0.96, 0.88) * smoothstep(0.99900, 0.99925, to_moon) * (0.80 + 0.20 * sin(d.x * 160.0) * sin(d.y * 130.0 + 1.0)) * 1.6;
 	col += vec3(0.30, 0.38, 0.62) * (pow(max(to_moon, 0.0), 420.0) * 0.55 + pow(max(to_moon, 0.0), 24.0) * 0.16);
 
 	float a = atan(d.x, d.z);
@@ -47,8 +51,34 @@ void sky() {
 	for (int i = 0; i < 3; i++) {
 		float n = float(i);
 		float ridge = 0.150 - n * 0.045 + wave(a, ridge_seed * 5.0 + n * 2.7) * (0.085 - n * 0.018);
-		vec3 rock = mix(vec3(0.040, 0.055, 0.120), vec3(0.010, 0.014, 0.034), n * 0.5);
+		ridge += jag * (abs(fract(a * 5.1 + n * 0.37) - 0.5) * 0.10 + abs(fract(a * 12.7 + n * 0.21) - 0.5) * 0.06) * (1.0 - n * 0.3);
+		float from_peak = 9.0;
+		if (i == 0) {
+			// One mountain stands out: straight flanks that flatten towards the foot, a crater rim on top.
+			from_peak = abs(mod(a - peak.x + PI, TAU) - PI) / peak.z;
+			float cone = 0.10 + peak.y * exp(-from_peak * 1.9) - 0.030 * smoothstep(0.10, 0.0, from_peak);
+			ridge = max(ridge, cone + 0.004 * sin(a * 61.0));
+		}
+		vec3 rock = mix(vec3(0.070, 0.098, 0.215), vec3(0.016, 0.024, 0.060), n * 0.5);
+		rock *= 0.55 + 0.75 * smoothstep(ridge - 0.22, ridge, tilt);     // haze lies in the valleys, moonlight on the crests
+		if (i == 0) {
+			float line = peak.y * 0.72 + 0.03 * sin(a * 47.0) + 0.02 * sin(a * 113.0);
+			rock = mix(rock, vec3(0.30, 0.37, 0.56), snow * smoothstep(line - 0.015, line + 0.03, tilt) * step(from_peak, 1.0));
+		}
 		col = mix(col, rock, smoothstep(ridge + 0.0025, ridge - 0.0025, tilt));
+	}
+	// The towns down in the plain: streets of small lights below the horizon, thinning out towards the mountains.
+	if (town > 0.0 && tilt < 0.045 && tilt > -0.30) {
+		vec2 street = vec2(a * 150.0, tilt * 260.0 * (1.0 + 1.6 * abs(tilt)));
+		vec2 house = floor(street);
+		float lit = hash31(vec3(house, 7.0));
+		float blocks = sin(a * 11.0 + ridge_seed + tilt * 40.0) * sin(a * 5.0 - tilt * 71.0 + ridge_seed * 2.0) + 0.35 * sin(a * 31.0 + tilt * 90.0);
+		float district = smoothstep(0.0, 0.85, blocks) + 0.05;
+		district *= 0.35 + 0.65 * smoothstep(-0.20, -0.02, tilt);
+		float near = length(fract(street) - vec2(hash31(vec3(house, 3.0)), hash31(vec3(house, 5.0))) * 0.6 - 0.2);
+		float here = step(1.0 - 0.62 * district * town, lit) * smoothstep(0.045, 0.0, tilt) * smoothstep(-0.30, -0.12, tilt);
+		col += mix(vec3(1.0, 0.58, 0.24), vec3(0.85, 0.92, 1.0), step(0.72, hash31(vec3(house, 11.0)))) * smoothstep(0.24, 0.04, near) * here * 0.95;
+		col += town_glow.rgb * district * town * smoothstep(0.045, -0.03, tilt) * 0.20;
 	}
 	COLOR = col;
 }

@@ -78,6 +78,8 @@ func bind_race(
 	brain_b = bb
 	_last_countdown_num = -1
 	_cut_in.reset()
+	(_card_a["face"] as DriverPortrait).show_driver(va.driver_profile)
+	(_card_b["face"] as DriverPortrait).show_driver(vb.driver_profile)
 	_sync_cam_button_highlights()
 
 
@@ -327,7 +329,7 @@ func _build_driver_telemetry_card(slot: int, accent: Color) -> Dictionary:
 	lbl_code.clip_text = true
 	lbl_code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(lbl_code)
-	var lbl_style := TougeUIStyle.make_label("", 20, TougeUIStyle.ACCENT_GOLD, true, HORIZONTAL_ALIGNMENT_RIGHT)
+	var lbl_style := TougeUIStyle.make_label("", 24, TougeUIStyle.ACCENT_GOLD, true, HORIZONTAL_ALIGNMENT_RIGHT)
 	head.add_child(lbl_style)
 
 	var spd_row := HBoxContainer.new()
@@ -337,6 +339,14 @@ func _build_driver_telemetry_card(slot: int, accent: Color) -> Dictionary:
 	var lbl_speed := TougeUIStyle.make_title("0", 64, TougeUIStyle.PAPER)
 	lbl_speed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spd_row.add_child(lbl_speed)
+	var frame := Control.new()        # the face, cut off by the row
+	frame.clip_contents = true
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.custom_minimum_size = Vector2(150.0, 92.0)
+	spd_row.add_child(frame)
+	var face := DriverPortrait.make(6.0)
+	frame.add_child(face)
+	face.stand(190.0, 0.5, 0.0, -14.0)
 	var lbl_gear := TougeUIStyle.make_title("1", 64, TougeUIStyle.YELLOW, 0, TougeUIStyle.INK, HORIZONTAL_ALIGNMENT_RIGHT)
 	lbl_gear.size_flags_vertical = Control.SIZE_SHRINK_END
 	spd_row.add_child(lbl_gear)
@@ -359,7 +369,7 @@ func _build_driver_telemetry_card(slot: int, accent: Color) -> Dictionary:
 	stress_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stress_row.add_theme_constant_override("separation", 8)
 	vb.add_child(stress_row)
-	stress_row.add_child(TougeUIStyle.make_label(LocaleManager.tr_key("HUD_PRESSURE_SHORT"), 22, TougeUIStyle.TEXT_SECONDARY, true))
+	stress_row.add_child(TougeUIStyle.make_label(LocaleManager.tr_key("HUD_PRESSURE_SHORT"), 25, TougeUIStyle.TEXT_SECONDARY, true))
 	var bar_pressure := ProgressBar.new()
 	bar_pressure.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar_pressure.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -370,15 +380,16 @@ func _build_driver_telemetry_card(slot: int, accent: Color) -> Dictionary:
 	var foot := HBoxContainer.new()
 	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(foot)
-	var lbl_slip := TougeUIStyle.make_label("", 20, TougeUIStyle.TEXT_SECONDARY, false)
+	var lbl_slip := TougeUIStyle.make_label("", 24, TougeUIStyle.TEXT_SECONDARY, false)
 	lbl_slip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(lbl_slip)
-	var lbl_lights := TougeUIStyle.make_label("", 19, TougeUIStyle.TEXT_MUTED, true, HORIZONTAL_ALIGNMENT_RIGHT)
+	var lbl_lights := TougeUIStyle.make_label("", 24, TougeUIStyle.TEXT_MUTED, true, HORIZONTAL_ALIGNMENT_RIGHT)
 	foot.add_child(lbl_lights)
 
 	return {
 		"root": pc,
 		"hue": accent,
+		"face": face,
 		"code": lbl_code,
 		"style": lbl_style,
 		"speed": lbl_speed,
@@ -394,7 +405,7 @@ func _build_driver_telemetry_card(slot: int, accent: Color) -> Dictionary:
 
 
 func _add_small_bar(row: HBoxContainer, label_key: String, color: Color) -> ProgressBar:
-	row.add_child(TougeUIStyle.make_label(LocaleManager.tr_key(label_key), 18, TougeUIStyle.TEXT_MUTED, true))
+	row.add_child(TougeUIStyle.make_label(LocaleManager.tr_key(label_key), 22, TougeUIStyle.TEXT_MUTED, true))
 	var bar := ProgressBar.new()
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
