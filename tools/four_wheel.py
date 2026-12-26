@@ -114,7 +114,7 @@ def build(car):
         """Full throttle, m/s2 at the driven wheels: the gear follows from the speed of the car, the revs from the wheels
         themselves. A wheel that spins takes the engine up with it, it does not get a longer gear."""
         force, idle, red = 0, engine_data["idle"], engine_data["red"]
-        per_mps = [60 / (2 * np.pi * WHEEL_M) * g * engine_data["final"] for g in engine_data["gears"][1:]]    # from second up
+        per_mps = [60 / (2 * np.pi * WHEEL_M) * g * engine_data["final"] for g in engine_data["gears"][engine_data.get("lowest", 1) - 1:]]
         held = [1] + [(1 + ca.tanh((v - engine_data["shift"] / k) / 0.5)) / 2 for k in per_mps[:-1]] + [0]
         for i, k in enumerate(per_mps):
             rpm = revs * k
