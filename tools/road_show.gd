@@ -4,6 +4,7 @@ extends "res://tools/test_ground.gd"
 ## say: place, body, wheels and pedals are the recording.
 ## Two tests in the file are a chase: the first car leads, the second is behind it, both on one clock (their logs start at the
 ## time they pass the start). Neither knows of the other.
+## "traffic" in the first test: the others are only cars in its way, the camera and the numbers belong to the first.
 ## Args: --tests=file.json  as in test_ground.gd, every row with four more numbers at the end: metre of the road, place across
 ## (+ right), heading against the road (+ right). [--track=irohazaka]
 
@@ -45,7 +46,7 @@ func _start() -> void:
 		car.visible = false
 	_stage.broadcast_director.process_mode = Node.PROCESS_MODE_DISABLED
 	for i in range(_tests.size()):
-		_cars.append(_make_car(Color(0.95, 0.95, 0.95) if i == 0 else Color(0.95, 0.35, 0.12)))
+		_cars.append(_make_car(Color(0.95, 0.95, 0.95) if i == 0 else (Color(0.95, 0.35, 0.12) if not _tests[0].has("traffic") else Color(0.25, 0.45, 0.75))))
 	_trail = ImmediateMesh.new()
 	var lines := MeshInstance3D.new()
 	lines.mesh = _trail
@@ -64,7 +65,7 @@ func _start() -> void:
 	layer.transform = Transform2D(0.0, Vector2.ONE * ZOOM, 0.0, Vector2.ZERO)
 	add_child(layer)
 	_panel = Control.new()
-	_panel.draw.connect(_draw_panel if _tests.size() == 1 else _draw_chase)
+	_panel.draw.connect(_draw_panel if _tests.size() == 1 or _tests[0].has("traffic") else _draw_chase)
 	layer.add_child(_panel)
 
 
@@ -95,7 +96,7 @@ func _process(delta: float) -> void:
 	if _ticks == 5:
 		_start()
 		return
-	var behind := _tests.size() - 1
+	var behind := 0 if _tests[0].has("traffic") else _tests.size() - 1
 	_time += delta
 	if _time > float(_tests[behind]["log"][-1][0]) + (0.3 if behind == 0 else 1.2):
 		print("TESTS SHOWN")
@@ -107,6 +108,7 @@ func _process(delta: float) -> void:
 		_cars[i]["row"] = _read(clampf(_time, float(log[0][0]), float(log[-1][0])))
 		_place(_cars[i], delta)
 	_draw_trail()
+	_which = behind
 	_row = _cars[behind]["row"]
 	var car: Node3D = _cars[behind]["car"]
 	# Follows where the car goes, not where it points: the slide shows.
@@ -121,8 +123,9 @@ func _process(delta: float) -> void:
 		_camera.global_position = middle + Vector3.UP * (26.0 if behind == 0 else 32.0) - Vector3(_look.x, 0.0, _look.z).normalized() * 9.0
 		_camera.look_at(middle - _look * 1.5)
 	elif behind == 0:
-		_camera.global_position = car.global_position - _look * 8.6 + Vector3.UP * 4.6
-		_camera.look_at(car.global_position + _look * 1.0 - Vector3.UP * 0.9)      # the car above the panel
+		var far := 1.35 if _tests[0].has("traffic") else 1.0
+		_camera.global_position = car.global_position + (Vector3.UP * 4.6 - _look * 8.6) * far
+		_camera.look_at(car.global_position + _look * far - Vector3.UP * 0.9 * far)      # the car above the panel
 	else:
 		_camera.global_position = car.global_position - _look * 8.6 + Vector3.UP * 4.2
 		_camera.look_at(car.global_position + _look * 5.0 + Vector3.UP * 0.2)
