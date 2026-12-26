@@ -237,6 +237,9 @@ def drive(job):
             o.subject_to(ca.vec(X[3, :] + s * lean) >= reach - half)
         o.subject_to(o.bounded(4, ca.vec(X[0, :]), 55))
         o.subject_to(o.bounded(-car.get("widest", 0.7), ca.vec(X[1, :]), car.get("widest", 0.7)))
+        if "side" in car:      # the other half of the road is taken: + keeps the car right of the middle, - left
+            for i in range(first, last):
+                o.subject_to(X[3, i - first] * car["side"] >= car["side_m"])
         for i in np.flatnonzero(car["hang"][first:last]) if "hang" in car else ():      # only to show a style: this much tail out, at least
             o.subject_to(-X[1, int(i)] * np.sign(car["hang"][first + i]) >= abs(car["hang"][first + i]))
         if "rear_most" in car:      # only to show a style: the rear tires never past this, whatever they push

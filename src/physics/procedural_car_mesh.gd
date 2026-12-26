@@ -129,7 +129,7 @@ static func build_car_visuals(spec: VehicleSpec) -> Dictionary:
 		cone.mesh = cone_mesh
 		cone.material_override = cone_mat
 		cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		cone.rotation.x = -PI * 0.5 + 0.05
+		cone.rotation.x = PI * 0.5 - 0.05      # the narrow end (top) at the lamp, the wide end far ahead and a little lower
 		cone.position = builder.get_lamp_spot(side) + Vector3(0.0, -0.35, -7.0)
 		hl_rig.add_child(cone)
 
