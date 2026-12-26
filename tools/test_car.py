@@ -25,8 +25,8 @@ ENGINE_KGM2 = 2 * fw.ENGINE_KG * (fw.WHEEL_M / (2.02 * 4.55)) ** 2     # the sam
 # swing round to where they are going. Hands hold it, move it or let go. All of these are estimates.
 TRAIL_M, TIRE_TRAIL_M = 0.030, 0.030       # by the caster; and by the tire itself, which is gone once the tire slides
 STEER_RATIO = 16.0
-STEER_KGM2 = 1.6 + 0.035 * STEER_RATIO ** 2      # both front wheels, and the steering wheel through the ratio
-STEER_RUB_NM, STEER_DAMP = 1.0 * STEER_RATIO, 12.0
+STEER_KGM2 = 1.6 + 0.060 * STEER_RATIO ** 2      # both front wheels, and the steering wheel through the ratio
+STEER_RUB_NM, STEER_DAMP = 2.0 * STEER_RATIO, 40.0
 HANDS_NM = 15.0 * STEER_RATIO              # what two hands on the wheel can do
 LOG_EVERY = 20                             # steps: a row every 10 ms
 
