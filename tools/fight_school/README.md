@@ -41,6 +41,10 @@ Road: 1 km of Irohazaka downhill. Node i is metre 700 + 2 i. Six hairpins, turni
 - Outside (`rush`): the nose gets to 1..4 m behind his in the middle of the bend, then the longer way loses it again: 2 of 16
 - `rush4` cannot be driven alone in most places yet (it runs wide after the middle): too fast in
 
+- Drift entry (`nose0/15/30@.9`, 4 hairpins, 2 defences, hands learned anew): 2 passes in 32, both with a touch, both only in the next hairpin,
+  both against a leader who does not cover. A forced slide loses about 2 m by the middle of the bend, a big one (45 degrees) far more.
+  Nobody got the nose in front in the middle of the bend: starting 6 m behind (nose to nose), 4 to 5 m are won, then the outside is longer
+
 ## Next
 - Drift entry round the outside: nose in front of his in the middle of the bend. Then the leader who covers the inside can be beaten
 - Defence against the crossover. Double apex. Then a table of who does what, with the seeded rng, nerves, and the port to the game
