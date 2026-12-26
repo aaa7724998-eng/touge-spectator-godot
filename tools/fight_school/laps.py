@@ -49,6 +49,16 @@ def nose(q,deg,w=4):      # round the outside with the nose in front by the midd
         if d<100: continue
         m=(i+j)//2; q['least'][m:j+4]=-np.inf; q['most'][m:j+4]=np.inf; h[i+2:m+2]=np.radians(deg)*np.sign(k[m])
     if deg: q['hang']=h
+def pinch(q,tight,w=4):      # fast in round the outside, and once the nose is in front close up to him: the short way round, and he is locked in on the inside
+    k=np.array(q['curv']); lo=np.full(780,-np.inf); hi=np.full(780,np.inf); h=np.ones(780)
+    for i,j,R,d in bends_all(k):
+        if d<100: continue
+        t=np.sign(k[(i+j)//2]); L=j-i; h[i-24:j]=w
+        for n in range(i-10,j+2):      # metres outside of the middle of the road: least, most
+            a,b=(.8,9.) if n<i+.25*L else (-1.2,9.) if n<i+.5*L else (-1.2,tight)
+            if t>0: hi[n]=-a; lo[n]=-b
+            else: lo[n]=a; hi[n]=b
+    q['least']=lo; q['most']=hi; q['hurry']=h
 def one(jj):
     j,_,keep=jj.partition('@')
     q=road('down'); keep=float(keep or 1)
@@ -59,6 +69,7 @@ def one(jj):
     if j in('late','glate','cover','gcover'): lanes(q,j[-5:]=='cover'); src='sf_dry_grip@.95.npy' if j[0]=='g' else 'sf_dry_four@.95.npy'
     if j.startswith('rush'): rush(q,float(j[4:])); src='sf_dry_late@.95.npy'
     if j.startswith('nose'): nose(q,float(j[4:])); src='sf_dry_rush4@.95.npy'
+    if j.startswith('pinch'): pinch(q,float(j[5:])/10); src='sf_dry_four@.95.npy'
     if j.startswith('drift'): q.update(hang=hang(q,float(j[5:])))
     g=np.load(S+src).copy(); g[3]=np.clip(g[3],1.05,9) if j[-5:]=='right' else (np.clip(g[3],-9,-1.05) if j[-4:]=='left' else g[3]); g[3]=np.clip(g[3],q.get('least',np.full(780,-9.)),q.get('most',np.full(780,9.))); g[3]=np.where(np.isnan(g[3]),0,g[3]); q['guess']=g; t0=time.time(); _,t,bad,o,_=fw.drive((j,q,[])); np.save(S+'sf_dry_%s.npy'%jj,o); np.save(S+'sf_dry_%s_w.npy'%jj,q['spins']); np.save(S+'sf_dry_%s_b.npy'%jj,q['body']); return jj,o,q,bad,time.time()-t0
 if __name__=='__main__':

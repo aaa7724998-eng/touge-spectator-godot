@@ -6,9 +6,9 @@ S=HERE+'/data/'
 # What is compiled and what the hands have learned belongs to one physics: change the car and both are made again.
 # (Numba keeps old code when only an imported file changes. Hands once learned on yesterday's steering wheel that way.)
 import hashlib,tempfile
-_src=[os.path.dirname(HERE)+'/test_car.py']+[HERE+'/%s.py'%n for n in('surf','drivelap','think','chase','duel')]
-KS=os.path.join(tempfile.gettempdir(),'fight_school_'+hashlib.md5(b''.join(open(f,'rb').read() for f in _src)).hexdigest()[:10])+'/'
-os.makedirs(KS,exist_ok=True); os.environ['NUMBA_CACHE_DIR']=KS
+_of=lambda *names:hashlib.md5(b''.join(open(f,'rb').read() for f in [os.path.dirname(HERE)+'/test_car.py']+[HERE+'/%s.py'%n for n in names])).hexdigest()[:10]
+KS=tempfile.gettempdir()+'/fight_school_hands_'+_of('surf','drivelap')+'/'; os.environ['NUMBA_CACHE_DIR']=tempfile.gettempdir()+'/fight_school_code_'+_of('surf','drivelap','think','chase','duel')
+os.makedirs(KS,exist_ok=True)
 A,Z=530,1080; C=json.load(open(S+'practice_irohazaka.json'))['cars']['grip_dh']
 # grip compared with clean, kinetic/static, degrees at 100 %
 R={'clean':(1,.78,8),'wet':(.75,.82,7),'dusty':(.8,.93,11),'leaves':(.65,.96,14),'gravel':(.55,1.0,20)}

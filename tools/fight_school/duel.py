@@ -3,7 +3,7 @@ from chase import *
 def go3(z,j,t0,secs,p,gears,curve,ga,cx,cy,h,k,up,W,F,K,off,row,out,no,every,wt,P,P2,side,follow,near):
     """One driver for secs on, with another car on the road. P: where the other is thought to go; P2: where he goes once he has to
     leave room (side: I am going for the left -1 or the right +1; from the moment my nose is beside his rear wheel)."""
-    lead=.1; N=int(round(secs/DT)); n0=int(round(t0/DT)); per=60/(2*np.pi*.31)*gears*4.55; bad=0.; least=9.; worst=-9.; adv=0.; since=-1.; st=pe=0.; ev=eb=el=0.; s=0.; i=0
+    lead=.1; N=int(round(secs/DT)); n0=int(round(t0/DT)); per=60/(2*np.pi*.31)*gears*4.55; bad=0.; least=9.; worst=-9.; adv=0.; since=-1.; st=pe=0.; ev=eb=el=0.; s=0.; i=0; close=wt[4] if len(wt)>4 else 0.; brk=wt[5] if len(wt)>5 else 1.; spare=wt[6] if len(wt)>6 else 0.; way=0.      # close: what a wasted metre behind him costs; brk: how much of the old careful distance; spare: share of the speed kept in reserve that he may use to catch up
     for n in range(N):
         tn=t0+n*DT
         if n%8==0:
@@ -16,10 +16,12 @@ def go3(z,j,t0,secs,p,gears,curve,ga,cx,cy,h,k,up,W,F,K,off,row,out,no,every,wt,
             d=sep(z[0],z[1],z[2],L[0],L[1],L[2]); least=min(least,d)
             i=min(int(s),len(k)-2); t=s-i; u0=u1=0.; slow=0.
             if follow and adv<0:
-                vr=F[0,i]+t*(F[0,i+1]-F[0,i]); room=-adv-4.1-near; slow=max(vr-max(L[4]+1.6*room,3.),0.)
+                vr=F[0,i]+t*(F[0,i+1]-F[0,i]); room=-adv-4.1-near; slow=brk*max(vr-max(L[4]+1.6*room,3.),0.); way=max(-adv-4.1-near,0.); bad+=8*DT*close*way
             for a in range(8):
                 e=f[a]-(F[a,i]+t*(F[a,i+1]-F[a,i]))
-                if a==0: e+=slow; ev=e
+                if a==0:
+                    e+=slow; ev=e
+                    if close>0 and follow and adv<0: e=e-spare*f[0]*min(way/2.,1.); ev=e
                 elif a==5: e+=slow
                 elif a==1: eb=e
                 elif a==3: el=e
@@ -33,6 +35,7 @@ def go3(z,j,t0,secs,p,gears,curve,ga,cx,cy,h,k,up,W,F,K,off,row,out,no,every,wt,
             if g>1 and z[29]<=0 and (z[8]+z[9])/2*per[g-1]<7000 and f[0]*per[g-1]<7000: z[28]=g-1
         tc.step(z,np.array([st-(z[35]-tc.STEER_DAMP*z[34])/2500,min(max(pe,0.),1.),min(max(-pe,0.),1.),0.,0.,1.]),p,gears,curve,ga,up[i],row,h[i])
         if every and (n0+n)%every==0 and no<len(out): out[no,:31]=row; out[no,31]=s; out[no,32]=f[3]; no+=1
+    if follow and adv<0: bad+=.5*close*way
     if s<777: bad+=.3*(wt[0]*ev*ev+wt[1]*eb*eb+wt[2]*el*el)
     return j,s,no,bad,least,worst,adv
 import pickle,os
@@ -42,7 +45,8 @@ NOBODY=np.zeros((90,5)); NOBODY[:,3]=-900
 LANES={'four@.95':('left@.95','right@.95'),'grip@.95':('gleft@.95','gright@.95')}
 SIG=np.array([[.05],[.25]]); BEND=[(i,jj,np.sign(d0)) for i,jj,d0 in []]
 class Driver:
-    def __init__(s,name,a,seed,near=1.2):
+    WT=np.array([*WT,3.,.3,.02])      # stays on his bumper: a wasted metre costs, brakes when he does, uses the reserve to catch up (follow.py)
+    def __init__(s,name,a,seed,near=.5):
         s.name=name; s.LN=[prep(n) for n in(name,*LANES[name])]; s.KK=[gains(n) for n in(name,*LANES[name])]; s.R=s.LN[0]; s.c=place(s.R,a); s.z=s.c.z; s.row=s.c.row; s.j=a-1; s.s=float(a); s.lat=float(s.R['F'][3][a]); s.out=np.zeros((14000,33)); s.no=0; s.off=np.zeros((2,6)); s.mode=0; s.side=0; s.rng=np.random.default_rng(seed); s.near=near; s.say=[]; s.blocked=-1; s.tick=0; s.why='line'; s.told=False
         R=s.R; s.G=(R['cx'],R['cy'],R['h'],R['k']); s.junk=np.zeros((1,33)); s.jr=np.zeros_like(s.row); s.old=[]
         s.bends=[(i,jj,1 if R['k'][(i+jj)//2]>0 else -1) for i,jj,Rr,d in bends(R['q']) if d>100]      # + turns right
@@ -102,12 +106,12 @@ class Driver:
         follow=s.adv<0 and s.why=='line'; side={'go':-1 if s.mode==1 else 1,'beside':s.side}.get(s.why,0); P2=s.P2[side or 1]; m=s.off.copy(); sg=np.repeat(SIG,6,1); bst=(1e18,s.off); Am=s.A((s.F,s.K)); s.args=(P2,side,follow)
         for q in range(2):
             C=m+sg*s.rng.standard_normal((40,2,6)); C[0]=m; C[1:8]=m; C[1]=0; C[2:7,1]=np.array([1.5,.8,.4,-.4,-.8])[:,None]; C[7]=0; C[7,1,:3]=1.2
-            B=np.array([go3(s.z.copy(),s.j,0.,1.3,*s.c.p,*Am,x,s.jr,s.junk,0,0,WT,s.P,P2,side,follow,s.near)[3]+.02*((x/SIG)**2).sum() for x in C]); o=np.argsort(B)
+            B=np.array([go3(s.z.copy(),s.j,0.,1.3,*s.c.p,*Am,x,s.jr,s.junk,0,0,s.WT,s.P,P2,side,follow,s.near)[3]+.02*((x/SIG)**2).sum() for x in C]); o=np.argsort(B)
             if B[o[0]]<bst[0]: bst=(B[o[0]],C[o[0]])
             m=C[o[:5]].mean(0); sg=C[o[:5]].std(0)+.1*SIG
         s.off=bst[1]
     def drive(s,t0,secs):
-        P2,side,follow=s.args; s.j,s.s,s.no=go3(s.z,s.j,t0,secs,*s.c.p,*s.A((s.F,s.K)),s.off,s.row,s.out,s.no,20,WT,s.P,P2,side,follow,s.near)[:3]; _,_,f=look_(s.z,*s.G,s.j); s.lat=float(f[3])
+        P2,side,follow=s.args; s.j,s.s,s.no=go3(s.z,s.j,t0,secs,*s.c.p,*s.A((s.F,s.K)),s.off,s.row,s.out,s.no,20,s.WT,s.P,P2,side,follow,s.near)[:3]; _,_,f=look_(s.z,*s.G,s.j); s.lat=float(f[3])
     def shift(s): t6=np.arange(6)*.2+.1; s.off=np.array([np.interp(t6,np.arange(6)*.2,o) for o in s.off])
 def bump(a,b):
     """Two cars that touch push each other apart: equal and opposite, at the corner that is inside the other car."""

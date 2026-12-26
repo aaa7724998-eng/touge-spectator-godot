@@ -27,7 +27,8 @@ Road: 1 km of Irohazaka downhill. Node i is metre 700 + 2 i. Six hairpins, turni
 - `laps.py NAME@.95`: makes a line, 5 % in reserve (`four` free, `grip`, `left`/`right`, `late`, `cover`, `cuta`, `rush4` fast in and slow out; `g...` = grip driver)
 - `drill1` lane changes, `drill2` slow cars, `drill3b` a clone beside, `lessons`; `drill4`, `drill5` moves; `drill6` crossover
 - `drill7.py four@.95 grip@.95 3 0`: every attack against every defence in every hairpin (3 nodes = 2 m gap). About 25 minutes
-- `drill8`, `drill9`: the answer to a shut door (`resist`, `duck`). `drill10`: round the outside, on through the next hairpin
+- `drill8`, `drill9`: the answer to a shut door (`resist`, `duck`). `drill10`: round the outside, on through the next hairpin (`drill10.py four@.95 grip@.95 .8 0 pinch10` for a quick look)
+- `follow.py`: how much road is wasted behind him
 - `feel.py NAME@.95`: can that line be driven alone at all? Run it for every new line before a duel
 - `compare_lines.py`: metres won or lost by a line. `wall_test.py`, `knock_*.py`: walls and knocks
 - `film_export.py`, `film.sh`: pictures. Needs numpy, scipy, numba, casadi. Use `OMP_NUM_THREADS=1`
@@ -45,6 +46,13 @@ Road: 1 km of Irohazaka downhill. Node i is metre 700 + 2 i. Six hairpins, turni
   both against a leader who does not cover. A forced slide loses about 2 m by the middle of the bend, a big one (45 degrees) far more.
   Nobody got the nose in front in the middle of the bend: starting 6 m behind (nose to nose), 4 to 5 m are won, then the outside is longer
 
+- **Never waste a metre behind him** (the owner: a real chase does not). `follow.py`: the gap was 2 to 6 m, up to 17 after a bend. Now 1.1 to 1.5 m:
+  brakes when he does, uses the reserve to close up. Price: braking a moment late locks the front wheels and he is gone (1 run in 4 of the free car)
+- `pinch10@.95` (4 hairpins, 2 defences, 2 seeds each, from 0.8 m): fast in round the outside, and once the nose is there close up to him instead of
+  running wide. Out of the bend still on his bumper instead of 8 to 10 m behind, and past him in the next one. With `pinch0`: 6 passes in 32, 3 of them against a leader
+  who covers the inside: the first ever. `rush0/nose0/nose15` from the same gap: 2 in 43
+- In all six passes one front tire of the leader was locked under braking (`grip` often does that, also alone behind nobody). Not looked into yet
+
 ## Next
-- Drift entry round the outside: nose in front of his in the middle of the bend. Then the leader who covers the inside can be beaten
+- Why the grip driver locks a front wheel under braking. The next hairpin as a move of its own (inside, from the bumper). Runs with more seeds
 - Defence against the crossover. Double apex. Then a table of who does what, with the seeded rng, nerves, and the port to the game
