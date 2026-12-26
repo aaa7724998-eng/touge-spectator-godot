@@ -465,3 +465,5 @@ MUSIC_NONE,加入音樂,ADD MUSIC
 MUSIC_ON_FMT,音樂開（%d 首）,MUSIC ON (%d)
 MUSIC_OFF_FMT,音樂關（%d 首）,MUSIC OFF (%d)
 MUSIC_HELP,把歌（mp3 或 ogg）放進手機的 Music/touge 資料夾，檔名要有英文歌名，再按一次按鈕。,"Put your songs (mp3 or ogg) into Music/touge on the phone, with the title in the file name. Then press again."
+SOUND_ON,車聲開,CARS ON
+SOUND_OFF,車聲關,CARS OFF

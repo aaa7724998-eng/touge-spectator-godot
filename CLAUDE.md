@@ -150,6 +150,10 @@ Two sessions at once: one owns the physics and `tools/fight_school`, the other s
   camera. No driver listens to it and nobody gets faster (the arcade's Boost is not for us)
 - `Jukebox` (autoload): the arcade's songs per pass (`SONGS`). The files are the owner's, on the phone in `Music/touge`.
   Never commit them: the repository and its APK releases are public
+- `src/effects/`: `RaceEffects` only watches the cars, nothing in it may change how they drive. `SkidMarks` (one draw call, stays for the
+  next rounds), `shaders/chase_light.gdshaderinc` (headlights of the chaser on paint and glass: the gap can be seen, and a blind attack
+  goes dark), `EventBus.car_knocked` (shakes the camera; without a knock it never shakes), `CarVoice` (engine, turbo, tires, wind, barrier)
+- `tools/make_sounds.py`: every car sound is computed, no recordings. A new car needs an entry in `CarVoice.ENGINES`
 - `DriverProfile.page_color`: paper behind a driver whose accent colour is white or grey
 - After adding text: `python3 tools/make_fonts.py` (title fonts are cut down to the characters in use), then re-import
 - Not practiced yet: the drivers and roads in `NOT_PRACTICED_*` of `tests/handling_test.gd` (planned lines only)

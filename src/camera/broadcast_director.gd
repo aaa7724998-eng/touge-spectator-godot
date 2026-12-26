@@ -13,6 +13,10 @@ const EASE_LOOK: float = 6.0
 const SPURT_BACK_M: float = 1.9            # the last few hundred metres: closer, lower, wider
 const SPURT_DOWN_M: float = 1.75
 const SPURT_FOV: float = 5.0
+const SHAKE_DEG: float = 1.15               # a crash; a rub is a tenth of it
+const SHAKE_HZ: float = 10.5
+const SHAKE_DIES: float = 6.5              # per second
+const SHAKE_REACH_M: float = 40.0          # knocks further away are only seen
 const HANG_BACK_S: float = 0.16            # faster cars pull away from the camera a little
 
 var active_camera: Camera3D = null
@@ -39,6 +43,8 @@ var _beside_road: Vector3 = Vector3.ZERO
 var _wheel_side: float = 1.0
 var _spurting: bool = false
 var _spurt: float = 0.0                    # 0..1, how far the camera has moved in
+var _shake: float = 0.0                    # 0..1, dies away; without a knock the camera is still
+var _shake_s: float = 0.0
 var _still: bool = false                   # beside the road, it does not travel along
 
 
@@ -62,6 +68,9 @@ func setup(
 		EventBus.maneuver_triggered.connect(_on_maneuver_triggered)
 	if not EventBus.overtake_occurred.is_connected(_on_overtake_occurred):
 		EventBus.overtake_occurred.connect(_on_overtake_occurred)
+	if not EventBus.car_knocked.is_connected(_on_car_knocked):
+		EventBus.car_knocked.connect(_on_car_knocked)
+	_shake = 0.0
 	if not EventBus.last_spurt_started.is_connected(_on_last_spurt):
 		EventBus.last_spurt_started.connect(_on_last_spurt)
 		EventBus.round_started.connect(func(_round: int, _lead: int) -> void: _end_spurt())
@@ -81,6 +90,16 @@ func _on_last_spurt(_leader_slot: int, _gap_m: float) -> void:
 	if mode == CameraMode.AUTO:
 		current_shot = CameraMode.CHASE
 		_shot_timer = 5.0
+
+
+func _on_car_knocked(slot: int, strength: float) -> void:
+	if active_camera == null or mode == CameraMode.SHOWCASE or mode == CameraMode.GRID_INTRO:
+		return
+	var car := vehicle_a if slot == 0 else vehicle_b
+	strength *= 1.0 - smoothstep(12.0, SHAKE_REACH_M, active_camera.global_position.distance_to(car.global_position))
+	if strength > _shake:
+		_shake = strength
+		_shake_s = 0.0
 
 
 func set_mode(new_mode: CameraMode) -> void:
@@ -327,6 +346,13 @@ func _update_camera_transform(dt: float) -> void:
 
 	if active_camera.global_position.distance_squared_to(look_target) > 0.05:
 		active_camera.look_at(look_target, up)
+		_shake_s += dt
+		_shake *= exp(-dt * SHAKE_DIES)
+		if _shake > 0.01:
+			var swing := _shake_s * TAU * SHAKE_HZ
+			var most := deg_to_rad(SHAKE_DEG) * _shake
+			active_camera.rotate_object_local(Vector3.RIGHT, -sin(swing) * most)
+			active_camera.rotate_object_local(Vector3.BACK, sin(swing * 0.73 + 0.5) * most * 0.7)
 
 
 func _find_nearest_apex_cam_pos(car: TougeVehicle) -> Vector3:

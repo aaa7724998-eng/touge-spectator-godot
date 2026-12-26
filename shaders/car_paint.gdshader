@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back;
 
+#include "chase_light.gdshaderinc"
+
 // Car paint at night: a dark sky, the glow of the horizon and the street lamps lie on it. The gaps around doors
 // and bonnet are drawn, so they cost no triangles.
 uniform vec4 paint : source_color = vec4(0.95, 0.96, 0.98, 1.0);
@@ -54,10 +56,14 @@ void fragment() {
 	seen += vec3(1.0, 0.72, 0.36) * lamps * 0.8;
 	float fresnel = 0.05 + 0.60 * pow(1.0 - facing, 4.0);
 
+	vec3 n_world = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz;
+	vec2 chased = chase_light(world, n_world, (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+
 	ALBEDO = colour * 0.80;
 	ROUGHNESS = 0.42;
 	METALLIC = 0.0;
 	SPECULAR = 0.5;
 	EMISSION = seen * fresnel * shine + colour * vec3(0.030, 0.036, 0.055)
-		+ colour * vec3(1.0, 0.70, 0.36) * lamp * (0.25 + 0.75 * clamp((INV_VIEW_MATRIX * vec4(n, 0.0)).y, 0.0, 1.0));
+		+ colour * vec3(1.0, 0.70, 0.36) * lamp * (0.25 + 0.75 * clamp(n_world.y, 0.0, 1.0))
+		+ BEAM_COLOUR * ((colour * 0.8 + 0.14) * chased.x * 1.7 + chased.y * 1.5);
 }

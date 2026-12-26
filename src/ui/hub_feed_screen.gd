@@ -9,6 +9,7 @@ signal challenge_selected(driver_a: DriverProfile, driver_b: DriverProfile, rule
 var _safe: PortraitSafeArea
 var _turf_row: HBoxContainer
 var _music_btn: Button
+var _sound_btn: Button
 var _music_help: Label
 const TURF_TILE_PX: float = 158.0
 var _custom_stages: Array[MangaPanel] = []
@@ -47,6 +48,11 @@ func _on_music_pressed() -> void:
 	else:
 		Jukebox.set_enabled(not Jukebox.enabled)
 	_show_music()
+
+
+func _show_sound() -> void:
+	_sound_btn.text = LocaleManager.tr_key("SOUND_OFF" if CarVoice.is_muted() else "SOUND_ON")
+	TougeUIStyle.style_slab_button(_sound_btn, not CarVoice.is_muted(), 88, 28, TougeUIStyle.YELLOW)
 
 
 func _show_music() -> void:
@@ -96,6 +102,14 @@ func _build_ui() -> void:
 	_music_btn.custom_minimum_size.x = 290.0
 	_music_btn.pressed.connect(_on_music_pressed)
 	under.add_child(_music_btn)
+	_sound_btn = Button.new()
+	_sound_btn.custom_minimum_size.x = 170.0
+	_sound_btn.pressed.connect(func() -> void:
+		CarVoice.set_muted(not CarVoice.is_muted())
+		_show_sound()
+	)
+	under.add_child(_sound_btn)
+	_show_sound()
 	_music_help = TougeUIStyle.make_label("", 28, TougeUIStyle.PAPER, true)
 	_music_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_music_help.visible = false

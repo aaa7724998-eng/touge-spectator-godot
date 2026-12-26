@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back;
 
+#include "chase_light.gdshaderinc"
+
 // Dark windows that mirror the sky; opaque, because phones hate layers of transparency.
 void fragment() {
 	vec3 n = normalize(NORMAL);
@@ -15,5 +17,6 @@ void fragment() {
 	ALBEDO = vec3(0.012, 0.016, 0.024);
 	ROUGHNESS = 0.12;
 	SPECULAR = 0.6;
-	EMISSION = seen * (0.10 + 0.70 * pow(1.0 - facing, 3.0));
+	vec2 chased = chase_light(world, (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz, (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	EMISSION = seen * (0.10 + 0.70 * pow(1.0 - facing, 3.0)) + BEAM_COLOUR * (chased.x * 0.10 + chased.y * 1.6);
 }

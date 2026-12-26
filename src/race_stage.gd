@@ -10,6 +10,7 @@ var brain_b: AIDriverBrain = null
 var rule_controller: RaceRuleController = null
 var stats_tracker: RaceStatsTracker = null
 var broadcast_director: BroadcastDirector = null
+var effects: RaceEffects = null
 var hud: SpectatorHUD = null
 var game_flow: GameFlowController = null
 var active_camera: Camera3D = null
@@ -139,6 +140,9 @@ func _setup_entities() -> void:
 	broadcast_director.name = "BroadcastDirector"
 	add_child(broadcast_director)
 
+	effects = RaceEffects.new()
+	add_child(effects)
+
 	hud = SpectatorHUD.new()
 	hud.name = "SpectatorHUD"
 	hud.back_to_hub_pressed.connect(_on_back_to_hub)
@@ -195,6 +199,8 @@ func stage_matchup_preview(driver_a: DriverProfile, driver_b: DriverProfile, rul
 
 	broadcast_director.setup(active_camera, vehicle_a, vehicle_b, track_builder, track_query)
 	broadcast_director.set_showcase_mode(true)
+	effects.setup(vehicle_a, vehicle_b, active_camera, WorldSim.track_data.track_id)
+	effects.set_running(false)
 
 
 func open_matchup_flow(
@@ -245,6 +251,8 @@ func start_race(
 	broadcast_director.setup(active_camera, vehicle_a, vehicle_b, track_builder, track_query)
 	broadcast_director.set_grid_intro_mode(true)
 	rule_controller.start_match(rule, track_query, vehicle_a, vehicle_b)
+	effects.setup(vehicle_a, vehicle_b, active_camera, WorldSim.track_data.track_id)
+	effects.set_running(true)
 	stats_tracker.reset_and_bind(rule_controller, vehicle_a, vehicle_b)
 	hud.bind_race(rule_controller, broadcast_director, vehicle_a, vehicle_b, brain_a, brain_b)
 	hud.set_hud_active(true)
@@ -263,6 +271,7 @@ func _process(_delta: float) -> void:
 func _on_race_finished(_winner_slot: int, _winner_name_key: String, _reason_key: String) -> void:
 	if game_flow != null and (game_flow.state == GameFlowController.FlowState.LIVE_SPECTATE or game_flow.state == GameFlowController.FlowState.GRID_INTRO):
 		hud.set_hud_active(false)
+		effects.set_running(false)
 		Jukebox.play(Jukebox.RESULT)
 		game_flow.show_post_race(_current_driver_a, _current_driver_b, stats_tracker.get_summary())
 

@@ -197,6 +197,7 @@ func _run_static_checks() -> void:
 	_check_race_form()
 	_check_race_talk()
 	_check_jukebox()
+	_check_effects()
 	_check_font_coverage()
 
 
@@ -376,6 +377,25 @@ func _check_finish_line_decides(da: DriverProfile, db: DriverProfile) -> void:
 		for i in range(32):
 			rc._physics_process(0.1)
 		_assert(rc.state == RaceRuleController.State.RACE_FINISHED and rc.winner_slot == int(c[2]) and rc.finish_reason_key == c[3], "First across the line wins (%s)" % c[3])
+
+
+## Every car has a voice, the loops join, and rubber stays on the road without ever growing beyond its share.
+func _check_effects() -> void:
+	for spec in WorldSim.vehicles:
+		_assert(CarVoice.ENGINES.has(spec.chassis_code), "%s has an engine sound" % spec.chassis_code)
+	for engine: String in CarVoice.ENGINES.values():
+		for layer: String in CarVoice.LAYER_RPM:
+			for foot: String in ["on", "off"]:
+				var stream := CarVoice.get_stream("%s_%s_%s" % [engine, layer, foot], true)
+				_assert(stream != null and stream.loop_end > 20000, "%s sounds at %s revs, foot %s" % [engine, layer, foot])
+	for rpm: float in [900.0, 2400.0, 3300.0, 4400.0, 5600.0, 7000.0, 9000.0]:
+		var power := 0.0
+		for share: float in CarVoice.get_layer_shares(rpm).values():
+			power += share * share
+		_assert(is_equal_approx(power, 1.0), "The engine is as loud between two layers (%d rpm)" % rpm)
+	var marks := SkidMarks.new()
+	_assert(marks.count() == 0, "A new road has no rubber on it")
+	marks.free()
 
 
 ## Songs are known by their titles, however the file is called.
