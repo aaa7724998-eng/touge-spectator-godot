@@ -50,7 +50,8 @@ Two sessions at once: one owns the physics and `tools/fight_school`, the other s
 Tire, car, best lap, driver, wear, pressure, fights: one link at a time, every number with its source in
 `tools/fight_school/SOURCES.md`, and the owner approves a link before the next one starts.
 - Link 1, the tire (`tools/tire.py`: curve, width, size, heat): **approved by the owner on 2026-12-27. Do not change it without asking.**
-- Link 2, the car (`tools/car.py`, `tools/fight_school/car_check.py`: a factory AE86 against a road test of 1984): waits for the owner's approval
+- Link 2, the car (`tools/car.py`, `tools/fight_school/car_check.py`: a factory AE86 against a road test of 1984): **approved by the owner on 2026-12-27. Do not change it without asking.**
+- Link 3, the best lap: in progress
 
 ## Where balance lives
 - `tools/draw_road.py`: the outlines of the passes. Akina (7552 m), Akagi (5804 m) and Irohazaka (5130 m) are traced from
