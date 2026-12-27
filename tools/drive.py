@@ -11,8 +11,8 @@ import casadi as ca
 import numpy as np
 
 import best_lap as bl
+import body
 import car
-import four_wheel as fw
 import test_car as tc
 
 STEP = 2.0
@@ -29,10 +29,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 class Road:
-    """A piece of a road, a value every 2 m: how it bends (+ right), climbs, how wide it is, and where it lies."""
-    def __init__(self, name="irohazaka", start=700.0, end=2260.0):
-        d = json.load(open("%s/fight_school/data/practice_%s.json" % (HERE, name)))["cars"]
-        d = d["grip_dh"] if "grip_dh" in d else next(iter(d.values()))
+    """A piece of a road of the game (export_roads.gd), a value every 2 m: how it bends (+ right), climbs, how wide it is, and where it lies."""
+    def __init__(self, name="irohazaka_dh", start=700.0, end=2260.0):
+        d = json.load(open("%s/roads/%s.json" % (HERE, name)))
         a, b = int(start / STEP), int(end / STEP)
         self.slope, self.width = (np.array(d[k][a:b], float) for k in ("slope", "width"))
         self.curv = np.convolve(np.pad(np.array(d["curv"][a:b], float), 2, "edge"), np.ones(5) / 5, "valid")
@@ -93,8 +92,8 @@ class Driver:
              U[:4, 0] - U[:4, 1]]          # one thing at a time: no plan of full lock now and back in 2 m, they would never get to the second half
         same = sum(x.numel() for x in g)
         for s in (1, -1):
-            g.append(s * ca.vec(X[3, :] + fw.HALF_LENGTH * ca.sin(X[4, :])) - ca.vec(road[2, :]) - slack)
-            g.append(s * ca.vec(X[3, :] - fw.HALF_LENGTH * ca.sin(X[4, :])) - ca.vec(road[2, :]) - slack)
+            g.append(s * ca.vec(X[3, :] + body.HALF_LENGTH * ca.sin(X[4, :])) - ca.vec(road[2, :]) - slack)
+            g.append(s * ca.vec(X[3, :] - body.HALF_LENGTH * ca.sin(X[4, :])) - ca.vec(road[2, :]) - slack)
         g = ca.vertcat(*g)
         turn = U[:4, 1:] - U[:4, :-1]
         way = X[4, :] + X[1, :]             # where the car goes, not where the nose points
@@ -112,7 +111,7 @@ class Driver:
         lo, hi = np.full((NX, n), -big), np.full((NX, n), big)
         lo[0], hi[0], lo[1], hi[1] = 2, 60, -2.5, 2.5
         lu, hu = np.full((bl.NU, n), -big), np.full((bl.NU, n), big)
-        lu[0], hu[0], lu[1:4], hu[1:4], lu[4:8], hu[4:8] = -fw.FULL_LOCK, fw.FULL_LOCK, 0, 1, -1.05, 4
+        lu[0], hu[0], lu[1:4], hu[1:4], lu[4:8], hu[4:8] = -body.FULL_LOCK, body.FULL_LOCK, 0, 1, -1.05, 4
         self.box = dict(lbx=np.r_[lo.ravel("F"), lu.ravel("F"), np.zeros(n)], ubx=np.r_[hi.ravel("F"), hu.ravel("F"), np.full(n, big)],
                         lbg=np.r_[np.zeros(same), np.full(4 * n, -big)], ubg=np.zeros(same + 4 * n))
         self.X = None
@@ -152,7 +151,7 @@ class Driver:
         clutch = np.ones(n)
         for i in np.flatnonzero(np.diff(np.r_[gear, self.gear]) > 0):
             clutch[i:i + max(1, int(round(bl.SHIFT_S * self.X[0, i] / STEP)))] = 0
-        half = road.get("width", at) / 2 - self.clear - fw.HALF_WIDTH
+        half = road.get("width", at) / 2 - self.clear - body.HALF_WIDTH
         ahead = np.vstack([road.get("curv", at), road.get("slope", at), half, [self.e["gears"][g] for g in self.gear], clutch])
         under = np.where(at - s < 12, grip, 1.0)
         self.thoughts += 1
@@ -266,6 +265,4 @@ def drive(road, m, e, end, kmh=43.0, look=.1, rows=None, tell=None, slippery=(),
 
 
 def ae86():
-    m = {"springs": {}, "load_sens": 0.0, "front_rated": 1.0, "rear_rated": 1.0}      # the last three: the old tire, not used
-    car.put_on(m)
-    return m, car.engine()
+    return car.put_on({}), car.engine()

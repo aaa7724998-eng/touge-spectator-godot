@@ -5,7 +5,7 @@ Akina, Akagi and Irohazaka are traced from overhead maps (points in map pixels, 
 top of the pass to the bottom) and stretched to their official length. H marks a hairpin: maps draw them far
 too wide, so they get a real radius. Myogi and Usui have no map; they are drawn after their character.
 
-usage: draw_road.py [--plot OUT.png] [road ...]    then: tools/run_practice.sh and the gates
+usage: draw_road.py [--plot OUT.png] [road ...]    then: tools/export_roads.tscn and the gates
 """
 import math, re, sys
 

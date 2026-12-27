@@ -19,7 +19,7 @@ def engine(factory=False):
 
 
 def put_on(m, people_kg=60.0):
-    """The body, the suspension and the brakes of an AE86 on a model of four_wheel.py, on its own tires."""
+    """The body, the suspension and the brakes of an AE86 on a model, on its own tires."""
     m.update(mass=950.0 + people_kg, wheelbase=2.400, track_f=1.355, track_r=1.350, front_weight=0.53, cg=0.50, front_drive=0.0, downforce=0.0,
              inertia=1.60, roll=0.54, lsd=0.72, brake=12000.0, bias=0.70)
     m["springs"] = dict(nod_inertia=1.52, lean_inertia=0.28)

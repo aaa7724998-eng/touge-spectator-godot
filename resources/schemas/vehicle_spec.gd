@@ -14,7 +14,6 @@ enum Drivetrain { FR, FF, AWD, MR }
 @export_group("Chassis & Drivetrain")
 @export var drivetrain: Drivetrain = Drivetrain.FR
 @export var mass_kg: float = 940.0
-@export var center_of_mass_offset: Vector3 = Vector3(0.0, -0.34, 0.04)
 @export_range(0.0, 1.0) var front_torque_ratio: float = 0.0
 @export_range(0.0, 1.0) var lsd_lock_factor: float = 0.65
 
@@ -47,14 +46,13 @@ enum Drivetrain { FR, FF, AWD, MR }
 ## How little a knock upsets the car. FF cars pull themselves straight and drive on.
 @export_range(0.0, 1.0) var knock_resistance: float = 0.0
 @export var optimal_drift_slip_deg: float = 24.0
-@export var drift_assist_damping: float = 0.72
 @export var max_brake_force_n: float = 11500.0
 @export var brake_bias_front: float = 0.64
 ## What the discs can swallow: the iron of the front pair, which does most of the work.
 @export var brake_heat_kj_per_k: float = 7.0
 
 ## A car rebuilt for every road by an owner who knows how: road and direction ("akina_dh") -> names from
-## SETUPS. Chosen by the clock (tools/run_tuning.sh).
+## SETUPS. Chosen by the clock.
 @export var setups: Dictionary = {}
 
 @export_group("Visual Spectacle Multipliers")

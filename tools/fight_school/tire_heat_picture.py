@@ -1,5 +1,5 @@
 # How fast the tire warms and cools next to what was measured. tire_heat_picture.py FONT OUT.png
-import sys; from tire_check import *; import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt; from matplotlib import font_manager as fm
+import sys; import numpy as np; from tire_check import *; import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt; from matplotlib import font_manager as fm
 f=lambda s:fm.FontProperties(fname=sys.argv[1],size=s)
 D=np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)),'tire_heat.npz')); d=tire.size('275/35R18',95)['tread']; t=tire.size('205/60R16',96)['tread']
 P=(('實車甩尾：後輪',.1,heats(D['QR']*500,.1,37,25,d),D['TR']),('同一台車：前輪',.1,heats(D['QF']*500,.1,43,25,d),D['TF']),('試驗機：側滑 8 度，5 秒',.05,heats(D['cq']*1000,.05,33.5,33.5,t,1.),D['cy']))

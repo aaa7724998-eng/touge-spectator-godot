@@ -43,14 +43,11 @@
 - `src/ui/` — `GameFlowController`, `HubFeedScreen`, `VSCutInScreen`, `TaleOfTapeScreen`, `SpectatorHUD`, `PostRaceScreen`, `RivalryAlertModal`
 - `tests/run_mvp_tests.gd` — Flow, layout, save and AI-rule checks
 - `tests/handling_test.gd` — Road shape, racing lines, gutter, barriers, car differences, overtaking and pressure rules
-- `tools/run_practice.sh` — Lets every driver find their own fastest line on every road (writes `resources/tracks/*_practiced.tres`)
+- `tools/fight_school/` — The new physics, built link by link outside the game (start with its README)
 - `tools/solo_lab.gd` / `.py` — One car alone: line, speed, slide angle and steering, bend by bend
 - `tools/run_race_gate.sh` — Does every car drive cleanly? (spins, walls, busy hands)
 - `tools/run_duel_lab.sh` — How the car behind drives: braking points, side by side, bumps
 - `tools/draw_road.py` — Traces the passes from overhead maps into road data (`--plot` draws them)
-- `tools/run_tuning.sh` / `tune_car.py` — Rebuilds a car for every road, part by part, by the clock
-- `tools/four_wheel.py` / `merge_four_wheel.py` — The fastest lap with the whole car: line, angle, front wheels, pedals (part of `run_practice.sh`)
-- `tools/drift_experiment.py` — From a big slide to the point where the nose pushes
 - `tools/run_balance_gate.sh` — Is it worth watching? (win rates, time spent fighting, pressure, hairpins reached)
 
 ## Local Verification (Godot 4.8-stable)

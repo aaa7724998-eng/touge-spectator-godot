@@ -10,7 +10,7 @@ What it does not have: rubber that needs a third of a metre to stretch (the grid
 import casadi as ca
 import numpy as np
 
-import four_wheel as fw
+import body
 import test_car as tc
 import tire
 
@@ -24,13 +24,13 @@ NX, NU = 17, 10         # speed angle turning place direction | nose its-speed l
 def model(m, e, feels=False):
     """state, hands, curvature, slope, ratio of the gear, clutch (1 drives) -> change per second, metres of road per second, how much
     faster the wheels want to turn (m/s2), what the g should be, how full each tire is, W rubbed away by each"""
-    s, t = fw.springs(m), m["tire"]
+    s, t = body.springs(m), m["tire"]
     mass, wheelbase, weight = m["mass"], m["wheelbase"], m["mass"] * G
     a, b = wheelbase * (1 - m["front_weight"]), wheelbase * m["front_weight"]
     X, U, k, up, ratio, clutch = ca.SX.sym("x", NX), ca.SX.sym("u", NU), ca.SX.sym("k"), ca.SX.sym("up"), ca.SX.sym("g"), ca.SX.sym("c")
     slip = ca.SX.sym("slip")        # feels: one more input, the grip of the road here against a normal one
     v, be, r, lat, xi, nose, nose_v, lean, lean_v = (X[i] for i in range(9))
-    skin, body = X[9:13] * 40, X[13:17] * 40
+    skin, core = X[9:13] * 40, X[13:17] * 40
     steer, gas, brake, hand = (U[i] for i in range(4))
     gx, gy = U[8], U[9]
     vx, vy = v * ca.cos(be), v * ca.sin(be)
@@ -45,10 +45,10 @@ def model(m, e, feels=False):
     curve = np.polyfit(x_, np.interp(x_, *e["curve"]), 7)
     x = ca.fmin(ca.fmax((rpm - e["idle"]) / (e["red"] - e["idle"]), .15), 1.05)
     full = sum(c * x ** (7 - i) for i, c in enumerate(curve)) * (1 - ca.tanh((rpm - e["red"]) / 150)) / 2 * e["torque"] * .90 * per
-    engine = clutch * (gas * full - (1 - gas) * fw.ENGINE_BRAKE_G * weight)
+    engine = clutch * (gas * full - (1 - gas) * body.ENGINE_BRAKE_G * weight)
     engine_kg = tc.ENGINE_KGM2 / 2 * per ** 2
     wheel = [v * (1 + U[4 + i]) for i in range(4)]
-    over = ca.tanh((wheel[3] - wheel[2]) / fw.LSD_BITES_MPS) * (fw.LSD_PRELOAD_N + m["lsd"] * ca.sqrt(engine * engine + 1e4)) / 2
+    over = ca.tanh((wheel[3] - wheel[2]) / body.LSD_BITES_MPS) * (body.LSD_PRELOAD_N + m["lsd"] * ca.sqrt(engine * engine + 1e4)) / 2
     fx, fy, spin, faster, fills, rubbed, heat, warm = 0, 0, 0, [], [], [], [], []
     for i in range(4):
         fore, right = i < 2, 1 if i % 2 else -1
@@ -71,17 +71,17 @@ def model(m, e, feels=False):
         tx, ty = hold * q, hold * p
         stops = (brake * m["brake"] * (m["bias"] if fore else 1 - m["bias"]) / 2 + (0 if fore else hand * tc.HAND_BRAKE_N / 2)) * ca.tanh(wheel[i] / .3)
         works = (0 if fore else engine / 2 + (over if i == 2 else -over)) - stops
-        faster.append((works - tx) / (fw.WHEEL_KG + (0 if fore else clutch * engine_kg)))
+        faster.append((works - tx) / (body.WHEEL_KG + (0 if fore else clutch * engine_kg)))
         px, py = tx * c - ty * d, tx * d + ty * c
         fx, fy, spin = fx + px, fy + py, spin + (a if fore else -b) * py - right * wide / 2 * px
         lost = ca.sqrt(tx * tx + ty * ty + 1) * ca.sqrt(sx * sx + sy * sy + 1e-4)
-        inward = tire.INWARD_W * (skin[i] - body[i])
+        inward = tire.INWARD_W * (skin[i] - core[i])
         warm.append((tire.INTO * lost / t["tread"] - inward - tire.COOL_W * (skin[i] - m["air"])) / tire.SKIN_J / 40)
         heat.append((tire.ROLLING * load * wheel[i] / t["tread"] + inward) / tire.BODY_J / 40)
         fills.append(rub)
         rubbed.append(lost)
     g_is = ca.vertcat(fx, fy) / weight
-    holds = fw.ROLLING_G * weight + .42 * v * v
+    holds = body.ROLLING_G * weight + .42 * v * v
     ax = (fx - holds * ca.cos(be) - weight * up * ca.cos(xi)) / mass
     ay = (fy - holds * ca.sin(be) + weight * up * ca.sin(xi)) / mass
     dx = ca.vertcat(ax * ca.cos(be) + ay * ca.sin(be), (ay * ca.cos(be) - ax * ca.sin(be)) / v - r, spin / (m["inertia"] * mass),
@@ -96,7 +96,7 @@ def solve(car, guess, gear, clutch, step=2.0, clear=CLEAR, start=12.0, tries=600
     """car: model, engine, curv, slope, width (one value every step m). guess: (states, hands). gear, clutch: one per place. hang: this much
     tail out at least (radians, + to the left), only to begin the search somewhere else."""
     k = np.convolve(np.pad(np.array(car["curv"], float), 2, "edge"), np.ones(5) / 5, "valid") if car.get("soften", True) else np.array(car["curv"], float)
-    up, half, n = np.array(car["slope"], float), np.array(car["width"], float) / 2 - clear - fw.HALF_WIDTH, len(k)
+    up, half, n = np.array(car["slope"], float), np.array(car["width"], float) / 2 - clear - body.HALF_WIDTH, len(k)
     m, e = car["model"], car["engine"]
     f = model(m, e).map(n)
     o = ca.Opti()
@@ -110,12 +110,12 @@ def solve(car, guess, gear, clutch, step=2.0, clear=CLEAR, start=12.0, tries=600
     o.subject_to(ca.vec(wheel[:, 1:] - wheel[:, :-1] - step * faster[:, 1:] * ca.repmat(slow[1:], 4, 1)) / 5 == 0)
     o.subject_to(ca.vec(U[8:, :] - g_is) == 0)
     for s in (1, -1):
-        end = ca.vec(X[3, :] + s * fw.HALF_LENGTH * ca.sin(X[4, :]))
+        end = ca.vec(X[3, :] + s * body.HALF_LENGTH * ca.sin(X[4, :]))
         o.subject_to(end <= half)
         o.subject_to(end >= -half)
     o.subject_to(o.bounded(3, ca.vec(X[0, :]), 60))
     o.subject_to(o.bounded(-2.5, ca.vec(X[1, :]), 2.5))
-    o.subject_to(o.bounded(-fw.FULL_LOCK, ca.vec(U[0, :]), fw.FULL_LOCK))
+    o.subject_to(o.bounded(-body.FULL_LOCK, ca.vec(U[0, :]), body.FULL_LOCK))
     o.subject_to(o.bounded(0, ca.vec(U[1:4, :]), 1))
     o.subject_to(o.bounded(-1.02, ca.vec(U[4:8, :]), 3))
     o.subject_to(X[0, 0] == start)

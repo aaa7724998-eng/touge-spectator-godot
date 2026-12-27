@@ -31,24 +31,18 @@ before anything about two cars is tuned. Never balance win rates by making a car
 - `GODOT=godot tools/run_duel_lab.sh [tracks] [seed]`: how the car behind drives: when and where it brakes compared with the
   leader (following / passing), bumps, side by side, walls. `duel_lab.tscn -- --tracks=myogi --trace=nakazato,fujiwara`
   prints one chase as text. Use it before the balance gate when touching anything about two cars.
-- `GODOT=godot tools/run_practice.sh` (numpy, numba, casadi): each driver learns their fastest lap on every road, then drives
-  it in the game and learns again wherever it went wrong (20 minutes). Re-run after changing a road, a car, the tires or a
-  style, and commit the `*_practiced.tres`.
-- `tools/drift_experiment.py build/practice_irohazaka.json`: from a big slide to the point where the nose pushes, angle by angle
 - `tools/camera_lab.tscn -- --mode=1` with `--fixed-fps 90`: does the picture shake? Screenshots cannot show it. Run after touching
   the camera or anything it follows (`tangent_at`, never `sample_at`: that one moves in 2 m steps); under 1 px is smooth
 - `tools/look.tscn -- --what=cars|ui|road --out=DIR` (needs a display, e.g. xvfb): pictures of every car, every screen, any metre of
   any road, with draw calls. `--what=road --track=akina --mark=House|Torii|Bridge` looks at a landmark (use `--fixed-fps 60`)
 - Headless cannot see rendering: for UI or visual work, also take a real screenshot.
 
-## Fights are being learned outside the game first
-`tools/fight_school/README.md`: what the owner taught about passing and defending, the training drills and what they showed.
-Read it before touching anything about two cars. The new physics lives in `tools/test_car.py`; the game does not have it yet.
-Two sessions at once: one owns the physics and `tools/fight_school`, the other stays with looks, menus and sound, on its own branch.
-
-## The physics is being rebuilt link by link (experiment car only, the game still has the old one)
-Tire, car, best lap, driver, wear, pressure, fights: one link at a time, every number with its source in
-`tools/fight_school/SOURCES.md`, and the owner approves a link before the next one starts.
+## The physics is being rebuilt link by link, outside the game (the game still has the old one)
+Tire, car, best lap, driver, wear, pressure, fights, then into the game: one link at a time, every number with its source in
+`tools/fight_school/SOURCES.md`, and the owner approves a link before the next one starts. `tools/fight_school/README.md`: what the
+owner taught about passing and defending, how to run everything, and what the old experiments showed. Read it before touching physics.
+The programs: `tire.py`, `car.py`, `body.py`, `test_car.py` (second by second), `best_lap.py`, `drive.py`, `knocks.py` (car on car, barrier).
+`export_roads.tscn` writes the roads of the game to `tools/roads` for them: run it after changing a road.
 - Link 1, the tire (`tools/tire.py`: curve, width, size, heat): **approved by the owner on 2026-12-27. Do not change it without asking.**
 - Link 2, the car (`tools/car.py`, `tools/fight_school/car_check.py`: a factory AE86 against a road test of 1984): **approved by the owner on 2026-12-27. Do not change it without asking.**
 - Link 3, the best lap (`tools/best_lap.py`) and the real drive (`tools/drive.py`): in progress. Both written new on links 1 and 2,
@@ -58,7 +52,7 @@ Tire, car, best lap, driver, wear, pressure, fights: one link at a time, every n
 ## Where balance lives
 - `tools/draw_road.py`: the outlines of the passes. Akina (7552 m), Akagi (5804 m) and Irohazaka (5130 m) are traced from
   the arcade maps at their official length; Myogi and Usui are drawn after their character (no map found). It writes sectors
-  and segments; then practise again. A race takes three to five minutes: tires, brakes and nerves are tuned for that
+  and segments; then run `export_roads.tscn`. A race takes three to five minutes: tires, brakes and nerves are tuned for that
 - `resources/tracks/<id>.tres`: a road is data: `segments` (sector, length, radius, grade), direction(s), tactic, tires,
   owner. `RaceRule.on_track()` puts a rule on a road; the rule then carries the road through every signal and rematch.
 - `LiveLine`: the line when the road is not free. A detour from the practised line, solved again every few ticks inside
@@ -77,12 +71,10 @@ Tire, car, best lap, driver, wear, pressure, fights: one link at a time, every n
 - Nobody is told an angle or a style on the best lap: the road decides. The looser it is the further the car hangs out, until
   the wheel points straight on (zero counter). No grip bonus anywhere. The telemetry has to look like a real driver's: brake
   hard and straight, let go while turning in, gas from the middle, one pedal at a time, no sawing. It must come out
-  of the physics, never out of a rule for the laps: if a lap looks odd, the car or the tire is wrong. `four_wheel.py` has four
-  wheels in their own places (`track_f`, `track_r`), one contact patch each (`rub`), a differential, the driver's weight, real
-  hands and feet. The game's car does not yet, and `practice.gd` does not export `track_f`, `track_r`, `lsd` yet
-- `tools/four_wheel.py`: everybody practises with the whole car (line, angle, front slip, pedals), the same tool and the same
-  tires. Style is one rule: grip drivers never take the rear past 100. `car_feel` says how close to 100 they dare to go.
-  A mistake in the game gives that bit of road more room the next time. The result is `drifts` in `*_practiced.tres`
+  of the physics, never out of a rule for the laps: if a lap looks odd, the car or the tire is wrong. `test_car.py` has four
+  wheels in their own places, one contact patch each, a differential, springs and the driver's weight. The game's car does not yet
+- `*_practiced.tres`: what the first eight drivers practised with the old physics. Frozen: the tools that made them no longer ran
+  and are gone, so newer drivers and roads use planned lines (`NOT_PRACTICED_*`) until the new physics is in the game
 - `AIDriverBrain._drive_by_heart()` drives it. Nothing else may limit it while on their own line (old "do not slide" rules made
   it slow and unstable). Off the line (`LiveLine`, mistakes) `RacingLinePlanner` and `_compute_steer()` take over
 - When the nose cannot grab what it needs, lift: weight goes forward, the tail comes round and scrubs the speed off
@@ -91,7 +83,7 @@ Tire, car, best lap, driver, wear, pressure, fights: one link at a time, every n
 - Drain covers: only Akina's five lower hairpins have them and only Takumi hooks them, downhill (`gutter_hook_affinity`).
   He barely brakes, and the drain pulls the car round like a rail (`TougeVehicle` `GUTTER_*`). Do not spread it: it is worth seconds
 - A new driver: a `.tres` in `resources/drivers` and `resources/vehicles`, both listed in `WorldSim`, honest car data, a style
-  and `car_feel`; then practise, solo lab, gates
+  and `car_feel`; then solo lab, gates
 - `RacingLinePlanner.compute_target_state()`: backward speed profile on the friction circle. It is the dearest code in the
   game, so the brain replans every `PLAN_EVERY_TICKS` only. Phones have about 8 ms per tick for everything.
 - `AIDriverBrain._get_wall_ease()`: lift when the tail is carried towards the barrier
@@ -117,7 +109,7 @@ Tire, car, best lap, driver, wear, pressure, fights: one link at a time, every n
 - No personal buffs. If somebody wins the wrong road, look for physics or a rule that is wrong, then at the car's data
   (weight, balance, tires, brakes, torque). A driver differs in style, nerves and `get_limit_share()` (from `car_feel`)
 - Ryosuke (FC) is the ceiling: always on the limit, and his car is rebuilt for every road (`VehicleSpec.setups`, chosen by the
-  clock: `tools/run_tuning.sh ryosuke 4 resources/vehicles/fc3s_fr.tres`: practised, then driven in the game, then practise again). Every part in `SETUPS` must cost
+  clock). Every part in `SETUPS` must cost
   something somewhere; if one wins on every road, the part is wrong. Keisuke (FD): a loose car on the grip line, `throttle_blip`
   keeps his turbos spinning through bends. Kyoichi (Evo III): `anti_lag`, and an AWD holds a four-wheel drift more easily
   (`EDGE_LOST_AWD`). Kiyoji (Evo IV): the strongest engine and a low `car_feel`, he never finds the car's limit

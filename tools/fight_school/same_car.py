@@ -1,7 +1,7 @@
 # Are the car of the best lap and the car that is driven one car? The same moment given to both: what do the tires push, how does it turn. same_car.py
-import sys,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from pick import *; import car as ae,best_lap as bl,test_car as tc,tire,casadi as ca
-q=road('down'); ae.put_on(q['model']); m=q['model']; e=ae.engine(); f=bl.model(m,e); R=np.random.default_rng(1); bad=[]
+import sys,os; sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import numpy as np, car as ae,best_lap as bl,test_car as tc,tire,casadi as ca
+m=ae.put_on({}); e=ae.engine(); f=bl.model(m,e); R=np.random.default_rng(1); bad=[]
 for n in range(300):
     v=R.uniform(7,28); be=R.uniform(-.7,.7)*(n%3>0); r=R.uniform(-1,1)*8/v; st=R.uniform(-.5,.5); gas,brake,hand=[(1,0,0),(.5,0,0),(0,.6,0),(0,.3,.5)][n%4]; k=R.uniform(-.1,.25,4)*(gas>0)-R.uniform(0,.2,4)*(gas==0); g=1 if v<24 else 2; up=R.uniform(-.1,.1); xi=R.uniform(-.7,.7)
     body=[R.uniform(-.01,.01),0,R.uniform(-.04,.04),0]; hot=R.uniform(37,90,8); gx,gy=R.uniform(-.5,.5),R.uniform(-.6,.6)

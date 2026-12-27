@@ -1,8 +1,8 @@
 # The car alone, no line, no driver worth the name. First the factory engine against the road test of Autocar, 21 April 1984; then the tuned one. car_check.py
-import sys,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+import sys,os; sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from concurrent.futures import ProcessPoolExecutor as Pool
-from pick import *; import car, test_car as tc
-def new(factory,people,kmh,gear=2): return tc.Car(car.put_on(road('down')['model'],people),car.engine(factory),kmh,gear)
+import numpy as np, car, test_car as tc
+def new(factory,people,kmh,gear=2): return tc.Car(car.put_on({},people),car.engine(factory),kmh,gear)
 def launch(j):      # clutch let go at some revs, the foot keeps the rear wheels just past their best
     factory,people,revs,slip=j; c=new(factory,people,.4,1); c.z[32:34]=1; c.z[31]=1000; free=True; o=[]
     while c.t<70:

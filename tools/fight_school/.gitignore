@@ -1,6 +1,2 @@
-data/*
-!data/sf_dry_*.npy
-!data/drill1_*.pkl
-!data/practice_irohazaka.json
-!data/league/
-data/league/*.pkl
+# The notes (new_*.pkl) belong in git: without them nobody can drive. Recorded drives do not
+data/lap3/real_*.npy

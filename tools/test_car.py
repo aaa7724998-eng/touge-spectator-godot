@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The car of four_wheel.py driven second by second instead of metre by metre: hands and feet go in, the car does what the
-physics says, down to standing still, sideways and backwards. The same springs, loads and contact patch.
+"""The car, driven second by second: hands and feet go in, the car does what the physics says, down to standing still, sideways
+and backwards. best_lap.py has the same springs, loads and contact patch, metre by metre.
 
 What only this one can do:
 - a brake is friction: it takes what it needs to hold the wheel still, or all it has. A wheel that stands scrapes one spot
@@ -8,11 +8,12 @@ What only this one can do:
 - the engine turns by itself while the clutch is down: revs, then let go, and the plates throw them at the rear wheels
 - on a slope the car stands as long as the brakes hold it
 
-Needs numpy and numba. m and engine: the "model" and "engine" of a car of four_wheel.py.
+Needs numpy and numba. m and engine: see car.py.
 """
 import numba as nb
 import numpy as np
-import four_wheel as fw
+
+import body
 import tire
 
 G = 9.81
@@ -21,7 +22,7 @@ RELAX_ALONG, RELAX_ACROSS = 0.30, 0.40     # estimates
 HAND_BRAKE_N = 5200.0                      # both rear wheels together, at the tread: enough to lock them. An estimate
 CLUTCH_RPM = 1300.0                        # below that the left foot is on the clutch, or the engine would stall
 CLUTCH_NM = 300.0                          # what the plates carry over while they slip: about twice the engine. An estimate
-ENGINE_KGM2 = 2 * fw.ENGINE_KG * (fw.WHEEL_M / (2.02 * 4.55)) ** 2     # the same engine and flywheel as in four_wheel.py, AE86 gears
+ENGINE_KGM2 = 2 * body.ENGINE_KG * (body.WHEEL_M / (2.02 * 4.55)) ** 2     # engine and flywheel, AE86 gears
 # The steering wheel turns by itself: the front tires push sideways a little behind the point they are steered around, so they
 # swing round to where they are going. Hands hold it, move it or let go. All of these are estimates.
 TRAIL_M, TIRE_TRAIL_M = 0.030, 0.030       # by the caster; and by the tire itself, which is gone once the tire slides
@@ -34,10 +35,10 @@ LOG_EVERY = 20                             # steps: a row every 10 ms
 
 
 def numbers(m, engine):
-    s = fw.springs(m)
-    t = m.get("tire") or dict(cap=0.0, low=1.0, radius=fw.WHEEL_M, tread=1.0)
-    keys = [m["mass"], m["cg"], m["wheelbase"], m["front_weight"], m["track_f"], m["track_r"], m["roll"], m["mu"], m["load_sens"],
-            m["front_rated"], m["rear_rated"], m["peak"], m["full"], m["kinetic"], m["brake"], m["bias"], m["inertia"], m["lsd"],
+    s = body.springs(m)
+    t = m["tire"]
+    keys = [m["mass"], m["cg"], m["wheelbase"], m["front_weight"], m["track_f"], m["track_r"], m["roll"], m["mu"],
+            m["brake"], m["bias"], m["inertia"], m["lsd"],
             s["straight"], s["k_pitch"], s["c_pitch"], s["i_pitch"], s["k_roll"], s["c_roll"], s["i_roll"], s["arm"],
             s["front_share"], s["centre_f"], s["centre_r"], engine["torque"], engine["idle"], engine["red"], engine["final"], t["cap"], t["low"], t["radius"], t["tread"], m.get("air", 20.0),
             engine.get("shift", 8150.0), engine.get("clutch", CLUTCH_NM)]
@@ -52,22 +53,22 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
     4 times how warm the skin of the tire is (degrees C), 4 times its body.
     hands: what the driver wants of steer, gas, brake, hand brake, clutch (1: pedal down), and how firmly the
     wheel is held: 0 lets go, 1 holds, 2 is a master (hands and feet are where he wants them, however hard the tires pull at the wheel), less than 0 is the old way, the hands decide and the tires have no say. grip_at: how good the road is under each wheel."""
-    (mass, cg, base, fore_w, track_f, track_r, roll, mu, sens, rated_f, rated_r, peak, full, kinetic, brake_n, bias, inertia, lsd,
+    (mass, cg, base, fore_w, track_f, track_r, roll, mu, brake_n, bias, inertia, lsd,
      straight, k_p, c_p, i_p, k_r, c_r, i_r, arm, front_share, centre_f, centre_r, torque, idle, red, final,
-     cap, low, radius, tread, air, shift_at, clutch_nm) = p       # cap 0: the old, made up tire
+     cap, low, radius, tread, air, shift_at, clutch_nm) = p
     a, b, weight = base * (1 - fore_w), base * fore_w, mass * G
     if hands[5] >= 2:
         z[34] = min(max((hands[0] - z[24]) / .005, -MASTER_WHEEL), MASTER_WHEEL)
-        z[24] = min(max(z[24] + DT * z[34], -fw.FULL_LOCK), fw.FULL_LOCK)
+        z[24] = min(max(z[24] + DT * z[34], -body.FULL_LOCK), body.FULL_LOCK)
     elif hands[5] >= 0:
         push = min(max(hands[5] * (2500 * (hands[0] - z[24]) - 220 * z[34]), -HANDS_NM), HANDS_NM) + z[35] - STEER_DAMP * z[34]
         moved = z[34] + DT * push / STEER_KGM2
         rubs = DT * STEER_RUB_NM / STEER_KGM2
         z[34] = 0.0 if abs(moved) <= rubs else moved - np.sign(moved) * rubs
         z[24] += DT * z[34]
-        if abs(z[24]) > fw.FULL_LOCK:
-            z[24], z[34] = np.sign(z[24]) * fw.FULL_LOCK, 0.0
-    for j, on, off in ((24, fw.WHEEL_RATE, fw.WHEEL_RATE), (25, 1 / .15, 1 / .10), (26, 1 / .12, 1 / .10), (27, 1 / .10, 1 / .10)):
+        if abs(z[24]) > body.FULL_LOCK:
+            z[24], z[34] = np.sign(z[24]) * body.FULL_LOCK, 0.0
+    for j, on, off in ((24, body.WHEEL_RATE, body.WHEEL_RATE), (25, 1 / .15, 1 / .10), (26, 1 / .12, 1 / .10), (27, 1 / .10, 1 / .10)):
         if j == 24 and hands[5] >= 0:
             continue
         quick = 5.0 if hands[5] >= 2 else 1.0
@@ -96,7 +97,7 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
         turns, in_gear = z[31], False
         own = np.interp(min(max((turns - idle) / (red - idle), .15), 1.05), curve[0], curve[1]) * (1 - np.tanh((turns - red) / 150)) / 2
         ratio = per_mps * 2 * np.pi / 60         # rad/s of the engine for a m/s at the wheels
-        own = gas * own * torque - (1 - gas) * fw.ENGINE_BRAKE_G * weight / ratio
+        own = gas * own * torque - (1 - gas) * body.ENGINE_BRAKE_G * weight / ratio
         gap = turns - rpm
         carried = clutch_nm * (1 - z[32]) * np.sign(gap)
         z[31] = max(turns + DT * (own - carried) / ENGINE_KGM2 * 30 / np.pi, idle)
@@ -105,8 +106,8 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
             z[33] = 0.0
     if in_gear:
         full_gas = np.interp(min(max((rpm - idle) / (red - idle), .15), 1.05), curve[0], curve[1]) * (1 - np.tanh((rpm - red) / 150)) / 2
-        engine = gas * full_gas * torque * .90 * per_mps * 2 * np.pi / 60 - (1 - gas) * fw.ENGINE_BRAKE_G * weight
-    over = np.tanh((z[9] - z[8]) / fw.LSD_BITES_MPS) * (fw.LSD_PRELOAD_N + lsd * np.sqrt(engine * engine + 1e4)) / 2
+        engine = gas * full_gas * torque * .90 * per_mps * 2 * np.pi / 60 - (1 - gas) * body.ENGINE_BRAKE_G * weight
+    over = np.tanh((z[9] - z[8]) / body.LSD_BITES_MPS) * (body.LSD_PRELOAD_N + lsd * np.sqrt(engine * engine + 1e4)) / 2
 
     fx, fy, spin, push_x, push_y, z[35] = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
     for i in range(4):
@@ -117,12 +118,8 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
         rolled = (on_r * held_up + z[23] * weight * (centre_f * fore_w if fore else centre_r * (1 - fore_w))) / wide
         most = max(load * .49, 1.0)
         load = max(load / 2 - right * most * np.tanh(rolled / most), 10.0)
-        best = peak
-        if cap > 0:
-            grip = tire.grip(load, cap, mu, z[40 + i]) * grip_at[i]
-            best = tire.STEEP * grip / tire.stiff(load, cap, low, z[40 + i])       # the slide at which it holds best
-        else:
-            grip = load * mu * grip_at[i] * (1 - sens * (load / (rated_f if fore else rated_r) - 1))
+        grip = tire.grip(load, cap, mu, z[40 + i]) * grip_at[i]
+        best = tire.STEEP * grip / tire.stiff(load, cap, low, z[40 + i])       # the slide at which it holds best
         c, d = (np.cos(steer), np.sin(steer)) if fore else (1.0, 0.0)
         hx, hy = vx - r * right * wide / 2, vy + (a if fore else -b) * r
         along, across = hx * c + hy * d, hy * c - hx * d
@@ -136,18 +133,10 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
         if far > limit:
             z[10 + i] *= limit / far
             z[14 + i] *= limit / far
-        if cap > 0:
-            s = z[10 + i] / best * tire.ALONG
-        else:
-            s = z[10 + i] / peak
-            s *= 1 + .4 / (1 + (s / .8) ** 4)
+        s = z[10 + i] / best * tire.ALONG
         t = z[14 + i] / best
         rub = np.sqrt(s * s + t * t + 1e-8)
-        if cap > 0:
-            share = tire.share(rub)
-        else:
-            u = min(max((rub - 1) / (full - 1), 0.0), 1.0)
-            share = 1 - (1 - min(rub, 1.0)) ** 2 - (1 - kinetic) * u * u * (3 - 2 * u)
+        share = tire.share(rub)
         tx, ty = grip * share * s / rub, grip * share * t / rub
         soft = 1250 * max(0.0, 1 - going / .6)          # rubber eats a little of the rocking
         tx, ty = tx + soft * sx, ty + soft * sy
@@ -156,10 +145,9 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
             tx, ty = tx * grip / whole, ty * grip / whole
         rubbed = np.sqrt(tx * tx + ty * ty) * sliding
         z[36 + i] += DT * rubbed      # what the tread loses, J. Only counted: the grip does not know of it yet
-        if cap > 0:
-            z[40 + i], z[44 + i] = tire.warm(z[40 + i], z[44 + i], rubbed, load * abs(z[6 + i]), air, tread, DT)
+        z[40 + i], z[44 + i] = tire.warm(z[40 + i], z[44 + i], rubbed, load * abs(z[6 + i]), air, tread, DT)
         # the wheel: what the engine and the road do to it, then the brake holds against that
-        kg = fw.WHEEL_KG
+        kg = body.WHEEL_KG
         works = 0.0
         if not fore:
             works = engine / 2 + (over if i == 2 else -over)
@@ -176,7 +164,7 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
         spin += (a if fore else -b) * py - right * wide / 2 * px
         log[12 + i], log[16 + i], log[20 + i] = load, rub, z[6 + i]
     speed = np.sqrt(vx * vx + vy * vy)
-    rolls = (fw.ROLLING_G * weight * min(speed / .1, 1.0) + .42 * speed * speed) / max(speed, .1)
+    rolls = (body.ROLLING_G * weight * min(speed / .1, 1.0) + .42 * speed * speed) / max(speed, .1)
     # up: how steep the road climbs along the heading uphill
     fx, fy = push_x - rolls * vx - weight * up * np.cos(psi - uphill), push_y - rolls * vy + weight * up * np.sin(psi - uphill)
     z[22] += (push_x / weight - z[22]) * DT / .01
@@ -223,24 +211,3 @@ class Car:
         if self.n % LOG_EVERY == 0:
             self.log.append(self.row.copy())
         self.n += 1
-
-
-class Foot:
-    """A good driver's brake foot. Knows about how hard (0.95: with the brakes of an AE86, 0.91 g) the car can be braked while it corners this hard, goes there at once,
-    then feels the front tires and gives or takes a little. No computer in the car, and the foot moves no faster than a foot."""
-
-    def __init__(self, full=0.95, knows=0.95, corner_g=0.95, on_s=0.25):
-        self.full, self.knows, self.corner_g, self.on_s = full, knows, corner_g, on_s
-        self.at, self.more = 0.0, 0.0
-
-    def press(self, car):
-        busy = min(abs(car.z[23]) / self.corner_g, 1.0)
-        # the front axle is felt through the wheel and the seat as one thing, mostly the tire that carries the weight
-        front = car.row[12:14]
-        use = float(front @ np.minimum(car.row[16:18], 1.5) / max(front.sum(), 1.0))
-        if self.at > 0.3 * self.knows * np.sqrt(1 - busy * busy):
-            self.more += DT * float(np.clip(2.0 * (self.full - use), -2.5, 0.35))
-            self.more = min(max(self.more, -0.5), 0.3)
-        want = max(self.knows * np.sqrt(1 - busy * busy) + self.more, 0.0)
-        self.at = min(self.at + DT / self.on_s, want, 1.0)
-        return self.at

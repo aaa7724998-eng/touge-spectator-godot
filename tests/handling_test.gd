@@ -343,8 +343,7 @@ const ROADS: Dictionary = {
 }
 
 
-## Practice waits until the car in the game and the one in tools/four_wheel.py are the same. Whoever is listed here
-## drives the planned racing line. Empty both lists after tools/run_practice.sh.
+## Practice waits until the new physics is in the game. Whoever is listed here drives the planned racing line.
 const NOT_PRACTICED_DRIVERS: Array[StringName] = [&"nagisa", &"reiji", &"toma", &"sayo", &"mako", &"wataru"]
 const NOT_PRACTICED_ROADS: Array[StringName] = [&"shionari", &"shimonaki", &"shomaru", &"tsubaki"]
 

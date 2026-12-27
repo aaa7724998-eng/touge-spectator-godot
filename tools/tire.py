@@ -94,5 +94,5 @@ def put_on(m, name="185/60R14", index=82, mu=1.0, air=20.0):
     base = mu / (1 - SENS * (1010 * 9.81 / 4 / own - LOAD_REF))
     load = m["mass"] * 9.81 / 4
     best = STEEP * grip(load, t["cap"], base, WARM) / stiff(load, t["cap"], t["low"], WARM)     # a unit for slides, about the best one
-    m.update(tire=t, mu=base, peak=float(best), air=air, full=1.0, kinetic=1.0)
+    m.update(tire=t, mu=base, peak=float(best), air=air)
     return m

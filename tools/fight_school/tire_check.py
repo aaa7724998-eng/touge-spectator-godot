@@ -1,6 +1,6 @@
 # Does the tire do what was measured? Every measurement next to it, one line each. Then the tire under the car. tire_check.py [FONT OUT.png]
-import sys,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from pick import *; import tire, test_car as tc
+import sys,os; sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import numpy as np, tire, car, test_car as tc
 H185=(np.arange(500,6001,500.),np.array([.112,.21,.32,.42,.51,.59,.655,.70,.735,.755,.76,.762])*1e5)
 H235=(np.arange(500,8501,500.),np.array([.15,.25,.355,.46,.565,.665,.755,.835,.905,.96,1.01,1.045,1.075,1.095,1.108,1.112,1.115])*1e5)
 TUV=(np.array([36,59,73,84,93,109,116.]),np.array([5570,5340,5170,5080,5000,4880,4890.]),np.array([1,.80,.735,.70,.67,.61,.59]))      # degrees, most side force, stiffness; read off the bars
@@ -22,20 +22,17 @@ if __name__=='__main__':
     for n,i in(('155/80R13',79),('185/70R13',86),('185/60R14',82),('195/60R14',86),('195/50R15',82),('205/50R15',86),('225/45R17',91),('235/40R18',95)):
         t=tire.size(n,i); G=tire.grip(2500.,t['cap'],B,40.); print('%-10s %6.0f  %4.1f deg  %.3f m  %.2f'%(n,G,np.degrees(np.arcsin(tire.STEEP*G/tire.stiff(2500.,t['cap'],t['low'],40.))),t['radius'],t['tread']))
     print()
-    for n in('old','new'):
-        q=road('down'); m=q['model']
-        if n=='new': tire.put_on(m)
-        out=[]
-        for press in(.7,.75,.8,.9,1.):
-            c=tc.Car(m,q['engine'],80)
-            lock=0
-            while c.v>.3 and c.t<9:
-                c.step(0,0,press)
-                if c.v>5: lock=max(lock,int((c.z[6:10]<.3*c.v).sum()))
-            out.append('%.0f%%: %.1f m, %d locked, %.0f deg'%(press*100,c.z[0],lock,c.z[40:44].max()) if n=='new' else '%.0f%%: %.1f m, %d locked'%(press*100,c.z[0],lock))
-        c=tc.Car(m,q['engine'],50,2); R=30.; st=.08; L=[]
-        while c.t<40:
-            v=c.v; want=50/3.6+c.t*.12; k=c.z[5]/max(v,1); st=min(st+tc.DT*(1/R-k)*6,.5); c.step(st,min(max((want-v)*1.5+.15,0),1),0)
-            if c.n%200==0: L.append(k*v*v/9.81)
-            if k<.7/R and c.t>2 or abs(c.slip)>.6: break
-        print(n,'tire: stops from 80 km/h',out,'| most sideways %.2f g'%max(L),'| skins after that %s degrees'%np.round(c.z[40:44]) if n=='new' else '',flush=True)
+    m=car.put_on({}); out=[]
+    for press in(.7,.75,.8,.9,1.):
+        c=tc.Car(m,car.engine(),80)
+        lock=0
+        while c.v>.3 and c.t<9:
+            c.step(0,0,press)
+            if c.v>5: lock=max(lock,int((c.z[6:10]<.3*c.v).sum()))
+        out.append('%.0f%%: %.1f m, %d locked, %.0f deg'%(press*100,c.z[0],lock,c.z[40:44].max()))
+    c=tc.Car(m,car.engine(),50,2); R=30.; st=.08; L=[]
+    while c.t<40:
+        v=c.v; want=50/3.6+c.t*.12; k=c.z[5]/max(v,1); st=min(st+tc.DT*(1/R-k)*6,.5); c.step(st,min(max((want-v)*1.5+.15,0),1),0)
+        if c.n%200==0: L.append(k*v*v/9.81)
+        if k<.7/R and c.t>2 or abs(c.slip)>.6: break
+    print('stops from 80 km/h',out,'| most sideways %.2f g'%max(L),'| skins after that %s degrees'%np.round(c.z[40:44]),flush=True)
