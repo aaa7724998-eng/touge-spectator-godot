@@ -16,6 +16,7 @@ import four_wheel as fw
 import test_car as tc
 
 STEP = 2.0
+DOWN = 0.93             # share of the top speed of the lower gear below which they shift down
 SETTLE = 2
 NOTES = 0.01            # the usual drive is the one in the notes: seconds it costs to be a metre beside them for a metre of road, squared
 JOIN, JOIN_SPEED = 0.1, 0.02  # seconds it is worth to be a metre (m/s) nearer to the known line at the end of the look ahead, squared
@@ -112,7 +113,7 @@ class Driver:
         self.box = dict(lbx=np.r_[lo.ravel("F"), lu.ravel("F"), np.zeros(n)], ubx=np.r_[hi.ravel("F"), hu.ravel("F"), np.full(n, big)],
                         lbg=np.r_[np.zeros(same), np.full(4 * n, -big)], ubg=np.zeros(same + 4 * n))
         self.X = None
-        self.lam, self.same, self.failed, self.again, self.saved, self.saving, self.thoughts = None, same, 0, 0, 0, False, 0
+        self.lam, self.same, self.failed, self.again, self.saved, self.saving, self.thoughts, self.into = None, same, 0, 0, 0, False, 0, 0.0
 
     def think(self, road, s, now, wheels, gear, hot, grip=1.0):
         """grip: what they feel under the car now, against a normal road; they take the next metres to be the same"""
@@ -133,7 +134,14 @@ class Driver:
         self.s = s
         self.X[:, 0], self.U[4:8, 0] = now, wheels
         top = [self.e["shift"] * np.pi / 30 / (g * self.e["final"] / self.m["tire"]["radius"]) for g in self.e["gears"]]
-        self.gear = np.array([1 + sum(v > t for t in top[1:-1]) for v in self.X[0]])
+        self.top = top
+        own, self.gear = max(gear, 1), np.zeros(n, int)
+        for i, v in enumerate(self.X[0]):       # up at the top of the revs, down again only well below: not back and forth between two gears
+            while own < len(top) - 1 and v > top[own]:
+                own += 1
+            while own > 1 and v < DOWN * top[own - 1]:
+                own -= 1
+            self.gear[i] = own
         if known:                   # first gear where they remember it was worth it
             first = np.interp(at, STEP * np.arange(len(self.memory["gear"])), self.memory["gear"]) < .5
             self.gear[first & (self.X[0] < top[0])] = 0
@@ -186,6 +194,7 @@ class Driver:
         x = best["x"]
         self.X, self.U = x[:NX * n].reshape((NX, n), order="F"), x[NX * n:(NX + bl.NU) * n].reshape((bl.NU, n), order="F")
         self.lam = best["lam"]
+        self.into = best["into"]
         return self.tries_now, self.off
 
     def by_heart(self, at):
@@ -215,6 +224,8 @@ def drive(road, m, e, end, kmh=43.0, look=.1, rows=None, tell=None, slippery=(),
     d = Driver(m, e, **who)
     c = tc.Car(m, e, kmh, 2)
     z = c.z
+    if d.memory:                        # starts where the notes start
+        z[1], z[2] = d.memory["X"][3, 0], d.memory["X"][4, 0]
     s, rows, every = 0.0, [], int(round(look / tc.DT))
     k = 0
     while s < end:
@@ -228,7 +239,7 @@ def drive(road, m, e, end, kmh=43.0, look=.1, rows=None, tell=None, slippery=(),
             if tell and k % (every * 20) == 0:
                 tell("%5.1f s %5.0f m %4.0f km/h, %4.1f m right, tail %3.0f deg, thought %d, off %.4f, thought again %d, saved it %d, no idea %d times" % (z[30], s, v * 3.6, lat, np.degrees(now[1]), tries, off, d.again, d.saved, d.failed))
         h, gear = d.hands(s)
-        if gear < z[28]:
+        if gear < z[28] and v < DOWN * d.top[gear]:
             z[28] = gear                # down costs nothing: the foot is on the brake
         rows.append(np.r_[z[30], s, v, np.arctan2(z[4], z[3]), z[5], lat, xi, h, z[40:44], z[0:3], z[28]])
         if abs(lat) > 9 or v < 1:

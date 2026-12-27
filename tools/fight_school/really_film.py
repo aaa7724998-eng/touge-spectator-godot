@@ -5,7 +5,7 @@ import numpy as np,drive as dr,test_car as tc
 D=os.path.dirname(os.path.abspath(__file__))+'/data/lap3/'
 out,real,title,note=sys.argv[1:5]; o=dict(a.split('=') for a in sys.argv[5:]); A,B=float(o.get('from',458)),float(o.get('to',1500))
 wet=[tuple(float(x) for x in w.split(',')) for w in o['slippery'].split('/')] if 'slippery' in o else ()
-m,e=dr.ae86(); r=dr.Road(); k=np.load(D+'real_%s.npy'%real); c=tc.Car(m,e,43.,2); z=c.z; rows=[]; worst=0.
+m,e=dr.ae86(); r=dr.Road(); k=np.load(D+'real_%s.npy'%real); c=tc.Car(m,e,43.,2); z=c.z; z[:3]=k[0][15:18]; rows=[]; worst=0.
 for i,q in enumerate(k):
     worst=max(worst,np.hypot(z[0]-q[15],z[1]-q[16])); s=q[1]; z[28]=min(z[28],q[18])
     if i%20==0: c.grip_at[:]=0; c.grip_at[:]=1
