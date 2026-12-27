@@ -6,6 +6,7 @@ extends "res://tools/test_ground.gd"
 ## time they pass the start). Neither knows of the other.
 ## "traffic" in the first test: the others are only cars in its way, the camera and the numbers belong to the first.
 ## "fight" in the first test: seen from above all the time, and the gap is in metres.
+## "worn" in both tests: rows of time and what each tire has lost so far ("left" in the first test: the grip it has left, %).
 ## Args: --tests=file.json  as in test_ground.gd, every row with four more numbers at the end: metre of the road, place across
 ## (+ right), heading against the road (+ right). [--track=irohazaka]
 
@@ -177,6 +178,14 @@ func _draw_trail() -> void:
 	_trail.surface_end()
 
 
+## What the four tires have lost so far, kJ: front left, front right, rear left, rear right.
+func _get_worn(log: Array) -> Array:
+	var i := 0
+	while i < log.size() - 1 and float(log[i + 1][0]) <= _time:
+		i += 1
+	return log[i].slice(1)
+
+
 ## Seconds between the two cars at the place where the one behind is now (or at the finish).
 func _get_gap() -> float:
 	var ahead: Array = _tests[0]["log"]
@@ -203,9 +212,16 @@ func _draw_chase() -> void:
 	var gap := _get_gap()
 	var ahead := _cars[1]["row"][31] - _cars[0]["row"][31] as float
 	var told := "差距 %.2f 秒" % gap if started else "準備出發"
+	if _tests[0].has("left") and started:
+		told = "%s領先 %.1f 秒" % [_tests[0 if gap >= 0.0 else 1]["title"], absf(gap)]
 	if _tests[0].has("fight"):
 		told = "並排" if absf(ahead) < 4.1 else ("橘車領先 %d 公尺" if ahead > 0.0 else "橘車落後 %d 公尺") % int(absf(ahead))
-	_panel.draw_rect(Rect2(6, 8, size.x - 12, 96), Color(0, 0, 0, 0.6))
+	var worn: bool = _tests[0].has("worn")
+	_panel.draw_rect(Rect2(6, 8, size.x - 12, 148 if worn else 96), Color(0, 0, 0, 0.6))
+	if worn:
+		for i in range(2):
+			var lost := _get_worn(_tests[i]["worn"])
+			_panel.draw_string(font, Vector2(16, 120 + i * 24), "%s%s 前%d/%d 後%d/%d" % [_tests[i]["title"], "抓地力剩% " if _tests[0].has("left") else "磨耗", lost[0], lost[1], lost[2], lost[3]], HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 18, Color.WHITE if i == 0 else Color(1.0, 0.55, 0.3))
 	_panel.draw_string(font, Vector2(16, 34), _tests[0]["note"], HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 19, Color.WHITE)
 	_panel.draw_string(font, Vector2(16, 72), told, HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 32, Color(1.0, 0.9, 0.3))
 	_panel.draw_string(font, Vector2(16, 96), "剩 %d 公尺" % int(maxf(float(_tests[1]["log"][-1][31]) - _row[31], 0.0)), HORIZONTAL_ALIGNMENT_LEFT, size.x - 30, 18, Color.WHITE)
@@ -214,7 +230,7 @@ func _draw_chase() -> void:
 		var row: PackedFloat32Array = _cars[i]["row"]
 		var top := size.y - 248.0 + i * 122.0
 		_panel.draw_rect(Rect2(6, top - 6, size.x - 12, 118), Color(0, 0, 0, 0.6))
-		_panel.draw_string(font, Vector2(14, top + 18), "%s %s" % ["前" if i == 0 else "後", _tests[i]["title"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE if i == 0 else Color(1.0, 0.55, 0.3))
+		_panel.draw_string(font, Vector2(14, top + 18), "%s %s" % ["" if _tests[0].has("left") else ("前" if i == 0 else "後"), _tests[i]["title"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE if i == 0 else Color(1.0, 0.55, 0.3))
 		_panel.draw_string(font, Vector2(150, top + 18), "%d km/h  車身 %d°  後輪 %d%%" % [int(row[4]), int(roundf(absf(rad_to_deg(row[5])))), int(maxf(row[18], row[19]) * 100.0)], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE if maxf(row[18], row[19]) < 1.0 else Color(1.0, 0.65, 0.2))
 		_draw_row("油門", top + 26, 0.0, row[8], Color(0.4, 1.0, 0.4), wide)
 		_draw_row("煞車", top + 53, 0.0, row[9], Color(1.0, 0.25, 0.2), wide)

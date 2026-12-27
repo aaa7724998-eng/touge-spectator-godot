@@ -15,6 +15,8 @@ from multiprocessing import Pool
 import casadi as ca
 import numpy as np
 
+import tire
+
 G = 9.81
 DS = 2.0
 HALF_WIDTH, HALF_LENGTH = 0.82, 2.01
@@ -44,13 +46,14 @@ def springs(m):
     """What the body stands on. Steady braking and cornering load the wheels exactly as without it; it says how long that
     takes and how far the nose goes down and the body leans. Rates at the wheel N/m (an AE86 from the factory: 1.8 kg/mm in
     front, 2.2 behind), heights of the roll centres m."""
-    s = {"front": 16500.0, "rear": 21000.0, "bars": 14000.0, "centre_f": 0.08, "centre_r": 0.28, "straight": 0.25, "damping": 0.35}
+    s = {"front": 16500.0, "rear": 21000.0, "bars": 14000.0, "centre_f": 0.08, "centre_r": 0.28, "straight": 0.25, "damping": 0.35,
+         "nod_inertia": 1.3, "lean_inertia": 0.38}        # these two times the mass
     s.update(m["springs"])
     a, b = m["wheelbase"] * (1 - m["front_weight"]), m["wheelbase"] * m["front_weight"]
     s["arm"] = m["cg"] - m["front_weight"] * s["centre_f"] - (1 - m["front_weight"]) * s["centre_r"]
     s["k_pitch"] = 2 * s["front"] * a * a + 2 * s["rear"] * b * b
     s["k_roll"] = (s["front"] * m["track_f"] ** 2 + s["rear"] * m["track_r"] ** 2) / 2 + s["bars"]
-    s["i_pitch"], s["i_roll"] = 1.3 * m["mass"], 0.38 * m["mass"] + m["mass"] * s["arm"] ** 2
+    s["i_pitch"], s["i_roll"] = s["nod_inertia"] * m["mass"], s["lean_inertia"] * m["mass"] + m["mass"] * s["arm"] ** 2
     for way in ("pitch", "roll"):
         s["c_" + way] = 2 * s["damping"] * np.sqrt(s["k_" + way] * s["i_" + way])
     # so that the front carries the same share of the leaning as before
@@ -58,10 +61,12 @@ def springs(m):
     return s
 
 
-def stretch(spin):
+def stretch(spin, m=None):
     """How much of the grip a wheel uses that turns faster or slower than the road, in peaks. A tire is stiffer lengthways than
     sideways: half of its grip at 3 % slip, 70 % at 4.6 %, all of it at 12 % (Magic Formula, dry tarmac). None of that is
     wheelspin yet: a tire can only push while its rubber is stretched. Once it slides, there is no difference any more."""
+    if m and m.get("tire"):         # the measured tire: stiffer lengthways, the same curve
+        return spin * tire.ALONG
     return spin * (1 + 0.4 / (1 + (spin / 0.8) ** 4))
 
 
@@ -75,12 +80,14 @@ def build(car):
     sprung = springs(m) if "springs" in m else None
 
     def share(x):
+        if m.get("tire"):
+            return tire.share_ca(x)
         ax = x
         up = 1 - (1 - ca.fmin(ax / m["edge_from"], 1 - 1e-4)) ** m["rise"]
         u = ca.fmin(ca.fmax((ax - m["edge_to"]) / (m["full"] - m["edge_to"]), 0), 1)
         return up - (1 - m["kinetic"]) * u * u * (3 - 2 * u)
 
-    def move(x, u, k, up, low=0, clutch=1):
+    def move(x, u, k, up, low=0, clutch=1, worn=None):
         """Four wheels, each with its own place under the car, its own load, its own slide and its own contact patch."""
         v, be, r, lat, xi = (x[i] for i in range(5))      # with springs also: nose down, how fast, leaning left, how fast
         steer, gas, brake = u[0], u[1], u[2]
@@ -99,6 +106,7 @@ def build(car):
         if sprung:
             on_springs = sprung["k_roll"] * x[7] + sprung["c_roll"] * x[8]
             leaning = ((u[8] + x[7]) * mass * G * sprung["arm"] - on_springs) / sprung["i_roll"]
+        rubbed = []
         wheels = []                              # front left, front right, rear left, rear right
         for i in range(4):
             fore, right = i < 2, 1 if i % 2 else -1
@@ -110,15 +118,25 @@ def build(car):
                 rolled = (on_springs * held_up + u[8] * mass * G * centre) / wide
             most = load * 0.49                   # a wheel in the air carries nothing, and no less
             load = load / 2 - right * most * ca.tanh(rolled / most)
-            grip = load * m["mu"] * (1 - m["load_sens"] * (load / (m["front_rated"] if fore else m["rear_rated"]) - 1))
+            grip = load * m["mu"] * (1 - m["load_sens"] * (load / (m["front_rated"] if fore else m["rear_rated"]) - 1)) * m.get("grip_f" if fore else "grip_r", 1)
+            if worn is not None:      # what is left of the grip of this one tire
+                grip = grip * worn[i]
             along, across = vx - r * right * wide / 2, vy + (a if fore else -b) * r
-            slip = ((steer if fore else 0) - ca.atan2(across, along)) / m["peak"]
+            slip = (steer if fore else 0) - ca.atan2(across, along)
+            slip = (ca.sin(slip) if m.get("tire") else slip) / m["peak"]
+            size = m.get("tire")
+            if size:
+                grip = load * m["mu"] * (1 - tire.SENS * (load / size["cap"] - tire.LOAD_REF)) * m.get("grip_f" if fore else "grip_r", 1) * (worn[i] if worn is not None else 1)
+                unit = m["peak"] * tire.stiff_ca(load, size["cap"], size["low"]) / (tire.STEEP * grip)      # slides counted in the best one of this load
             spin = u[3 + i]
-            pull_ = stretch(spin)
+            pull_ = stretch(spin, m)
             rub = ca.sqrt(slip * slip + pull_ * pull_ + 1e-4)
-            hold = grip * share(rub) / rub
+            hold = grip * (share(rub * unit) if size else share(rub)) / rub
             # One contact patch: the tire pushes against the way it slides, along and across together.
             wheels.append((hold * pull_, hold * slip, along + spin * m["peak"] * v, right * wide / 2, slip))
+            if car.get("wear"):      # what the tread loses: the force times how fast it slides over the road, W. Nothing else
+                aside_ = across * ca.cos(steer) - along * ca.sin(steer) if fore else across
+                rubbed.append(hold * ca.sqrt(slip * slip + pull_ * pull_ + 1e-6) * ca.sqrt((spin * m["peak"] * v) ** 2 + aside_ ** 2 + 1e-6))
         # The differential: the wheel that turns slower gets more, up to what the plates can carry over.
         faster = ca.tanh((wheels[3][2] - wheels[2][2]) / LSD_BITES_MPS)
         engine = drive * (1 - m["front_drive"])
@@ -127,7 +145,7 @@ def build(car):
         held = [stop * (m["bias"] if i < 2 else 1 - m["bias"]) / 2 * ca.tanh(wheels[i][2] / (0.05 * v)) for i in range(4)]
         ahead = drive * m["front_drive"] / 2
         works = (ahead - held[0], ahead - held[1], engine / 2 + over - held[2], engine / 2 - over - held[3])
-        engine_kg = ENGINE_KG * (1 + low * ((engine_data["gears"][0] / engine_data["gears"][1]) ** 2 - 1) if engine_data else 1)
+        engine_kg = own_kg * (1 + low * ((engine_data["gears"][0] / engine_data["gears"][1]) ** 2 - 1) if engine_data else 1)
         spun_up = [(works[i] - wheels[i][0]) / (WHEEL_KG if i < 2 and not m["front_drive"] else WHEEL_KG + engine_kg) for i in range(4)]
         pushed, aside = -mass * G * u[7], -mass * G * u[8]
         rolls = ROLLING_G * mass * G if engine_data else 0      # holds back the car, not the engine
@@ -142,20 +160,23 @@ def build(car):
                         spun / (m["inertia"] * mass), v * ca.sin(xi + be), r - k * ds)
         if sprung:
             dx = ca.vertcat(dx, x[6], nodding, x[8], leaning)
-        return dx / ds, 1 / ds, ca.vertcat(*[w[2] for w in wheels]), ca.vertcat(*spun_up) / ds, ca.vertcat(pushed, aside) / (mass * G), (steer - ca.atan2(vy + a * r, vx)) / m["peak"], -ca.atan2(vy - b * r, vx) / m["peak"]
+        told = dx / ds, 1 / ds, ca.vertcat(*[w[2] for w in wheels]), ca.vertcat(*spun_up) / ds, ca.vertcat(pushed, aside) / (mass * G), (steer - ca.atan2(vy + a * r, vx)) / m["peak"], -ca.atan2(vy - b * r, vx) / m["peak"]
+        return (*told, ca.vertcat(*rubbed)) if car.get("wear") else told
 
     X_, U_, k_, up_ = ca.SX.sym("x", 9 if sprung else 5), ca.SX.sym("u", 9), ca.SX.sym("k"), ca.SX.sym("up")
     fit = np.polyfit(speeds[4:56], np.array(car["push"])[4:56], 8)
     push = lambda v: sum(c * v ** (len(fit) - 1 - i) for i, c in enumerate(fit))
     engine_data = car.get("engine")
-    if engine_data:
+    own_kg = ENGINE_KG
+    if engine_data:         # the same engine to spin up, through its own gears and wheels
+        own_kg *= (engine_data["gears"][1] * engine_data["final"] / (m["tire"]["radius"] if m.get("tire") else WHEEL_M) / (2.02 * 4.55 / WHEEL_M)) ** 2
         torque = np.polyfit(np.linspace(0, 1, 40), np.interp(np.linspace(0, 1, 40), *engine_data["curve"]), 4)
 
     def pull(v, revs, low=0):
         """Full throttle, m/s2 at the driven wheels: the revs come from the wheels themselves, so a wheel that spins takes the
         engine up with it. low: 1 in first gear (car["low"], chosen by the clock), else second or, by the speed, longer."""
         idle, red = engine_data["idle"], engine_data["red"]
-        per_mps = [60 / (2 * np.pi * WHEEL_M) * g * engine_data["final"] for g in engine_data["gears"]]
+        per_mps = [60 / (2 * np.pi * (m["tire"]["radius"] if m.get("tire") else WHEEL_M)) * g * engine_data["final"] for g in engine_data["gears"]]
 
         def in_gear(k):
             rpm = revs * k
@@ -166,7 +187,7 @@ def build(car):
         return (low * in_gear(per_mps[0]) + (1 - low) * high) * engine_data["torque"] * 0.90 * 2 * np.pi / 60 / mass     # 0.90 arrives at the wheels
 
     if "low" in car:
-        gear = [ca.SX.sym("low"), ca.SX.sym("clutch")]
+        gear = [ca.SX.sym("low"), ca.SX.sym("clutch")] + ([ca.SX.sym("worn", 4)] if car.get("worn") else [])
         return ca.Function("f", [X_, U_, k_, up_] + gear, list(move(X_, U_, k_, up_, *gear)))
     return ca.Function("f", [X_, U_, k_, up_], list(move(X_, U_, k_, up_)))
 
@@ -218,7 +239,7 @@ def drive(job):
                 along = X[0, :] * ca.cos(X[1, :]) - X[2, :] * wide
                 across = X[0, :] * ca.sin(X[1, :]) + (a if i < 2 else -b) * X[2, :]
                 slip = ((U[0, :] if i < 2 else 0) - ca.atan2(across, along)) / m["peak"]
-                places.append(ca.sqrt(slip ** 2 + stretch(U[3 + i, :]) ** 2 + 1e-4))
+                places.append(ca.sqrt(slip ** 2 + stretch(U[3 + i, :], m) ** 2 + 1e-4))
             rubs = ca.vertcat(*places)
         o.subject_to(o.bounded(-1 / m["peak"], ca.vec(U[3:7, :]), 15))
         o.subject_to(o.bounded(-most[first:last], ca.vec(nose), most[first:last]))   # further in is understeer
