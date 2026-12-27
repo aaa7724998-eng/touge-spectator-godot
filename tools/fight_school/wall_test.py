@@ -21,7 +21,7 @@ if __name__=='__main__':
     # two cars that brush each other: nothing is won or lost but speed between them
     class O: pass
     a,b=O(),O(); f=Driver('grip@.95',200,0)
-    for x,z in((a,[0,0,0,28.,0,0]),(b,[-1.5,1.55,0.,24.,-2.,0])): x.z=np.zeros(40); x.z[:6]=z; x.c=f.c
+    for x,z in((a,[0,0,0,28.,0,0]),(b,[-1.5,1.55,0.,24.,-2.,0])): x.z=np.zeros(44); x.z[40:44]=40.; x.z[:6]=z; x.c=f.c
     M=lambda:np.array([sum(np.cos(x.z[2])*x.z[3]-np.sin(x.z[2])*x.z[4] for x in(a,b)),sum(np.sin(x.z[2])*x.z[3]+np.cos(x.z[2])*x.z[4] for x in(a,b)),sum(1.46*x.z[5]+x.z[0]*x.z[4]-x.z[1]*x.z[3] for x in(a,b))]); E=lambda:sum(x.z[3]**2+x.z[4]**2+1.46*x.z[5]**2 for x in(a,b))/2; p0=M(),E(); P0=[x.z[:2].copy() for x in(a,b)]; J=bump(a,b)
     for x,q in zip((a,b),P0): x.z[:2]=q
     print('brush: knock %.1f km/h | push before %s after %s | energy %.1f -> %.1f | speeds %.1f %.1f turning %.0f %.0f'%(J*3.6,p0[0].round(3),M().round(3),p0[1],E(),a.z[3]*3.6,b.z[3]*3.6,np.degrees(a.z[5]),np.degrees(b.z[5])))

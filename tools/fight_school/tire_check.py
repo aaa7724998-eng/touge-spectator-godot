@@ -1,19 +1,35 @@
-# The tire on the car: does the car feel what was measured? Old and new, same car. No driver: braking straight on, and a steady circle that gets faster.
+# Does the tire do what was measured? Every measurement next to it, one line each. Then the tire under the car. tire_check.py [FONT OUT.png]
 import sys,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from pick import *; import numba, tire, test_car as tc
-def cars(): a=road('down'); b=road('down'); tire.put_on(b['model']); return dict(old=a,new=b)
+from pick import *; import tire, test_car as tc
+H185=(np.arange(500,6001,500.),np.array([.112,.21,.32,.42,.51,.59,.655,.70,.735,.755,.76,.762])*1e5)
+H235=(np.arange(500,8501,500.),np.array([.15,.25,.355,.46,.565,.665,.755,.835,.905,.96,1.01,1.045,1.075,1.095,1.108,1.112,1.115])*1e5)
+TUV=(np.array([36,59,73,84,93,109,116.]),np.array([5570,5340,5170,5080,5000,4880,4890.]),np.array([1,.80,.735,.70,.67,.61,.59]))      # degrees, most side force, stiffness; read off the bars
+def heats(t,power,secs,start,air):      # one tire held in the same slide
+    T=start; out=[]
+    for k in range(int(secs*100)): T+=.01*(tire.INTO*power(T)-t['cool']*(T-air))/t['heat']; out.append(T)
+    return np.array(out)
 if __name__=='__main__':
-    x=np.linspace(0,8,400); import casadi as ca; r=ca.SX.sym('r'); f=ca.Function('f',[r],[tire.share_ca(r)]); print('both programs, same tire: differ by at most %.1e'%max(abs(float(f(v))-tire.share(v)) for v in x))
-    for n,q in cars().items():
-        m=q['model']; out=[]
-        for press in(.7,.8,.9,1.):      # from 80 km/h, foot at once on the brake, held there
-            c=tc.Car(m,q['engine'],80); c.up=0.
+    K=lambda n,i,L:np.array([tire.stiff(l,tire.size(n,i)['cap'],tire.size(n,i)['low'],tire.WARM) for l in L])
+    for n,i,(L,y) in(('185/60R15',84,H185),('235/40R18',95,H235)): print('stiffness',n,'off by',np.round(100*(K(n,i,L)/y-1)).astype(int),'%')
+    g=np.array([tire.grip(3000.,7357.,1.,t) for t in TUV[0]]); k=np.array([tire.stiff(3000.,7357.,1.,t) for t in TUV[0]]); print('heat, grip: measured',np.round(100*TUV[1]/TUV[1][0]).astype(int),'ours',np.round(100*g/g[0]).astype(int)); print('heat, stiffness: measured',np.round(100*TUV[2]).astype(int),'ours',np.round(100*k/k[0]).astype(int))
+    t=tire.size('205/60R16',96); T=heats(t,lambda T:4805*(1-.0018*(T-46))*np.sin(np.radians(8))*110/3.6,5,46,33); print('205/60R16 held at 8 degrees, 110 km/h, 5 s: from 46 to 86 degrees on the test belt, ours to %.0f'%T[-1])
+    t=tire.size('275/35R18',95); T=heats(t,lambda T:62e3,28,42,20.); print('275/35R18 drifting, a rear tire: measured 62 after 3 s, 75 after 11 s, 81 after 28 s; ours %.0f %.0f %.0f'%(T[299],T[1099],T[-1]))
+    print('\nsize          N at 2500 N load, best slide, rolling radius, warms (J/K)')
+    B=tire.put_on(dict(mass=1010.))['mu']
+    for n,i in(('155/80R13',79),('185/70R13',86),('185/60R14',82),('195/60R14',86),('195/50R15',82),('205/50R15',86),('225/45R17',91),('235/40R18',95)):
+        t=tire.size(n,i); G=tire.grip(2500.,t['cap'],B,40.); print('%-10s %6.0f  %4.1f deg  %.3f m  %4.0f'%(n,G,np.degrees(np.arcsin(tire.STEEP*G/tire.stiff(2500.,t['cap'],t['low'],40.))),t['radius'],t['heat']))
+    print()
+    for n in('old','new'):
+        q=road('down'); m=q['model']
+        if n=='new': tire.put_on(m)
+        out=[]
+        for press in(.8,1.):
+            c=tc.Car(m,q['engine'],80)
             while c.v>.3 and c.t<9: c.step(0,0,press)
             out.append('%.0f%%: %.1f m'%(press*100,c.z[0]))
-        best=0.; worst=0
-        c=tc.Car(m,q['engine'],50,2); R=30.; st=.08; L=[]      # a circle of 30 m radius, a little faster all the time
+        c=tc.Car(m,q['engine'],50,2); R=30.; st=.08; L=[]
         while c.t<40:
-            v=c.v; want=50/3.6+c.t*.12; k=c.z[5]/max(v,1); st+=tc.DT*(1/R-k)*6; st=min(st,.5); c.step(st,min(max((want-v)*1.5+.15,0),1),0)
-            L.append((v,k*v*v/9.81,k)) if c.n%200==0 else 0
+            v=c.v; want=50/3.6+c.t*.12; k=c.z[5]/max(v,1); st=min(st+tc.DT*(1/R-k)*6,.5); c.step(st,min(max((want-v)*1.5+.15,0),1),0)
+            if c.n%200==0: L.append(k*v*v/9.81)
             if k<.7/R and c.t>2 or abs(c.slip)>.6: break
-        L=np.array(L); print(n,'stops from 80 km/h',out,'| most sideways %.2f g'%L[:,1].max(),flush=True)
+        print(n,'tire: stops from 80 km/h',out,'| most sideways %.2f g'%max(L),'| tires after that %s degrees'%np.round(c.z[40:44]),flush=True)

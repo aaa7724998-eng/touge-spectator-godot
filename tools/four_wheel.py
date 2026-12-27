@@ -64,8 +64,8 @@ def stretch(spin, m=None):
     """How much of the grip a wheel uses that turns faster or slower than the road, in peaks. A tire is stiffer lengthways than
     sideways: half of its grip at 3 % slip, 70 % at 4.6 %, all of it at 12 % (Magic Formula, dry tarmac). None of that is
     wheelspin yet: a tire can only push while its rubber is stretched. Once it slides, there is no difference any more."""
-    if m and m.get("tire"):         # the measured tire: just its own best slip
-        return spin * m["peak"] / m["along"]
+    if m and m.get("tire"):         # the measured tire: stiffer lengthways, the same curve
+        return spin * tire.ALONG
     return spin * (1 + 0.4 / (1 + (spin / 0.8) ** 4))
 
 
@@ -123,10 +123,14 @@ def build(car):
             along, across = vx - r * right * wide / 2, vy + (a if fore else -b) * r
             slip = (steer if fore else 0) - ca.atan2(across, along)
             slip = (ca.sin(slip) if m.get("tire") else slip) / m["peak"]
+            size = m.get("tire")
+            if size:
+                grip = load * m["mu"] * (1 - tire.SENS * (load / size["cap"] - tire.LOAD_REF)) * m.get("grip_f" if fore else "grip_r", 1) * (worn[i] if worn is not None else 1)
+                unit = m["peak"] * tire.stiff_ca(load, size["cap"], size["low"]) / (tire.STEEP * grip)      # slides counted in the best one of this load
             spin = u[3 + i]
             pull_ = stretch(spin, m)
             rub = ca.sqrt(slip * slip + pull_ * pull_ + 1e-4)
-            hold = grip * share(rub) / rub
+            hold = grip * (share(rub * unit) if size else share(rub)) / rub
             # One contact patch: the tire pushes against the way it slides, along and across together.
             wheels.append((hold * pull_, hold * slip, along + spin * m["peak"] * v, right * wide / 2, slip))
             if car.get("wear"):      # what the tread loses: the force times how fast it slides over the road, W. Nothing else
@@ -169,7 +173,7 @@ def build(car):
         """Full throttle, m/s2 at the driven wheels: the revs come from the wheels themselves, so a wheel that spins takes the
         engine up with it. low: 1 in first gear (car["low"], chosen by the clock), else second or, by the speed, longer."""
         idle, red = engine_data["idle"], engine_data["red"]
-        per_mps = [60 / (2 * np.pi * WHEEL_M) * g * engine_data["final"] for g in engine_data["gears"]]
+        per_mps = [60 / (2 * np.pi * (m["tire"]["radius"] if m.get("tire") else WHEEL_M)) * g * engine_data["final"] for g in engine_data["gears"]]
 
         def in_gear(k):
             rpm = revs * k
