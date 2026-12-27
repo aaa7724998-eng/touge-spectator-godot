@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 class Road:
-    """A piece of a road, a value every 2 m: how it bends (+ left), climbs, how wide it is, and where it lies."""
+    """A piece of a road, a value every 2 m: how it bends (+ right), climbs, how wide it is, and where it lies."""
     def __init__(self, name="irohazaka", start=700.0, end=2260.0):
         d = json.load(open("%s/fight_school/data/practice_%s.json" % (HERE, name)))["cars"]
         d = d["grip_dh"] if "grip_dh" in d else next(iter(d.values()))
@@ -41,7 +41,7 @@ class Road:
         return np.interp(s, self.at, getattr(self, what))
 
     def place(self, x, y, psi, s):
-        """metres along (looked for near s), metres left of the middle, direction against the road"""
+        """metres along (looked for near s), metres right of the middle, direction against the road"""
         for _ in range(4):
             h = self.get("h", s)
             s += (x - self.get("x", s)) * np.cos(h) + (y - self.get("y", s)) * np.sin(h)
@@ -74,7 +74,7 @@ class Driver:
         f = bl.model(dict(m, mu=m["mu"] * knows), e, feels=True).map(n)
         X, U, slack = ca.MX.sym("X", NX, n), ca.MX.sym("U", bl.NU, n), ca.MX.sym("s", n)
         road, now, wheels, hot = ca.MX.sym("road", 5, n), ca.MX.sym("now", NX), ca.MX.sym("wheels", 4), ca.MX.sym("hot", 8)
-        grip, aim = ca.MX.sym("grip", n), ca.MX.sym("aim", 4)        # aim: what the clock counts | what the way out counts, metres left, direction
+        grip, aim = ca.MX.sym("grip", n), ca.MX.sym("aim", 4)        # aim: what the clock counts | what the way out counts, metres right, direction
         dx, ds, faster, g_is, _, _ = f(ca.vertcat(X, ca.repmat(hot, 1, n)), U, road[0, :], road[1, :], road[3, :], road[4, :], grip.T)
         dx, slow = dx[:NX, :], 1 / ds
         each = dx * ca.repmat(slow, NX, 1)
@@ -216,7 +216,7 @@ def drive(road, m, e, end, kmh=43.0, look=.1, rows=None, tell=None, slippery=(),
             c.grip_at[:] = felt
             tries, off = d.think(road, s, now, z[6:10] / v - 1, int(z[28]), z[40:48] / 40, felt)
             if tell and k % (every * 20) == 0:
-                tell("%5.1f s %5.0f m %4.0f km/h, %4.1f m left, tail %3.0f deg, thought %d, off %.4f, thought again %d, saved it %d, no idea %d times" % (z[30], s, v * 3.6, lat, np.degrees(now[1]), tries, off, d.again, d.saved, d.failed))
+                tell("%5.1f s %5.0f m %4.0f km/h, %4.1f m right, tail %3.0f deg, thought %d, off %.4f, thought again %d, saved it %d, no idea %d times" % (z[30], s, v * 3.6, lat, np.degrees(now[1]), tries, off, d.again, d.saved, d.failed))
         h, gear = d.hands(s)
         if gear < z[28]:
             z[28] = gear                # down costs nothing: the foot is on the brake
