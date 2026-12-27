@@ -35,9 +35,10 @@ before anything about two cars is tuned. Never balance win rates by making a car
   the camera or anything it follows (`tangent_at`, never `sample_at`: that one moves in 2 m steps); under 1 px is smooth
 - `tools/look.tscn -- --what=cars|ui|road --out=DIR` (needs a display, e.g. xvfb): pictures of every car, every screen, any metre of
   any road, with draw calls. `--what=road --track=akina --mark=House|Torii|Bridge` looks at a landmark (use `--fixed-fps 60`)
+- `tools/showreel.tscn -- --out=DIR --drive --from=600 --mode=1` (needs a display, `--fixed-fps 30`): films the test drive of the new car
 - Headless cannot see rendering: for UI or visual work, also take a real screenshot.
 
-## The physics is being rebuilt link by link, outside the game (the game still has the old one)
+## The physics is being rebuilt link by link, outside the game (races still have the old one)
 Tire, car, best lap, driver, wear, pressure, fights, then into the game: one link at a time, every number with its source in
 `tools/fight_school/SOURCES.md`, and the owner approves a link before the next one starts. `tools/fight_school/README.md`: what the
 owner taught about passing and defending, how to run everything, and what the old experiments showed. Read it before touching physics.
@@ -45,6 +46,11 @@ The programs: `tire.py`, `car.py`, `body.py`, `test_car.py` (second by second), 
 `export_roads.tscn` writes the roads of the game to `tools/roads` for them: run it after changing a road.
 - Link 1, the tire (`tools/tire.py`: curve, width, size, heat): **approved by the owner on 2026-12-27. Do not change it without asking.**
 - Link 2, the car (`tools/car.py`, `tools/fight_school/car_check.py`: a factory AE86 against a road test of 1984): **approved by the owner on 2026-12-27. Do not change it without asking.**
+- The new car is in the game for one drive to judge by eye: hub button "TEST_DRIVE_BTN", AE86 alone down Irohazaka. No race uses it.
+  `RealCar` is `test_car.py` line by line (never tune it, change Python and copy), `NoteDriver` is `follow.py`: hands and feet from notes made
+  on the computer, small errors corrected, no thinking on the phone. `TougeVehicle.become_real()` lays it on the road.
+  New notes: `fight_school/notes.py` (fastest lap with a little in reserve), then `export_notes.py`.
+  `godot --headless --path . --fixed-fps 120 res://tests/real_car_test.tscn` compares it with Python, state for state
 - Link 3, the best lap (`tools/best_lap.py`) and the real drive (`tools/drive.py`): in progress. Both written new on links 1 and 2,
   nothing taken over from the old laps; the driver has notes for every metre
   like a rally crew and drives them, correcting small differences; only an accident makes them find a way by themselves

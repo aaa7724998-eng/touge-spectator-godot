@@ -11,6 +11,7 @@ enum FlowState {
 	GRID_INTRO,
 	LIVE_SPECTATE,
 	POST_RACE_RESULTS,
+	TEST_DRIVE,
 }
 
 signal state_changed(new_state: FlowState)
@@ -18,6 +19,7 @@ signal matchup_staged(driver_a: DriverProfile, driver_b: DriverProfile, rule: Ra
 signal start_live_race_requested(driver_a: DriverProfile, driver_b: DriverProfile, rule: RaceRule)
 signal rematch_requested
 signal back_to_hub_requested
+signal test_drive_requested
 
 var state: FlowState = FlowState.HUB_FEED
 
@@ -41,6 +43,7 @@ func _build_screens() -> void:
 	hub_screen = HubFeedScreen.new()
 	hub_screen.name = "HubFeedScreen"
 	hub_screen.challenge_selected.connect(open_vs_cutin)
+	hub_screen.test_drive_pressed.connect(test_drive_requested.emit)
 	add_child(hub_screen)
 
 	vs_screen = VSCutInScreen.new()
@@ -108,6 +111,12 @@ func open_tale_of_tape(auto_countdown: bool = true) -> void:
 func enter_grid_intro() -> void:
 	_hide_all()
 	state = FlowState.GRID_INTRO
+	state_changed.emit(state)
+
+
+func enter_test_drive() -> void:
+	_hide_all()
+	state = FlowState.TEST_DRIVE
 	state_changed.emit(state)
 
 

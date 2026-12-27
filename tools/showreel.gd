@@ -3,6 +3,7 @@ extends Node
 ## Films a piece of the app as numbered pictures (needs a display, e.g. xvfb; ffmpeg makes the film).
 ## Args: --out=DIR --pair=fujiwara,nakazato --track=akina --seconds=12
 ##   --screens: hub, versus, tape. Otherwise a race: --from=1500 waits (drawing nothing) until the leader is there.
+##   --drive: the test drive of the new car, from the hub's button on. --mode=2 one camera (BroadcastDirector.CameraMode).
 ##   --cut_in: shows the panel for a pass at once, passed or not (to look at the panel).
 ## Run with --fixed-fps 30.
 
@@ -28,6 +29,17 @@ func _ready() -> void:
 		await _film(4.2)
 		stage.game_flow.open_tale_of_tape(true)
 		await _film(2.5)
+	elif _args.has("drive"):
+		if _args.has("hub"):
+			await _film(1.0)
+		stage.game_flow.hub_screen.test_drive_pressed.emit()
+		if _args.has("mode"):
+			stage.broadcast_director.set_mode(int(_args["mode"]) as BroadcastDirector.CameraMode)
+		get_viewport().disable_3d = true
+		while stage.vehicle_a.track_progress_m < float(_args.get("from", "0")):
+			await get_tree().process_frame
+		get_viewport().disable_3d = false
+		await _film(float(_args.get("seconds", "12")))
 	else:
 		stage.start_race(a, b, rule, int(_args.get("seed", "3")), false)
 		stage.rule_controller.start_match(rule, stage.track_query, stage.vehicle_a, stage.vehicle_b)

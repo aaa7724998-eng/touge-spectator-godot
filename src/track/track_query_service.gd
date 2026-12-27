@@ -297,6 +297,20 @@ func point_at(active_dist_m: float, lat_m: float) -> Vector3:
 	return _positions[i].lerp(_positions[j], t) + _rights[i].lerp(_rights[j], t) * lat
 
 
+## The same on a curve through the samples instead of straight pieces of 2 m, for a car that is laid on the road: in a hairpin
+## the pieces meet at 8 degrees, and its nose would seem to twitch.
+func smooth_point_at(active_dist_m: float, lat_m: float) -> Vector3:
+	var is_up := active_direction == RaceRule.Direction.UPHILL
+	var d := clampf(active_dist_m, 0.0, total_length_m)
+	var f := (total_length_m - d if is_up else d) / SAMPLE_STEP_M
+	var i := clampi(int(f), 0, _positions.size() - 2)
+	var t := clampf(f - float(i), 0.0, 1.0)
+	var third := SAMPLE_STEP_M / 3.0
+	var on_middle := _positions[i].bezier_interpolate(_positions[i] + _tangents[i] * third, _positions[i + 1] - _tangents[i + 1] * third, _positions[i + 1], t)
+	var way := _tangents[i].lerp(_tangents[i + 1], t)
+	return on_middle + way.cross(Vector3.UP).normalized() * (-lat_m if is_up else lat_m)
+
+
 ## The way the road goes, interpolated (sample_at snaps to 2 m samples: whatever follows it moves in steps).
 func tangent_at(active_dist_m: float) -> Vector3:
 	var is_up := active_direction == RaceRule.Direction.UPHILL

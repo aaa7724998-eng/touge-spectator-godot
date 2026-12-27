@@ -1,0 +1,131 @@
+extends Node
+
+## Does the car in the game do what the approved car in Python does? Same hands, same feet, state for state.
+## godot --headless --path . res://tests/real_car_test.tscn
+
+const TICK: float = 1.0 / 120.0
+const SUBSTEPS: int = 8
+
+
+func _ready() -> void:
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/real_car_case.json"))
+	var failed := 0
+	var ticks := 0
+	var spent := 0
+	for number in range((data["cases"] as Array).size()):
+		var case: Dictionary = data["cases"][number]
+		var car := RealCar.new(PackedFloat64Array(data["p"]), PackedFloat64Array(data["gears"]), PackedFloat64Array(data["curve"][0]), PackedFloat64Array(data["curve"][1]))
+		car.z[RealCar.AHEAD] = float(case["kmh"]) / 3.6
+		for i in range(4):
+			car.z[RealCar.WHEEL + i] = car.z[RealCar.AHEAD]
+		car.z[RealCar.REVS] = 0.0
+		car.z[RealCar.GEAR] = 0.0 if float(case["kmh"]) < 5.0 else 2.0
+		var worst := 0.0
+		var where := ""
+		var states: Array = case["states"]
+		for tick in range(states.size() * int(data["keep"])):
+			var do := _hands(case["plan"], tick * TICK)
+			var from := Time.get_ticks_usec()
+			car.step(SUBSTEPS, TICK / SUBSTEPS, do[0], maxf(do[1], 0.0), maxf(-do[1], 0.0), do[2], do[3], -0.06, 0.1)
+			spent += Time.get_ticks_usec() - from
+			ticks += 1
+			if (tick + 1) % int(data["keep"]) != 0:
+				continue
+			var want: Array = states[(tick + 1) / int(data["keep"]) - 1]
+			for i in range(57):
+				var got := car.z[i] if i < 48 else (car.load_n[i - 48] if i < 52 else (car.rub[i - 52] if i < 56 else car.rpm))
+				if i == 34 or i == 35 or (i == 31 and car.z[RealCar.SLIPS] == 0.0):   # not used by hands that hold
+					continue
+				var off := absf(got - float(want[i])) / maxf(1.0, absf(float(want[i])))
+				if off > worst:
+					worst = off
+					where = "place %d of the state after %.1f s: %.6f, Python %.6f" % [i, (tick + 1) * TICK, got, float(want[i])]
+		var good := worst < 1e-5
+		failed += 0 if good else 1
+		print("%s case %d: at most %s apart (%s)" % ["PASS" if good else "FAIL", number, String.num_scientific(worst), where])
+	print("%.0f microseconds a tick for one car" % (float(spent) / ticks))
+	failed += 0 if _drive_down() else 1
+	failed += 0 if await _look_at_the_picture() else 1
+	get_tree().quit(1 if failed > 0 else 0)
+
+
+func _hands(plan: Array, at: float) -> PackedFloat64Array:
+	for i in range(1, plan.size()):
+		if at <= float(plan[i][0]):
+			var t := (at - float(plan[i - 1][0])) / (float(plan[i][0]) - float(plan[i - 1][0]))
+			var out := PackedFloat64Array()
+			for j in range(1, 5):
+				out.append(float(plan[i - 1][j]) + t * (float(plan[i][j]) - float(plan[i - 1][j])))
+			return out
+	return PackedFloat64Array([0.0, 0.0, 0.0, 0.0])
+
+
+## The whole drive, notes, road and barriers together: does it go the same way as in Python (tools/export_notes.py wrote it down)?
+func _drive_down() -> bool:
+	var notes := load(RaceStage.TEST_DRIVE) as RoadNotes
+	var builder := TougeTrackBuilder.new()
+	add_child(builder)
+	builder.build_track(WorldSim.get_track_by_id(notes.track_id))
+	builder.query_service.set_direction(notes.direction as RaceRule.Direction)
+	var driver := NoteDriver.new(notes, builder.query_service)
+	var file := FileAccess.open("res://tests/real_drive.txt", FileAccess.READ)
+	file.get_csv_line()
+	var worst := 0.0
+	var worst_side := 0.0
+	var hits := 0
+	var line_s := -1.0
+	var tick := 0
+	var from := Time.get_ticks_usec()
+	while driver.car.z[RealCar.TIME] < 900.0:
+		driver.tick(TICK)
+		tick += 1
+		hits += 1 if driver.wall_mps > 0.0 else 0
+		if line_s < 0.0 and driver.at_m >= driver.finish_m:
+			line_s = driver.car.z[RealCar.TIME]
+		if driver.is_over():
+			break
+		if tick % 60 == 0 and not file.eof_reached():
+			var row := file.get_csv_line()
+			if row.size() >= 7:
+				worst = maxf(worst, absf(driver.at_m - float(row[1])))
+				worst_side = maxf(worst_side, absf(driver.lat_m - float(row[5])))
+	var each := float(Time.get_ticks_usec() - from) / tick
+	var arrived := line_s > 0.0
+	var good := worst < 0.5 and worst_side < 0.1 and arrived and hits == 0
+	print("%s the whole road: line after %.2f s (notes %.2f), ends at %.0f of %.0f m, %d ticks at the barrier, at most %.3f m along and %.3f m across from Python, %.0f microseconds a tick" % ["PASS" if good else "FAIL", line_s, notes.planned_s, driver.at_m, driver.road.length_m, hits, worst, worst_side, each])
+	return good
+
+
+## The app itself, from the button on: does the car that is drawn go as fast, and hang out as far, as the one that is worked out?
+## And is everything as before when the viewer goes back?
+func _look_at_the_picture() -> bool:
+	WorldSim.auto_challenges_enabled = false
+	var stage := (load("res://scenes/main.tscn") as PackedScene).instantiate() as RaceStage
+	add_child(stage)
+	await get_tree().physics_frame
+	stage.game_flow.hub_screen.test_drive_pressed.emit()
+	var car := stage.vehicle_a
+	var off_speed := 0.0
+	var off_angle := 0.0
+	var off_place := 0.0
+	var was := Vector3.INF
+	var wall_was := 0
+	for tick in range(60 * 120):
+		await get_tree().physics_frame      # comes before the cars of this tick: they are where the last one left them
+		var at := car.global_position
+		if was != Vector3.INF and car.speed_mps > 8.0 and not car.is_touching_wall and wall_was == car.wall_hits:
+			var moved := (at - was) / TICK
+			var angle := atan2(moved.dot(car.global_transform.basis.x), -moved.dot(car.global_transform.basis.z))
+			off_speed = maxf(off_speed, absf(moved.length() - car.speed_mps) / car.speed_mps)
+			off_angle = maxf(off_angle, absf(angle_difference(angle, car.note_driver.car.get_angle())))
+			off_place = maxf(off_place, at.distance_to(car._get_real_place().origin))
+		was = at
+		wall_was = car.wall_hits
+	var seen := car.track_progress_m
+	stage.test_hud.back_pressed.emit()
+	await get_tree().physics_frame
+	var back := car.note_driver == null and car.wheel_rub.is_empty() and stage.vehicle_b.visible and stage.vehicle_b.can_process() and not stage.test_hud.visible and stage.game_flow.state == GameFlowController.FlowState.HUB_FEED
+	# 8 %: the samples of the road are 1.96 to 2.03 m apart, not 2, and on the inside of a hairpin that counts more
+	var good := seen > 600.0 and off_speed < 0.08 and rad_to_deg(off_angle) < 3.0 and off_place < 0.02 and back
+	print("%s the picture: %.0f m in a minute, speed at most %.1f %% off, angle %.1f degrees, place %.3f m; back in the menu everything as before: %s" % ["PASS" if good else "FAIL", seen, off_speed * 100.0, rad_to_deg(off_angle), off_place, back])
+	return good

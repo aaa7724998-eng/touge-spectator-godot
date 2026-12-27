@@ -522,4 +522,5 @@ func _run_rule_and_system_checks() -> void:
 
 ## A vehicle as the coming physics will have it: every wheel says how hard it works. The front ones are locked.
 class CarWithWheels extends TougeVehicle:
-	var wheel_rub := PackedFloat32Array([6.0, 6.5, 0.4, 0.4])
+	func _init() -> void:
+		wheel_rub = PackedFloat32Array([6.0, 6.5, 0.4, 0.4])

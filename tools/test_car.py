@@ -46,8 +46,8 @@ def numbers(m, engine):
 
 
 @nb.njit(cache=True)
-def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
-    """One step of DT. z: x y heading, ahead, across, turning, 4 wheels, 4 stretched along, 4 across, nose, its speed, lean, its
+def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0, dt=DT):
+    """One step of dt. z: x y heading, ahead, across, turning, 4 wheels, 4 stretched along, 4 across, nose, its speed, lean, its
     speed, g ahead, g sideways, steer, gas, brake, hand brake, gear, time without drive, time, revs of the engine, clutch pedal,
     clutch slips (1) or holds (0), how fast the wheel is steered, what the front tires do to it, 4 times what the tread lost,
     4 times how warm the skin of the tire is (degrees C), 4 times its body.
@@ -59,21 +59,21 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
     a, b, weight = base * (1 - fore_w), base * fore_w, mass * G
     if hands[5] >= 2:
         z[34] = min(max((hands[0] - z[24]) / .005, -MASTER_WHEEL), MASTER_WHEEL)
-        z[24] = min(max(z[24] + DT * z[34], -body.FULL_LOCK), body.FULL_LOCK)
+        z[24] = min(max(z[24] + dt * z[34], -body.FULL_LOCK), body.FULL_LOCK)
     elif hands[5] >= 0:
         push = min(max(hands[5] * (2500 * (hands[0] - z[24]) - 220 * z[34]), -HANDS_NM), HANDS_NM) + z[35] - STEER_DAMP * z[34]
-        moved = z[34] + DT * push / STEER_KGM2
-        rubs = DT * STEER_RUB_NM / STEER_KGM2
+        moved = z[34] + dt * push / STEER_KGM2
+        rubs = dt * STEER_RUB_NM / STEER_KGM2
         z[34] = 0.0 if abs(moved) <= rubs else moved - np.sign(moved) * rubs
-        z[24] += DT * z[34]
+        z[24] += dt * z[34]
         if abs(z[24]) > body.FULL_LOCK:
             z[24], z[34] = np.sign(z[24]) * body.FULL_LOCK, 0.0
     for j, on, off in ((24, body.WHEEL_RATE, body.WHEEL_RATE), (25, 1 / .15, 1 / .10), (26, 1 / .12, 1 / .10), (27, 1 / .10, 1 / .10)):
         if j == 24 and hands[5] >= 0:
             continue
         quick = 5.0 if hands[5] >= 2 else 1.0
-        z[j] += min(max(hands[j - 24] - z[j], -off * DT * quick), on * DT * quick)
-    z[32] += min(max(hands[4] - z[32], -DT / .04), DT / .06)      # a kick: the foot slips off the pedal
+        z[j] += min(max(hands[j - 24] - z[j], -off * dt * quick), on * dt * quick)
+    z[32] += min(max(hands[4] - z[32], -dt / .04), dt / .06)      # a kick: the foot slips off the pedal
     psi, vx, vy, r = z[2], z[3], z[4], z[5]
     steer, gas, brake, hand = z[24], z[25], z[26], z[27]
 
@@ -88,7 +88,7 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
     rpm = (z[8] + z[9]) / 2 * per_mps
     if rpm > shift_at and gear < len(gears) - 1 and gas > .3 and z[29] <= 0 and z[33] == 0:
         z[28], z[29] = gear + 1, .2
-    z[29] -= DT
+    z[29] -= dt
     in_gear = z[29] <= 0 and not (rpm < CLUTCH_RPM and gas < .05)
     engine = 0.0
     if z[32] > .02 and z[33] == 0:
@@ -100,7 +100,7 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
         own = gas * own * torque - (1 - gas) * body.ENGINE_BRAKE_G * weight / ratio
         gap = turns - rpm
         carried = clutch_nm * (1 - z[32]) * np.sign(gap)
-        z[31] = max(turns + DT * (own - carried) / ENGINE_KGM2 * 30 / np.pi, idle)
+        z[31] = max(turns + dt * (own - carried) / ENGINE_KGM2 * 30 / np.pi, idle)
         engine = carried * .90 * ratio
         if z[32] < .02 and (z[31] - rpm) * gap <= 0 or z[32] < .02 and abs(gap) < 30:
             z[33] = 0.0
@@ -126,8 +126,8 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
         # how the tread slides over the road, and how far the rubber is stretched by it
         sx, sy = z[6 + i] - along, -across
         sliding, going = np.sqrt(sx * sx + sy * sy), np.sqrt(along * along + across * across)
-        z[10 + i] += DT * (sx - going * z[10 + i]) / RELAX_ALONG
-        z[14 + i] += DT * (sy - going * z[14 + i]) / RELAX_ACROSS
+        z[10 + i] += dt * (sx - going * z[10 + i]) / RELAX_ALONG
+        z[14 + i] += dt * (sy - going * z[14 + i]) / RELAX_ACROSS
         far = np.sqrt(z[10 + i] ** 2 + z[14 + i] ** 2)
         limit = best + (1 - best) * min(sliding / 1.5, 1.0) + max(sliding / 1.5 - 1, 0.0)     # standing rubber cannot be stretched past its grip
         if far > limit:
@@ -144,8 +144,8 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
         if whole > grip:
             tx, ty = tx * grip / whole, ty * grip / whole
         rubbed = np.sqrt(tx * tx + ty * ty) * sliding
-        z[36 + i] += DT * rubbed      # what the tread loses, J. Only counted: the grip does not know of it yet
-        z[40 + i], z[44 + i] = tire.warm(z[40 + i], z[44 + i], rubbed, load * abs(z[6 + i]), air, tread, DT)
+        z[36 + i] += dt * rubbed      # what the tread loses, J. Only counted: the grip does not know of it yet
+        z[40 + i], z[44 + i] = tire.warm(z[40 + i], z[44 + i], rubbed, load * abs(z[6 + i]), air, tread, dt)
         # the wheel: what the engine and the road do to it, then the brake holds against that
         kg = body.WHEEL_KG
         works = 0.0
@@ -153,9 +153,9 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
             works = engine / 2 + (over if i == 2 else -over)
             if in_gear:
                 kg += engine_kg * (gears[gear] / gears[1]) ** 2
-        free = z[6 + i] + DT * (works - tx) / kg
+        free = z[6 + i] + dt * (works - tx) / kg
         hold = brake * brake_n * (bias if fore else 1 - bias) / 2 + (0.0 if fore else hand * HAND_BRAKE_N / 2)
-        most = DT * hold / kg
+        most = dt * hold / kg
         z[6 + i] = 0.0 if abs(free) <= most else free - np.sign(free) * most
         if fore:
             z[35] -= ty * (TRAIL_M + TIRE_TRAIL_M * max(1 - rub, 0.0))
@@ -167,20 +167,20 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
     rolls = (body.ROLLING_G * weight * min(speed / .1, 1.0) + .42 * speed * speed) / max(speed, .1)
     # up: how steep the road climbs along the heading uphill
     fx, fy = push_x - rolls * vx - weight * up * np.cos(psi - uphill), push_y - rolls * vy + weight * up * np.sin(psi - uphill)
-    z[22] += (push_x / weight - z[22]) * DT / .01
-    z[23] += (push_y / weight - z[23]) * DT / .01
+    z[22] += (push_x / weight - z[22]) * dt / .01
+    z[23] += (push_y / weight - z[23]) * dt / .01
     turn = spin / (inertia * mass)
-    z[19] += DT * (-z[22] * weight * cg * (1 - straight) - on_p) / i_p
-    z[21] += DT * ((z[23] + z[20]) * weight * arm - on_r) / i_r
-    z[18] += DT * z[19]
-    z[20] += DT * z[21]
-    z[3] += DT * (fx / mass + vy * r)
-    z[4] += DT * (fy / mass - vx * r)
-    z[5] += DT * turn
-    z[0] += DT * (vx * np.cos(psi) - vy * np.sin(psi))
-    z[1] += DT * (vx * np.sin(psi) + vy * np.cos(psi))
-    z[2] += DT * r
-    z[30] += DT
+    z[19] += dt * (-z[22] * weight * cg * (1 - straight) - on_p) / i_p
+    z[21] += dt * ((z[23] + z[20]) * weight * arm - on_r) / i_r
+    z[18] += dt * z[19]
+    z[20] += dt * z[21]
+    z[3] += dt * (fx / mass + vy * r)
+    z[4] += dt * (fy / mass - vx * r)
+    z[5] += dt * turn
+    z[0] += dt * (vx * np.cos(psi) - vy * np.sin(psi))
+    z[1] += dt * (vx * np.sin(psi) + vy * np.cos(psi))
+    z[2] += dt * r
+    z[30] += dt
     log[0], log[1], log[2], log[3], log[4] = z[30], z[0], z[1], z[2], speed * 3.6
     if speed > 1.0:         # which way a car that hardly moves slides says nothing
         log[5] = np.arctan2(vy, vx)

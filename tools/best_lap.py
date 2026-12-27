@@ -92,9 +92,10 @@ def model(m, e, feels=False):
     return ca.Function("f", [X, U, k, up, ratio, clutch] + ([slip] if feels else []), [dx, ds, ca.vertcat(*faster), g_is, ca.vertcat(*fills), ca.vertcat(*rubbed)])
 
 
-def solve(car, guess, gear, clutch, step=2.0, clear=CLEAR, start=12.0, tries=600, calm=0.0, seconds=1500., show=False, hang=None):
+def solve(car, guess, gear, clutch, step=2.0, clear=CLEAR, start=12.0, tries=600, calm=0.0, seconds=1500., show=False, hang=None, hand_brake=True, full=None):
     """car: model, engine, curv, slope, width (one value every step m). guess: (states, hands). gear, clutch: one per place. hang: this much
-    tail out at least (radians, + to the left), only to begin the search somewhere else."""
+    tail out at least (radians, + to the left), only to begin the search somewhere else.
+    hand_brake: may they use it? full: how hard the front and the rear tires may work at most, 1 is where they hold best"""
     k = np.convolve(np.pad(np.array(car["curv"], float), 2, "edge"), np.ones(5) / 5, "valid") if car.get("soften", True) else np.array(car["curv"], float)
     up, half, n = np.array(car["slope"], float), np.array(car["width"], float) / 2 - clear - body.HALF_WIDTH, len(k)
     m, e = car["model"], car["engine"]
@@ -102,7 +103,7 @@ def solve(car, guess, gear, clutch, step=2.0, clear=CLEAR, start=12.0, tries=600
     o = ca.Opti()
     X, U = o.variable(NX, n), o.variable(NU, n)
     row = lambda x: ca.DM(np.asarray(x, float)).T
-    dx, ds, faster, g_is, _, _ = f(X, U, row(k), row(up), row([e["gears"][int(g)] for g in gear]), row(clutch))
+    dx, ds, faster, g_is, works, _ = f(X, U, row(k), row(up), row([e["gears"][int(g)] for g in gear]), row(clutch))
     slow = 1 / ds                                   # seconds per metre
     each = dx * ca.repmat(slow, NX, 1)
     o.subject_to(ca.vec(X[:, 1:] - X[:, :-1] - step * (each[:, 1:] + each[:, :-1]) / 2) == 0)
@@ -116,8 +117,13 @@ def solve(car, guess, gear, clutch, step=2.0, clear=CLEAR, start=12.0, tries=600
     o.subject_to(o.bounded(3, ca.vec(X[0, :]), 60))
     o.subject_to(o.bounded(-2.5, ca.vec(X[1, :]), 2.5))
     o.subject_to(o.bounded(-body.FULL_LOCK, ca.vec(U[0, :]), body.FULL_LOCK))
-    o.subject_to(o.bounded(0, ca.vec(U[1:4, :]), 1))
+    o.subject_to(o.bounded(0, ca.vec(U[1:4 if hand_brake else 3, :]), 1))
+    if not hand_brake:
+        o.subject_to(ca.vec(U[3, :]) == 0)
     o.subject_to(o.bounded(-1.02, ca.vec(U[4:8, :]), 3))
+    if full is not None:
+        o.subject_to(ca.vec(works[:2, 1:]) <= full[0])
+        o.subject_to(ca.vec(works[2:, 1:]) <= full[1])
     o.subject_to(X[0, 0] == start)
     o.subject_to(X[5:9, 0] == 0)
     o.subject_to(X[9:, 0] == car.get("warm", 1.0))

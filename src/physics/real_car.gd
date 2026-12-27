@@ -1,0 +1,331 @@
+class_name RealCar
+extends RefCounted
+
+## The new physics: tools/test_car.py, tools/tire.py and tools/body.py line by line, so that what was measured and approved there is
+## what drives here. Never tune anything in this file: change the Python first, then copy it. tests/real_car_test.tscn drives both the
+## same way and compares. The numbers of a car (p, gears, curve) come from Python too, with the notes (RoadNotes).
+##
+## A flat world of its own: x along the road at the start, y to the right, turning + = to the right. TougeVehicle lays it on the mountain.
+## Left out: hands that can be torn off the wheel. In the game hands and feet are where the driver wants them.
+
+const G: float = 9.81
+const RELAX_ALONG: float = 0.30
+const RELAX_ACROSS: float = 0.40
+const HAND_BRAKE_N: float = 5200.0
+const CLUTCH_RPM: float = 1300.0
+const WHEEL_KG: float = 9.0
+const ENGINE_KG: float = 52.0
+const ENGINE_KGM2: float = 2.0 * ENGINE_KG * (0.31 / (2.02 * 4.55)) * (0.31 / (2.02 * 4.55))
+const ROLLING_G: float = 0.015
+const ENGINE_BRAKE_G: float = 0.07
+const LSD_PRELOAD_N: float = 150.0
+const LSD_BITES_MPS: float = 0.4
+const FULL_LOCK: float = 0.63
+const HALF_WIDTH: float = 0.82
+const HALF_LENGTH: float = 2.01
+const MASTER_WHEEL: float = 6.0
+# the tire
+const B: float = 1.5447
+const C: float = 1.4412
+const E: float = -0.6777
+const STEEP: float = B * C
+const ALONG: float = 1.2409594426       # sin(9.5 degrees) / 0.133
+const CAP_REF: float = 7357.5
+const SENS: float = 0.156 * CAP_REF / 3000.0
+const LOAD_REF: float = 3000.0 / CAP_REF
+const S1: float = 15.597
+const S2: float = 3.409
+const S3: float = 2.346
+const S4: float = 0.998
+const WARM: float = 40.0
+const GRIP_HEAT: float = 0.0018
+const SOFT_HEAT: float = 0.0092
+const COLDEST: float = 36.0
+const SKIN_J: float = 898.0
+const BODY_J: float = 12411.0
+const INWARD_W: float = 438.0
+const COOL_W: float = 99.0
+const INTO: float = 0.5
+const ROLLING: float = 0.01
+# against a barrier (tools/knocks.py)
+const RUB: float = 0.9
+const WALL_BACK: float = 0.15
+const CORNERS: Array[Vector2] = [Vector2(2.0, 0.8), Vector2(2.0, -0.8), Vector2(-2.1, 0.8), Vector2(-2.1, -0.8)]
+
+## What is where in `z`, the same places as in test_car.py
+enum {
+	X, Y, HEADING, AHEAD, ACROSS, TURNING, WHEEL, STRETCH_ALONG = 10, STRETCH_ACROSS = 14, NOSE = 18, NOSE_SPEED, LEAN, LEAN_SPEED,
+	G_AHEAD, G_SIDE, STEER, GAS, BRAKE, HAND_BRAKE, GEAR, NO_DRIVE, TIME, REVS, CLUTCH, SLIPS, STEER_SPEED, SKIN = 40, BODY = 44,
+}
+
+var z: PackedFloat64Array = PackedFloat64Array()
+var rub: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])    # 1.0 = all static friction is used
+var load_n: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+var rpm: float = 1000.0
+var gears: PackedFloat64Array
+var curve_x: PackedFloat64Array
+var curve_y: PackedFloat64Array
+var _p: PackedFloat64Array
+
+
+func _init(p: PackedFloat64Array, p_gears: PackedFloat64Array, p_curve_x: PackedFloat64Array, p_curve_y: PackedFloat64Array) -> void:
+	_p = p
+	gears = p_gears
+	curve_x = p_curve_x
+	curve_y = p_curve_y
+	z.resize(48)
+	stand()
+
+
+## Standing still in first gear, on tires as warm as the notes reckon with.
+func stand(at: Vector2 = Vector2.ZERO, heading: float = 0.0) -> void:
+	z.fill(0.0)
+	z[X] = at.x
+	z[Y] = at.y
+	z[HEADING] = heading
+	z[REVS] = _p[24]
+	for i in range(8):
+		z[SKIN + i] = WARM
+
+
+func get_speed() -> float:
+	return sqrt(z[AHEAD] * z[AHEAD] + z[ACROSS] * z[ACROSS])
+
+
+## How far the car goes to the right of its nose, rad.
+func get_angle() -> float:
+	return atan2(z[ACROSS], z[AHEAD]) if get_speed() > 1.0 else 0.0
+
+
+func _torque_at(turns: float) -> float:
+	var at := clampf((turns - _p[24]) / (_p[25] - _p[24]), 0.15, 1.05)
+	var n := curve_x.size()
+	if at <= curve_x[0]:
+		return curve_y[0]
+	for i in range(1, n):
+		if at <= curve_x[i]:
+			return lerpf(curve_y[i - 1], curve_y[i], (at - curve_x[i - 1]) / (curve_x[i] - curve_x[i - 1]))
+	return curve_y[n - 1]
+
+
+## `steps` times `dt` seconds. up: how steep the road climbs along the heading `uphill`.
+func step(steps: int, dt: float, want_steer: float, want_gas: float, want_brake: float, want_hand: float, want_clutch: float, up: float, uphill: float) -> void:
+	var s := z
+	var mass := _p[0]
+	var cg := _p[1]
+	var base := _p[2]
+	var fore_w := _p[3]
+	var track_f := _p[4]
+	var track_r := _p[5]
+	var mu := _p[7]
+	var brake_n := _p[8]
+	var bias := _p[9]
+	var inertia := _p[10]
+	var lsd := _p[11]
+	var straight := _p[12]
+	var k_p := _p[13]
+	var c_p := _p[14]
+	var i_p := _p[15]
+	var k_r := _p[16]
+	var c_r := _p[17]
+	var i_r := _p[18]
+	var arm := _p[19]
+	var front_share := _p[20]
+	var centre_f := _p[21]
+	var centre_r := _p[22]
+	var torque := _p[23]
+	var idle := _p[24]
+	var red := _p[25]
+	var final := _p[26]
+	var cap := _p[27]
+	var low := _p[28]
+	var radius := _p[29]
+	var tread := _p[30]
+	var air := _p[31]
+	var shift_at := _p[32]
+	var clutch_nm := _p[33]
+	var a := base * (1.0 - fore_w)
+	var b := base * fore_w
+	var weight := mass * G
+	var engine_kg := ENGINE_KGM2 / 2.0 * (gears[1] * final / radius) * (gears[1] * final / radius)
+	var top_gear := gears.size() - 1
+	for _n in range(steps):
+		s[34] = clampf((want_steer - s[24]) / 0.005, -MASTER_WHEEL, MASTER_WHEEL)
+		s[24] = clampf(s[24] + dt * s[34], -FULL_LOCK, FULL_LOCK)
+		s[25] += clampf(want_gas - s[25], -50.0 * dt, dt * 5.0 / 0.15)
+		s[26] += clampf(want_brake - s[26], -50.0 * dt, dt * 5.0 / 0.12)
+		s[27] += clampf(want_hand - s[27], -50.0 * dt, 50.0 * dt)
+		s[32] += clampf(want_clutch - s[32], -dt / 0.04, dt / 0.06)
+		var psi := s[2]
+		var vx := s[3]
+		var vy := s[4]
+		var r := s[5]
+		var steer := s[24]
+		var gas := s[25]
+		var brake := s[26]
+		var hand := s[27]
+
+		# weight
+		var nod := -s[22] * weight * cg
+		var on_p := k_p * s[18] + c_p * s[19]
+		var front := weight * fore_w + (nod * straight + on_p) / base
+		var on_r := k_r * s[20] + c_r * s[21]
+		# the engine
+		var gear := int(s[28])
+		var per_mps := 60.0 / (TAU * radius) * gears[gear] * final
+		rpm = (s[8] + s[9]) / 2.0 * per_mps
+		if rpm > shift_at and gear < top_gear and gas > 0.3 and s[29] <= 0.0 and s[33] == 0.0:
+			s[28] = gear + 1
+			s[29] = 0.2
+		s[29] -= dt
+		var in_gear := s[29] <= 0.0 and not (rpm < CLUTCH_RPM and gas < 0.05)
+		var engine := 0.0
+		if s[32] > 0.02 and s[33] == 0.0:
+			s[33] = 1.0
+			s[31] = maxf(rpm, idle)
+		if s[33] > 0.0:
+			var turns := s[31]
+			in_gear = false
+			var own := _torque_at(turns) * (1.0 - tanh((turns - red) / 150.0)) / 2.0
+			var ratio := per_mps * TAU / 60.0
+			own = gas * own * torque - (1.0 - gas) * ENGINE_BRAKE_G * weight / ratio
+			var gap := turns - rpm
+			var carried := clutch_nm * (1.0 - s[32]) * signf(gap)
+			s[31] = maxf(turns + dt * (own - carried) / ENGINE_KGM2 * 30.0 / PI, idle)
+			engine = carried * 0.90 * ratio
+			if s[32] < 0.02 and ((s[31] - rpm) * gap <= 0.0 or absf(gap) < 30.0):
+				s[33] = 0.0
+		if in_gear:
+			var full_gas := _torque_at(rpm) * (1.0 - tanh((rpm - red) / 150.0)) / 2.0
+			engine = gas * full_gas * torque * 0.90 * per_mps * TAU / 60.0 - (1.0 - gas) * ENGINE_BRAKE_G * weight
+		var over := tanh((s[9] - s[8]) / LSD_BITES_MPS) * (LSD_PRELOAD_N + lsd * sqrt(engine * engine + 1e4)) / 2.0
+
+		var spin := 0.0
+		var push_x := 0.0
+		var push_y := 0.0
+		var cos_steer := cos(steer)
+		var sin_steer := sin(steer)
+		for i in range(4):
+			var fore := i < 2
+			var right := 1.0 if i & 1 else -1.0
+			var wide := track_f if fore else track_r
+			var far_ahead := a if fore else -b
+			var on_axle := front if fore else weight - front
+			var rolled := (on_r * (front_share if fore else 1.0 - front_share) + s[23] * weight * (centre_f * fore_w if fore else centre_r * (1.0 - fore_w))) / wide
+			var most := maxf(on_axle * 0.49, 1.0)
+			var load := maxf(on_axle / 2.0 - right * most * tanh(rolled / most), 10.0)
+			var skin := s[40 + i]
+			var heat := maxf(skin, COLDEST) - WARM
+			var part := load / cap
+			var grip := load * mu * (1.0 - SENS * (part - LOAD_REF)) * (1.0 - GRIP_HEAT * heat)
+			var stiff := cap * S1 * low * sin(S2 * atan(pow(part / S3, S4))) / (1.0 + SOFT_HEAT * heat)
+			var best := STEEP * grip / stiff
+			var c := cos_steer if fore else 1.0
+			var d := sin_steer if fore else 0.0
+			var hx := vx - r * right * wide / 2.0
+			var hy := vy + far_ahead * r
+			var along := hx * c + hy * d
+			var across := hy * c - hx * d
+			var wheel := s[6 + i]
+			var sx := wheel - along
+			var sy := -across
+			var sliding := sqrt(sx * sx + sy * sy)
+			var going := sqrt(along * along + across * across)
+			var st := s[10 + i]
+			var sc := s[14 + i]
+			st += dt * (sx - going * st) / RELAX_ALONG
+			sc += dt * (sy - going * sc) / RELAX_ACROSS
+			var far := sqrt(st * st + sc * sc)
+			var limit := best + (1.0 - best) * minf(sliding / 1.5, 1.0) + maxf(sliding / 1.5 - 1.0, 0.0)
+			if far > limit:
+				st *= limit / far
+				sc *= limit / far
+			s[10 + i] = st
+			s[14 + i] = sc
+			var sl := st / best * ALONG
+			var tl := sc / best
+			var used := sqrt(sl * sl + tl * tl + 1e-8)
+			var x := B * used
+			var hold := grip * sin(C * atan(x - E * (x - atan(x)))) / used
+			var soft := 1250.0 * maxf(0.0, 1.0 - going / 0.6)
+			var tx := hold * sl + soft * sx
+			var ty := hold * tl + soft * sy
+			var whole := sqrt(tx * tx + ty * ty)
+			if whole > grip:
+				tx *= grip / whole
+				ty *= grip / whole
+				whole = grip
+			var rubbed := whole * sliding
+			var inner := s[44 + i]
+			var inward := INWARD_W * (skin - inner)
+			s[36 + i] += dt * rubbed
+			s[40 + i] = skin + dt * (INTO * rubbed / tread - inward - COOL_W * (skin - air)) / SKIN_J
+			s[44 + i] = inner + dt * (ROLLING * load * absf(wheel) / tread + inward) / BODY_J
+			var kg := WHEEL_KG
+			var works := 0.0
+			var held := brake * brake_n * (bias if fore else 1.0 - bias) / 2.0
+			if not fore:
+				works = engine / 2.0 + (over if i == 2 else -over)
+				held += hand * HAND_BRAKE_N / 2.0
+				if in_gear:
+					kg += engine_kg * (gears[gear] / gears[1]) * (gears[gear] / gears[1])
+			var free := wheel + dt * (works - tx) / kg
+			var stops := dt * held / kg
+			s[6 + i] = 0.0 if absf(free) <= stops else free - signf(free) * stops
+			var px := tx * c - ty * d
+			var py := tx * d + ty * c
+			push_x += px
+			push_y += py
+			spin += far_ahead * py - right * wide / 2.0 * px
+			load_n[i] = load
+			rub[i] = used
+		var speed := sqrt(vx * vx + vy * vy)
+		var rolls := (ROLLING_G * weight * minf(speed / 0.1, 1.0) + 0.42 * speed * speed) / maxf(speed, 0.1)
+		var fx := push_x - rolls * vx - weight * up * cos(psi - uphill)
+		var fy := push_y - rolls * vy + weight * up * sin(psi - uphill)
+		s[22] += (push_x / weight - s[22]) * dt / 0.01
+		s[23] += (push_y / weight - s[23]) * dt / 0.01
+		s[19] += dt * (-s[22] * weight * cg * (1.0 - straight) - on_p) / i_p
+		s[21] += dt * ((s[23] + s[20]) * weight * arm - on_r) / i_r
+		s[18] += dt * s[19]
+		s[20] += dt * s[21]
+		s[3] += dt * (fx / mass + vy * r)
+		s[4] += dt * (fy / mass - vx * r)
+		s[5] += dt * spin / (inertia * mass)
+		s[0] += dt * (vx * cos(psi) - vy * sin(psi))
+		s[1] += dt * (vx * sin(psi) + vy * cos(psi))
+		s[2] += dt * r
+		s[30] += dt
+		if s[33] > 0.0:
+			rpm = s[31]
+	z = s
+
+
+## The barrier gives way to nobody, and it rubs (knocks.wall). -> how much speed the hardest corner got from it, m/s
+func meet_wall(road: NoteRoad, near_m: float) -> float:
+	var hit := 0.0
+	var inertia := _p[10]
+	for corner in CORNERS:
+		var p := corner.rotated(z[HEADING])
+		var there := road.find(z[X] + p.x, z[Y] + p.y, 0.0, near_m)
+		var deep := absf(there.y) - road.width_at(there.x) / 2.0
+		if deep <= 0.0:
+			continue
+		var h := road.heading_at(there.x)
+		var t := Vector2(cos(h), sin(h))
+		var n := Vector2(-t.y, t.x) * -signf(there.y)
+		var v := Vector2(z[AHEAD], z[ACROSS]).rotated(z[HEADING])
+		var u := v + z[TURNING] * Vector2(-p.y, p.x)
+		var xn := p.cross(n)
+		var xt := p.cross(t)
+		z[X] += n.x * deep
+		z[Y] += n.y * deep
+		if u.dot(n) < 0.0:
+			var blow := -(1.0 + WALL_BACK) * u.dot(n) / (1.0 + xn * xn / inertia)
+			var rubs := -signf(u.dot(t)) * minf(RUB * blow, absf(u.dot(t)) / (1.0 + xt * xt / inertia))
+			v = (v + blow * n + rubs * t).rotated(-z[HEADING])
+			z[AHEAD] = v.x
+			z[ACROSS] = v.y
+			z[TURNING] += (blow * xn + rubs * xt) / inertia
+			hit = maxf(hit, blow)
+	return hit

@@ -47,6 +47,8 @@ const LOAD_TRANSFER_LAG: float = 9.0        # the body takes a moment to lean
 const YAW_INERTIA_PER_KG: float = 1.55      # solid box, m*(w²+l²)/12
 const BODY_HALF_WIDTH: float = 0.82
 const BODY_HALF_LENGTH: float = 2.01
+const REAL_RIDE_M: float = 0.515            # from the road to the origin of the body: where the old springs hold it
+const REAL_SMOKE_RUB: float = 1.6           # 1 = all static friction is used
 
 # Barriers: a rub costs a little, a real hit costs the corner.
 const WALL_RUB_SPEED_MPS: float = 1.4       # outward speed up to which it is only a scrape
@@ -127,6 +129,9 @@ var last_wall_impact_mps: float = 0.0
 var is_touching_wall: bool = false
 var _wall_cooldown: float = 0.0
 var _spark_particles: GPUParticles3D = null
+var note_driver: NoteDriver = null          # set: this car is the new one (RealCar), and everything below that pushes it is asleep
+var _real_spin: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+var wheel_rub: PackedFloat32Array = PackedFloat32Array()   # for CarSenses, only the new car knows it
 
 
 func setup(slot: int, driver: DriverProfile, spec: VehicleSpec, query: TrackQueryService, wear_mult: float = 1.0) -> void:
@@ -137,6 +142,11 @@ func setup(slot: int, driver: DriverProfile, spec: VehicleSpec, query: TrackQuer
 	track_query = query
 	wear_multiplier = wear_mult
 
+	note_driver = null
+	wheel_rub = PackedFloat32Array()
+	gravity_scale = 1.0
+	collision_layer = 1
+	collision_mask = 1
 	mass = spec.mass_kg
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0.0, -0.32, 0.0)
@@ -369,6 +379,9 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_sim_time += delta
+	if note_driver != null:
+		_follow_real_car(delta)
+		return
 
 	# Update track projection metadata
 	var proj := track_query.project_world_point(global_position, track_progress_m)
@@ -640,6 +653,103 @@ func _physics_process(delta: float) -> void:
 	_apply_wall_contact(delta, road_half_w, road_right)
 
 	_update_visuals(delta, forward_speed, lateral_speed)
+
+
+## From now on the new physics drives this car, by these notes. Until setup() is called again.
+func become_real(notes: RoadNotes) -> void:
+	note_driver = NoteDriver.new(notes, track_query)
+	place_on_track(note_driver.at_m, note_driver.lat_m)
+	gravity_scale = 0.0
+	collision_layer = 0          # its barrier is NoteDriver's, and there is nobody else on the road
+	collision_mask = 0
+	linear_damp = 0.0
+	center_of_mass = Vector3.ZERO
+	wheel_rub.resize(4)
+	restart_real()
+
+
+func restart_real() -> void:
+	note_driver.stand()
+	place_on_track(note_driver.at_m, note_driver.lat_m)
+	global_transform = _get_real_place()
+	reset_physics_interpolation()
+
+
+## Where the flat world of the new physics lies on the mountain.
+func _get_real_place() -> Transform3D:
+	var z := note_driver.car.z
+	var place := note_driver.road.find_smooth(z[RealCar.X], z[RealCar.Y], z[RealCar.HEADING], note_driver.at_m)
+	var ahead := track_query.tangent_at(place.x)
+	var right := ahead.cross(Vector3.UP).normalized()
+	var up := right.cross(ahead)
+	var turned := Basis(right, up, -ahead).rotated(up, -place.z)
+	return Transform3D(turned, track_query.smooth_point_at(place.x, place.y) + up * REAL_RIDE_M)
+
+
+## The new car has worked out where it is at the end of this tick; the body gets the speed that takes it there.
+func _follow_real_car(delta: float) -> void:
+	var car := note_driver.car
+	if not race_frozen:
+		if note_driver.is_over():      # the road ends here: once more from the grid
+			restart_real()
+			linear_velocity = Vector3.ZERO
+			angular_velocity = Vector3.ZERO
+			return
+		note_driver.tick(delta)
+	var place := _get_real_place()
+	linear_velocity = (place.origin - global_position) / delta
+	var turn := (place.basis * global_transform.basis.inverse()).orthonormalized().get_rotation_quaternion()
+	if turn.w < 0.0:
+		turn = -turn
+	angular_velocity = turn.get_axis() * turn.get_angle() / delta if turn.get_angle() > 1e-6 else Vector3.ZERO
+
+	track_progress_m = note_driver.at_m
+	lateral_offset_m = note_driver.lat_m
+	var sample := track_query.sample_at(track_progress_m)
+	current_curvature = track_query.curvature_at(track_progress_m)
+	current_slope = float(sample["slope"])
+	road_slope = current_slope
+	current_sector = sample["sector"]
+	heading_error_deg = absf(rad_to_deg(note_driver.direction_rad))
+	speed_mps = car.get_speed() if not race_frozen else 0.0
+	speed_kmh = speed_mps * 3.6
+	forward_speed_mps = car.z[RealCar.AHEAD]
+	slip_angle_deg = rad_to_deg(car.get_angle())
+	is_drifting = absf(slip_angle_deg) > 11.0 and speed_kmh > 30.0
+	throttle_input = car.z[RealCar.GAS]
+	brake_input = car.z[RealCar.BRAKE]
+	handbrake_input = car.z[RealCar.HAND_BRAKE] > 0.1
+	steer_input = car.z[RealCar.STEER] / deg_to_rad(MAX_STEER_DEG)
+	drivetrain.current_gear = int(car.z[RealCar.GEAR]) + 1
+	drivetrain.current_rpm = car.rpm
+	drivetrain._shift_cooldown = maxf(car.z[RealCar.NO_DRIVE], 0.0)
+	for wheel in range(4):
+		wheel_rub[wheel] = car.rub[wheel]
+		_wheel_rays[wheel].force_raycast_update()
+
+	_wall_cooldown = maxf(0.0, _wall_cooldown - delta)
+	is_touching_wall = note_driver.wall_mps > 0.0
+	if note_driver.wall_mps > WALL_RUB_SPEED_MPS and _wall_cooldown <= 0.0:
+		wall_hits += 1
+		last_wall_impact_mps = note_driver.wall_mps
+		_wall_cooldown = 0.8
+	_update_visuals(delta, forward_speed_mps, 0.0)
+	_show_real_body(delta)
+
+
+## Every wheel turns as fast as it really does and stays on the road while the body nods and leans above it.
+func _show_real_body(delta: float) -> void:
+	var z := note_driver.car.z
+	var nod := -z[RealCar.NOSE]
+	var lean := z[RealCar.LEAN]
+	_visual_chassis.rotation = Vector3(nod, 0.0, lean)
+	for i in range(_wheel_pivots.size()):
+		var pivot := _wheel_pivots[i]
+		pivot.position.y = WHEEL_RADIUS - REAL_RIDE_M - pivot.position.x * lean + pivot.position.z * nod
+		_real_spin[i] = fposmod(_real_spin[i] + z[RealCar.WHEEL + i] / WHEEL_RADIUS * delta, TAU)
+		_wheel_spinners[i].rotation.x = -_real_spin[i]
+	for i in range(_smoke_particles.size()):      # rubber that slides for good smokes, each side for itself
+		_smoke_particles[i].emitting = speed_mps > 2.0 and note_driver.car.rub[2 + i] > REAL_SMOKE_RUB
 
 
 func _show_brake_lamps() -> void:

@@ -4,11 +4,10 @@ extends RefCounted
 ## Everything sound and pictures want to know about a car, asked in one place. When the physics of the car changes, this
 ## is the only file of `src/effects` that has to follow.
 ##
-## The coming physics (tools/test_car.py) knows every wheel by itself. If the vehicle gets
-##   var wheel_rub: PackedFloat32Array      front left, front right, rear left, rear right; the "rub" of test_car.py:
-##                                          how hard the contact patch works, 1.0 = all static friction is used
-## then marks and squeal follow it, and a wheel that locks or spins straight on is seen and heard as well.
-## Until then it is worked out from how far the wheel points away from where it goes.
+## The new car (RealCar) knows every wheel by itself: TougeVehicle.wheel_rub (front left, front right, rear left, rear right;
+## how hard the contact patch works, 1.0 = all static friction is used). Marks and squeal follow it, a wheel that locks or spins
+## straight on is seen and heard as well. The old one leaves it empty: there it is worked out from how far the wheel points
+## away from where it goes.
 
 const PAINTS_FROM: float = 0.72            # rub: here a tire begins to leave rubber ...
 const PAINTS_FULL: float = 1.65            # ... and here it slides for good
@@ -39,9 +38,8 @@ static func get_road_up(car: TougeVehicle, wheel: int) -> Vector3:
 
 ## How hard the tire works: 1.0 = as much as it can hold, more = it slides.
 static func get_rub(car: TougeVehicle, wheel: int) -> float:
-	var own: Variant = car.get(&"wheel_rub")
-	if own is PackedFloat32Array and (own as PackedFloat32Array).size() > wheel:
-		return (own as PackedFloat32Array)[wheel]
+	if car.wheel_rub.size() > wheel:
+		return car.wheel_rub[wheel]
 	var turned := car.global_transform.basis
 	if wheel < 2:
 		turned = turned.rotated(turned.y.normalized(), -car.steer_input * deg_to_rad(TougeVehicle.MAX_STEER_DEG))

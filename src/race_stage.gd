@@ -1,6 +1,8 @@
 class_name RaceStage
 extends Node3D
 
+const TEST_DRIVE: String = "res://resources/notes/irohazaka_dh_ae86.tres"
+
 var track_builder: TougeTrackBuilder = null
 var track_query: TrackQueryService = null
 var vehicle_a: TougeVehicle = null
@@ -12,6 +14,7 @@ var stats_tracker: RaceStatsTracker = null
 var broadcast_director: BroadcastDirector = null
 var effects: RaceEffects = null
 var hud: SpectatorHUD = null
+var test_hud: TestDriveHud = null
 var game_flow: GameFlowController = null
 var active_camera: Camera3D = null
 var moon_light: DirectionalLight3D = null
@@ -161,6 +164,14 @@ func _setup_entities() -> void:
 	game_flow.back_to_hub_requested.connect(_on_back_to_hub)
 	add_child(game_flow)
 
+	game_flow.test_drive_requested.connect(func() -> void: start_test_drive(TEST_DRIVE))
+
+	test_hud = TestDriveHud.new()
+	test_hud.name = "TestDriveHud"
+	test_hud.again_pressed.connect(func() -> void: start_test_drive(TEST_DRIVE))
+	test_hud.back_pressed.connect(_on_back_to_hub)
+	add_child(test_hud)
+
 	EventBus.race_finished.connect(_on_race_finished)
 
 
@@ -175,6 +186,7 @@ func _stage_default_showcase() -> void:
 func stage_matchup_preview(driver_a: DriverProfile, driver_b: DriverProfile, rule: RaceRule) -> void:
 	# A match left mid-way must not keep running (and scoring) behind the menus.
 	rule_controller.abort_match()
+	_leave_test_drive()
 	SimClock.reset_immediate()
 	_current_driver_a = driver_a
 	_current_driver_b = driver_b
@@ -220,6 +232,7 @@ func start_race(
 	seed_value: int = -1,
 	allow_final_gamble: bool = true
 ) -> void:
+	_leave_test_drive()
 	SimClock.reset_immediate()
 	_current_driver_a = driver_a
 	_current_driver_b = driver_b
@@ -259,6 +272,49 @@ func start_race(
 	game_flow.enter_grid_intro()
 	Jukebox.play(WorldSim.track_data.track_id)
 	EventBus.race_started.emit(rule, WorldSim.track_data, driver_a, driver_b)
+
+
+## The new physics, one car alone: Takumi's AE86 by the notes of this road. No race, no rules, nothing is remembered.
+func start_test_drive(notes_path: String) -> void:
+	var notes := load(notes_path) as RoadNotes
+	var driver := WorldSim.drivers[0]
+	for each in WorldSim.drivers:
+		if each.default_vehicle_id == notes.vehicle_id:
+			driver = each
+	rule_controller.abort_match()
+	SimClock.reset_immediate()
+	use_track(WorldSim.get_track_by_id(notes.track_id))
+	track_query.set_direction(notes.direction as RaceRule.Direction)
+	var spec := WorldSim.get_vehicle_by_id(notes.vehicle_id)
+	vehicle_a.setup(0, driver, spec, track_query)
+	vehicle_b.setup(1, driver, spec, track_query)
+	vehicle_a.become_real(notes)
+	vehicle_a.race_frozen = false
+	# The other one is needed by nobody here: out of sight and hearing, asleep.
+	vehicle_b.visible = false
+	vehicle_b.race_frozen = false
+	vehicle_b.freeze = true
+	vehicle_b.process_mode = Node.PROCESS_MODE_DISABLED
+	vehicle_b.global_position = Vector3(0.0, -3000.0, 0.0)
+	ThermalGovernor.register_stage_targets(moon_light, world_env, vehicle_a.get_smoke_particles())
+	broadcast_director.setup(active_camera, vehicle_a, vehicle_a, track_builder, track_query)
+	broadcast_director.set_mode(BroadcastDirector.CameraMode.AUTO)
+	broadcast_director.current_shot = BroadcastDirector.CameraMode.CHASE
+	effects.setup(vehicle_a, vehicle_b, active_camera, notes.track_id)
+	effects.set_running(true)
+	hud.set_hud_active(false)
+	game_flow.enter_test_drive()
+	test_hud.watch(vehicle_a, broadcast_director)
+	Jukebox.play(notes.track_id)
+
+
+func _leave_test_drive() -> void:
+	if test_hud == null or not test_hud.visible:
+		return
+	test_hud.visible = false
+	vehicle_b.visible = true
+	vehicle_b.freeze = false
+	vehicle_b.process_mode = Node.PROCESS_MODE_INHERIT
 
 
 func _process(_delta: float) -> void:

@@ -1,6 +1,7 @@
 # The new physics
 
-Built outside the game, link by link: tire, car, best lap, driver, wear, pressure, fights, then into the game. The game still has the OLD physics.
+Built outside the game, link by link: tire, car, best lap, driver, wear, pressure, fights, then into the game. Races still have the OLD physics; the new car can be watched
+alone (hub button, AE86 down Irohazaka).
 The person who owns this project judges by eye from films. Their word is the approval. Show them the bad versions too, never
 fix something quietly, never call something learned that they have not seen. Answer in plain Traditional Chinese.
 
@@ -27,7 +28,21 @@ Here:
 - `lap_new.py middle`: the notes, from nothing (about 6 minutes) -> `data/lap3/new_middle.pkl`. In git; make it anew when tire, car or road change
 - `really.py NAME memory=new_middle look=.1`: drives them -> `data/lap3/real_NAME.npy`. `compare.py new_middle NAME`: bend by bend
 - `really_film.py`, `film.sh`: a film of a drive
-Metre m of these programs is metre 700 + m of Irohazaka downhill: six hairpins, right and left in turn, so **the outside of one hairpin is
+
+Into the game (about ten minutes for a road, on four cores):
+1. `notes.py irohazaka_dh .85 1.3 .4`: the fastest lap of the whole road, front tires at 85 % of their best slide at most, rear at 130 % -> `data/notes/`
+2. `../export_notes.py fight_school/data/notes/irohazaka_dh_0.85_1.3.pkl` (from `tools/`): works out how hands and feet answer small errors
+   (`../follow.py`), drives it from the grid once and writes `resources/notes/*.tres`. Then `tests/real_car_test.tscn`
+
+   Use CLEAR .4: with .2 he touches the barrier in the fast S at 1250 m. AE86 down Irohazaka: notes 260.2 s, driven 262.3 s, no barrier.
+   Knocked 30 cm aside or 3.6 km/h too fast or slow in 164 places: never lost it, touched the barrier twice
+
+What did not work: following the fastest lap at 100 % (spins in the hairpin after the first fast bends, also when the lap only reckons with 97 or 93 %
+of the grip: then the car hangs out less than the notes say and is never where they want it); following what `drive.py` really drove: its hands
+throw the wheel to full lock and back at 120 km/h (they still do with `04bff9a` of `claude/loving-pascal-gvsd3b`, which was meant to cure that).
+The price: this is a grip lap. The tail hangs out 7 degrees at most in the notes, 5 as driven. Nobody has seen a drift of the new car in the game yet.
+
+Metre m of the older programs (`lap_new.py`, `really.py`, `compare.py`) is metre 700 + m of Irohazaka downhill: six hairpins, right and left in turn, so **the outside of one hairpin is
 the inside of the next**.
 
 ## What the old experiments showed
