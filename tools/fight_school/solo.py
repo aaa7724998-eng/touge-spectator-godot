@@ -67,19 +67,20 @@ if __name__=='__main__' and sys.argv[1]=='practise':
 XS=(0.,.5,1.,1.5,2.,3.,4.)
 def job(who,how,x,err,sd,grip=(1,)*4):
     P=json.load(open(W+'practised.json')); return (names(who,how),P[who][how],x,err,sd,grip)
+def had(tag): return pickle.load(open(W+tag+'.pkl','rb')) if os.path.exists(W+tag+'.pkl') else {}      # goes on where it was stopped
 def save(tag,D): pickle.dump(D,open(W+tag+'.pkl','wb'))
 def exam(p,N=12):      # half of the paces (0.5, 1.5, 3) were never practised, nor were the seeds
-    K=[(who,how,x,e,s) for s in range(101,101+N) for who in('four','grip') for how in PLAN for x in XS for e in(1,0) if not(how=='even' and x==0) and (e or s<103)]; D={}
+    K=[(who,how,x,e,s) for s in range(101,101+N) for who in('four','grip') for how in PLAN for x in XS for e in(1,0) if not(how=='even' and x==0) and (e or s<103)]; D=had('exam'); K=[k for k in K if k not in D]
     for k,r in zip(K,p.imap(lap,[job(*k) for k in K],chunksize=1)):
         D[k]=r[1:]
-        if len(D)%26==0: print(len(D),'of',len(K),flush=True); save('exam',D)
+        if len(D)%26==0: print(len(D),'done of these',len(K),flush=True); save('exam',D)
     save('exam',D)
 def more(p,N=8):      # another pace in every bend; and less grip in front or behind, with the hands learned on fresh tires
-    K=[(who,'wear','mix',1,s) for s in range(201,201+N) for who in('four','grip')]+[(who,'wear',x,1,s,g) for s in range(101,101+N) for who in('four','grip') for x in(0.,2.) for g in((1,1,.97,.97),(1,1,.94,.94),(1,1,.9,.9),(.94,.94,1,1))]; D={}
+    K=[(who,'wear','mix',1,s) for s in range(201,201+N) for who in('four','grip')]+[(who,'wear',x,1,s,g) for s in range(101,101+N) for who in('four','grip') for x in(0.,2.) for g in((1,1,.97,.97),(1,1,.94,.94),(1,1,.9,.9),(.94,.94,1,1))]; D=had('more'); K=[k for k in K if k not in D]
     J=[job(*k[:2],list(np.random.default_rng(k[4]).random(6)*4),*k[3:]) if k[2]=='mix' else job(*k) for k in K]
     for k,r in zip(K,p.imap(lap,J,chunksize=1)):
         D[k]=r[1:]
-        if len(D)%16==0: print(len(D),'of',len(K),flush=True); save('more',D)
+        if len(D)%16==0: print(len(D),'done of these',len(K),flush=True); save('more',D)
     save('more',D)
 if __name__=='__main__' and sys.argv[1] in('exam','more'):
     save_all()

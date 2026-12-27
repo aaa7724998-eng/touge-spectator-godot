@@ -7,9 +7,9 @@ def cell(who,how,x,e):
     if x==0: how='wear'
     return [D[k][0] for k in sorted(D) if k[:4]==(who,how,x,e)]
 def sums(who,how,x,e):
-    r=cell(who,how,x,e); t=np.array([q['T'] for q in r])-P[who]['fastest']; ok=np.isfinite(t); pp=[p for q in r for p in q['per']]; v=V[who+' down']; L=np.array([q['loss'] for q in r])[ok]; per=np.array([[p['t'] for p in q['per']] for q in r if all(q['per'])]); b=np.array([bad(p) for p in pp]).reshape(len(r),6)
+    r=cell(who,how,x,e); t=np.array([q['T'] for q in r])-P[who]['fastest']; ok=np.isfinite(t); pp=[p for q in r for p in q['per']]; v=V[who+' down']; L=np.array([q['loss'] for q in r])[ok]; per=np.array([[p['t'] for p in q['per']] for q in r if all(q['per'])]); seen=[q['per'][:next((k for k,p in enumerate(q['per']) if p is None),5)+1] for q in r]; b=[np.array([bad(p) for p in z]) for z in seen]
     f=lambda n,lim:sum(1 for p in pp if p and p[n]>=lim)
-    return dict(n=len(r),done=int(ok.sum()),t=t[ok].mean(),med=np.median(t[ok]),sd=t[ok].std(ddof=1) if ok.sum()>1 else 0.,L=L.mean(0),worth=(v['front']*L[:,:2].sum(1)+v['rear']*L[:,2:].sum(1)).mean(),lock=f('lock',.3),wide=f('off',1.),wall=f('wall',4.),none=sum(p is None for p in pp),bad=b.sum(),byrun=b.mean(1),load=np.mean([q['load'] for q in r],0),per=per.mean(0),slide=np.mean([sum(p['slide'] for p in q['per'] if p) for q in r]),four=np.mean([sum(p['four'] for p in q['per'] if p) for q in r]),tail=np.median([q['spin'] for q in r]))
+    return dict(n=len(r),done=int(ok.sum()),t=t[ok].mean(),med=np.median(t[ok]),sd=t[ok].std(ddof=1) if ok.sum()>1 else 0.,L=L.mean(0),worth=(v['front']*L[:,:2].sum(1)+v['rear']*L[:,2:].sum(1)).mean(),lock=f('lock',.3),wide=f('off',1.),wall=f('wall',4.),none=sum(z[-1] is None for z in seen),bad=sum(int(z.sum()) for z in b),bends=sum(map(len,b)),byrun=np.array([z.mean() for z in b]),load=np.mean([q['load'] for q in r],0),per=per.mean(0),slide=np.mean([sum(p['slide'] for p in q['per'] if p) for q in r]),four=np.mean([sum(p['four'] for p in q['per'] if p) for q in r]),tail=np.median([q['spin'] for q in r]))
 if __name__=='__main__':
     np.set_printoptions(precision=2,suppress=True,linewidth=200); R={(w,h,x,e):sums(w,h,x,e) for w in NAME for h in HOW for x in XS for e in(0,1)}
     for e in(0,1):
@@ -19,7 +19,11 @@ if __name__=='__main__':
             for x in XS:
                 for h in HOW:
                     if x==0 and h=='even': continue
-                    r=R[w,h,x,e]; o=R[w,'even',x,e]['worth']; print('%s %s asked %.1f | %d laps, round %d, slower %+.2f (median %+.2f, +-%.2f) | wear FL FR RL RR'%(w,h,x,r['n'],r['done'],r['t'],r['med'],r['sd']),r['L'].round(0),'worth %.0f%%'%(100*r['worth']/z['worth']),'| stood %d wide %d wall %d not through %d = bad bends %d of %d'%(r['lock'],r['wide'],r['wall'],r['none'],r['bad'],6*r['n']),'| rears sliding %.1f s, all four at the limit %.1f s'%(r['slide'],r['four']),'| extra per bend',(r['per']-z['per']).round(2))
+                    r=R[w,h,x,e]; o=R[w,'even',x,e]['worth']; print('%s %s asked %.1f | %d laps, round %d, slower %+.2f (median %+.2f, +-%.2f) | wear FL FR RL RR'%(w,h,x,r['n'],r['done'],r['t'],r['med'],r['sd']),r['L'].round(0),'worth %.0f%%'%(100*r['worth']/z['worth']),'| stood %d wide %d wall %d not through %d = bad bends %d of %d'%(r['lock'],r['wide'],r['wall'],r['none'],r['bad'],r['bends']),'| rears sliding %.1f s, all four at the limit %.1f s'%(r['slide'],r['four']),'| extra per bend',(r['per']-z['per']).round(2))
+    print('\nbad bends with errors, all paces from 0.5 to 4 together; and what went wrong with it: braking too late, or the foot too hard')
+    for w in NAME:
+        for h in HOW:
+            pp=[p for x in XS[1:] for q in cell(w,h,x,1) for p in q['per'] if p]; g=lambda c:'%.0f%% of %d'%(100*np.mean([bad(p) for p in pp if c(p)]),sum(map(bool,map(c,pp)))); print(w,h,'brakes >4 m late',g(lambda p:p['late']>4),'| 0-4 m late',g(lambda p:0<p['late']<=4),'| early',g(lambda p:p['late']<=0),'|| foot >8% weak',g(lambda p:p['foot']<-.08),'| foot >8% hard',g(lambda p:p['foot']>.08))
     print('\nloads N',{w:R[w,'wear',0.,0]['load'].round(0) for w in NAME})
     for w in NAME:      # same seeds against each other
         d=np.concatenate([R[w,'even',x,1]['byrun']-R[w,'wear',x,1]['byrun'] for x in XS[1:]]); print(w,'bad bends: even %.1f%%, saving %.1f%%, difference %.1f +- %.1f'%(100*np.mean([R[w,'even',x,1]['byrun'].mean() for x in XS[1:]]),100*np.mean([R[w,'wear',x,1]['byrun'].mean() for x in XS[1:]]),100*d.mean(),196*d.std(ddof=1)/len(d)**.5))
