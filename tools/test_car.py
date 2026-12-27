@@ -35,11 +35,11 @@ LOG_EVERY = 20                             # steps: a row every 10 ms
 
 def numbers(m, engine):
     s = fw.springs(m)
-    t = m.get("tire") or dict(cap=0.0, low=1.0, radius=fw.WHEEL_M, heat=1.0, cool=0.0)
+    t = m.get("tire") or dict(cap=0.0, low=1.0, radius=fw.WHEEL_M, tread=1.0)
     keys = [m["mass"], m["cg"], m["wheelbase"], m["front_weight"], m["track_f"], m["track_r"], m["roll"], m["mu"], m["load_sens"],
             m["front_rated"], m["rear_rated"], m["peak"], m["full"], m["kinetic"], m["brake"], m["bias"], m["inertia"], m["lsd"],
             s["straight"], s["k_pitch"], s["c_pitch"], s["i_pitch"], s["k_roll"], s["c_roll"], s["i_roll"], s["arm"],
-            s["front_share"], s["centre_f"], s["centre_r"], engine["torque"], engine["idle"], engine["red"], engine["final"], t["cap"], t["low"], t["radius"], t["heat"], t["cool"], m.get("air", 20.0)]
+            s["front_share"], s["centre_f"], s["centre_r"], engine["torque"], engine["idle"], engine["red"], engine["final"], t["cap"], t["low"], t["radius"], t["tread"], m.get("air", 20.0)]
     return np.array(keys, dtype=float), np.array(engine["gears"], dtype=float), np.array(engine["curve"], dtype=float)
 
 
@@ -48,12 +48,12 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
     """One step of DT. z: x y heading, ahead, across, turning, 4 wheels, 4 stretched along, 4 across, nose, its speed, lean, its
     speed, g ahead, g sideways, steer, gas, brake, hand brake, gear, time without drive, time, revs of the engine, clutch pedal,
     clutch slips (1) or holds (0), how fast the wheel is steered, what the front tires do to it, 4 times what the tread lost,
-    4 times how warm the tire is (degrees C).
+    4 times how warm the skin of the tire is (degrees C), 4 times its body.
     hands: what the driver wants of steer, gas, brake, hand brake, clutch (1: pedal down), and how firmly the
     wheel is held: 0 lets go, 1 holds, 2 is a master (hands and feet are where he wants them, however hard the tires pull at the wheel), less than 0 is the old way, the hands decide and the tires have no say. grip_at: how good the road is under each wheel."""
     (mass, cg, base, fore_w, track_f, track_r, roll, mu, sens, rated_f, rated_r, peak, full, kinetic, brake_n, bias, inertia, lsd,
      straight, k_p, c_p, i_p, k_r, c_r, i_r, arm, front_share, centre_f, centre_r, torque, idle, red, final,
-     cap, low, radius, heat, cool, air) = p       # cap 0: the old, made up tire
+     cap, low, radius, tread, air) = p       # cap 0: the old, made up tire
     a, b, weight = base * (1 - fore_w), base * fore_w, mass * G
     if hands[5] >= 2:
         z[34] = min(max((hands[0] - z[24]) / .005, -MASTER_WHEEL), MASTER_WHEEL)
@@ -155,7 +155,8 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
             tx, ty = tx * grip / whole, ty * grip / whole
         rubbed = np.sqrt(tx * tx + ty * ty) * sliding
         z[36 + i] += DT * rubbed      # what the tread loses, J. Only counted: the grip does not know of it yet
-        z[40 + i] += DT * (tire.INTO * rubbed - cool * (z[40 + i] - air)) / heat
+        if cap > 0:
+            z[40 + i], z[44 + i] = tire.warm(z[40 + i], z[44 + i], rubbed, load * abs(z[6 + i]), air, tread, DT)
         # the wheel: what the engine and the road do to it, then the brake holds against that
         kg = fw.WHEEL_KG
         works = 0.0
@@ -203,10 +204,10 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
 class Car:
     def __init__(self, m, engine, kmh, gear=2, up=0.0):
         self.m, self.p, self.up = m, numbers(m, engine), up
-        self.z = np.zeros(44)
+        self.z = np.zeros(48)
         self.z[3] = self.z[6:10] = kmh / 3.6
         self.z[28] = gear - 1
-        self.z[40:44] = tire.WARM
+        self.z[40:48] = tire.WARM
         self.grip_at = np.ones(4)
         self.row, self.log, self.n = np.zeros(31), [], 0
 

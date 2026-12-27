@@ -6,14 +6,18 @@ shape      side force up to 28 degrees and braking up to 80 % slip of a 225/60R1
 load       same tire: twice the load, 12 % less grip per kilo
 stiffness  185/60R15 and 235/40R18, 500 to 8500 N (Honda: Toyoshima et al., JSME 2025, doi 10.1299/mej.25-00242, figure 11).
            Counted in what a tire may carry both are one curve, 1 % off. (The paper does not give the load index: 84 and 95 taken.)
-           How far a tire has to slide sideways for its best grip follows from this and is not typed in anywhere
+           How far a tire has to slide sideways for its best grip follows from this: 6 degrees for an AE86. Salaani measured 9.5
+           on his tire, which was a quarter softer than these two
 grip and width: only through the load a tire may carry. Car and Driver, one car, 195/65R15 to 225/45R17, both load index 91:
            +2 % on the skidpad; here 0. Wider is not simply more grip; it stays cooler
 heat       grip and stiffness: TUV Sued, 36 to 116 degrees C, and a 205/60R16 at Chalmers (master's thesis 2011:02, figures 18
-           to 22): 0.18 % of the grip per degree, both. Warming and cooling: rear tires, 275/35R18, of a real car drifting
-           on asphalt (Kobayashi, Weber, Gerdes, arXiv 2407.12989, table I), here by the size of the tread
+           to 22): 0.18 % of the grip per degree, both
+warming    two layers, a thin skin that warms at once and the body under it. Four numbers fitted to three measured curves: rear and
+           front tires of a real car drifting on asphalt (Kobayashi, Weber, Gerdes, arXiv 2407.12989, figure 4, 275/35R18) and
+           a tire on a test belt (Chalmers, figure 20): 2, 2.5 and 2 degrees off. A short spike of the front tires (61) is missed (48). Nothing is left over to test on
 not measured: mu, 1.0 for an AE86 on its own tires at 40 degrees (the owner's choice); below 36 degrees C grip stays as it is there;
-           rolling radius 0.97 of the free one; that heat goes with the size of the tread"""
+           rolling radius 0.97 of the free one; that heat goes with the size of the tread;
+           the air that day (25 taken); that on the test belt all the heat stays in the tire (on the road half of it, from the paper)"""
 import numba as nb
 import numpy as np
 
@@ -26,8 +30,9 @@ LOAD_REF = 3000.0 / CAP_REF
 S1, S2, S3, S4, LOW = 15.597, 3.409, 2.346, 0.998, 0.13      # stiffness: S1 sin(S2 atan((n / S3)^S4)) (60 / aspect)^LOW, n the share of the load it may carry
 WARM = 40.0                                 # degrees C at which everything above counts
 GRIP_HEAT, SOFT_HEAT, COLDEST = 0.0018, 0.0092, 36.0
-# one rear tire of the drifting car: J/K, W/K; half of what is rubbed away goes into the tire, half into the road
-HEAT_J, COOL_W, INTO = 4905.0 / 2, 762.0 / 2, 0.5
+# one tire of the drifting car. Skin and body: J/K; skin to body, skin to air: W/K; half of what is rubbed away goes into the tire;
+# rolling warms the body (0.01 of load times speed, same paper)
+SKIN_J, BODY_J, INWARD_W, COOL_W, INTO, ROLLING = 898.0, 12411.0, 438.0, 99.0, 0.5, 0.01
 TREAD_REF = 0.275 * (18 * 0.0254 + 2 * 0.275 * 0.35)
 LOAD_KG = {79: 437, 80: 450, 81: 462, 82: 475, 83: 487, 84: 500, 85: 515, 86: 530, 87: 545, 88: 560, 89: 580, 90: 600, 91: 615, 92: 630,
            93: 650, 94: 670, 95: 690, 96: 710, 97: 730, 98: 750}
@@ -53,6 +58,14 @@ def stiff(load, cap, low, warmth):
     return cap * S1 * low * np.sin(S2 * np.arctan((n / S3) ** S4)) / (1 + SOFT_HEAT * (max(warmth, COLDEST) - WARM))
 
 
+@nb.njit(cache=True)
+def warm(skin, body, rubbed, rolled, air, tread, dt):
+    """Both temperatures dt later. rubbed: W lost by sliding; rolled: N times m/s; tread: its size, see size()."""
+    inward = INWARD_W * (skin - body)
+    return (skin + dt * (INTO * rubbed / tread - inward - COOL_W * (skin - air)) / SKIN_J,
+            body + dt * (ROLLING * rolled / tread + inward) / BODY_J)
+
+
 def share_ca(rub):
     import casadi as ca
     x = B * rub
@@ -71,7 +84,7 @@ def size(name="185/60R14", index=82):
     wide, aspect, rim = int(wide) / 1000, int(aspect), int(rim) * 0.0254
     across = rim + 2 * wide * aspect / 100
     tread = wide * across / TREAD_REF
-    return dict(name=name, cap=LOAD_KG[index] * 9.81, low=(60 / aspect) ** LOW, radius=0.97 * across / 2, heat=HEAT_J * tread, cool=COOL_W * tread)
+    return dict(name=name, cap=LOAD_KG[index] * 9.81, low=(60 / aspect) ** LOW, radius=0.97 * across / 2, tread=tread)
 
 
 def put_on(m, name="185/60R14", index=82, mu=1.0, air=20.0):
