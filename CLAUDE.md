@@ -51,7 +51,8 @@ Tire, car, best lap, driver, wear, pressure, fights: one link at a time, every n
 `tools/fight_school/SOURCES.md`, and the owner approves a link before the next one starts.
 - Link 1, the tire (`tools/tire.py`: curve, width, size, heat): **approved by the owner on 2026-12-27. Do not change it without asking.**
 - Link 2, the car (`tools/car.py`, `tools/fight_school/car_check.py`: a factory AE86 against a road test of 1984): **approved by the owner on 2026-12-27. Do not change it without asking.**
-- Link 3, the best lap: in progress
+- Link 3, the best lap (`tools/best_lap.py`) and the real drive (`tools/drive.py`): in progress. Both written new on links 1 and 2,
+  nothing taken over from the old laps; the driver looks at the road and decides, never follows a learned line
 
 ## Where balance lives
 - `tools/draw_road.py`: the outlines of the passes. Akina (7552 m), Akagi (5804 m) and Irohazaka (5130 m) are traced from
