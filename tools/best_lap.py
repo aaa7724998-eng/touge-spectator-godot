@@ -92,10 +92,11 @@ def model(m, e, feels=False):
     return ca.Function("f", [X, U, k, up, ratio, clutch] + ([slip] if feels else []), [dx, ds, ca.vertcat(*faster), g_is, ca.vertcat(*fills), ca.vertcat(*rubbed)])
 
 
-def solve(car, guess, gear, clutch, step=2.0, clear=CLEAR, start=12.0, tries=600, calm=0.0, seconds=1500., show=False, hang=None, hand_brake=True, full=None):
+def solve(car, guess, gear, clutch, step=2.0, clear=CLEAR, start=12.0, tries=600, calm=0.0, seconds=1500., show=False, hang=None, hand_brake=True, full=None, slides=None):
     """car: model, engine, curv, slope, width (one value every step m). guess: (states, hands). gear, clutch: one per place. hang: this much
     tail out at least (radians, + to the left), only to begin the search somewhere else.
-    hand_brake: may they use it? full: how hard the front and the rear tires may work at most, 1 is where they hold best"""
+    hand_brake: may they use it? full: how hard the front and the rear tires may work at most, 1 is where they hold best
+    slides: (from, to, how much) places where the outer rear tire works at least that hard: a drift"""
     k = np.convolve(np.pad(np.array(car["curv"], float), 2, "edge"), np.ones(5) / 5, "valid") if car.get("soften", True) else np.array(car["curv"], float)
     up, half, n = np.array(car["slope"], float), np.array(car["width"], float) / 2 - clear - body.HALF_WIDTH, len(k)
     m, e = car["model"], car["engine"]
@@ -121,6 +122,9 @@ def solve(car, guess, gear, clutch, step=2.0, clear=CLEAR, start=12.0, tries=600
     if not hand_brake:
         o.subject_to(ca.vec(U[3, :]) == 0)
     o.subject_to(o.bounded(-1.02, ca.vec(U[4:8, :]), 3))
+    if slides is not None:
+        i, j, least = slides
+        o.subject_to(works[2 if car['curv'][(i + j) // 2] > 0 else 3, i:j].T >= least)
     if full is not None:
         o.subject_to(ca.vec(works[:2, 1:]) <= full[0])
         o.subject_to(ca.vec(works[2:, 1:]) <= full[1])

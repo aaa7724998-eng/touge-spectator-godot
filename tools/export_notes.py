@@ -1,5 +1,5 @@
 """Notes for the game: works out the answers to small errors (follow.py), drives them once and writes resources/notes/ROAD_CAR.tres.
-python3 tools/export_notes.py fight_school/data/notes/irohazaka_dh_0.85_1.1.pkl"""
+python3 tools/export_notes.py fight_school/data/notes/irohazaka_dh_0.85_1.1.pkl [NAME]   NAME: beside the others, as ROAD_CAR_NAME.tres"""
 import os, pickle, sys
 import numpy as np
 import drive as dr, follow as fo
@@ -25,13 +25,16 @@ if __name__ == '__main__':
     lap = pickle.load(open(sys.argv[1], 'rb'))
     m, e = dr.ae86()
     D = fo.Drive(lap, dr.Road(lap['road'], 0., 1e6), m, e)
-    D.learn()
+    if 'K' in lap:               # drift.py brings its own answers
+        D.K = lap['K']
+    else:
+        D.learn()
     o = D.run(standing=True)
     tell(D, o)
     p, g, c = D.car
     track, way = lap['road'].rsplit('_', 1)
     full = lambda a: ', '.join(repr(float(x)) for x in np.asarray(a).ravel())
-    out = os.path.join(HERE, '../resources/notes/%s_ae86.tres' % lap['road'])
+    out = os.path.join(HERE, '../resources/notes/%s_ae86%s.tres' % (lap['road'], '_' + sys.argv[2] if len(sys.argv) > 2 else ''))
     os.makedirs(os.path.dirname(out), exist_ok=True)
     open(out, 'w').write('''[gd_resource type="Resource" script_class="RoadNotes" load_steps=2 format=3]
 
@@ -52,6 +55,6 @@ rows = PackedFloat32Array(%s)
 answers = PackedFloat32Array(%s)
 ''' % (track, 0 if way == 'dh' else 1, D.first, lap['t'][-1], full(p), full(g), full(c[0]), full(c[1]), pack(D.N), pack(D.K)))
     # the same drive for tests/real_car_test.tscn: a row every half second
-    if track == 'irohazaka':
+    if track == 'irohazaka' and len(sys.argv) == 2:
         np.savetxt(os.path.join(HERE, '../tests/real_drive.txt'), o[59::60, :7], fmt='%.8g', delimiter=',', header='time,metres,speed,angle,turning,right,direction', comments='')
     print(out, os.path.getsize(out) // 1024, 'kB')

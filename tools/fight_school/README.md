@@ -67,3 +67,22 @@ tire and old laps, none of it was approved, and the owner wants nothing taken ov
 - A driver who knows that tires wear beats one who does not, by 2 to 4 s over the whole pass (20 % of the grip per 1000 kJ)
 - How far a good driver's braking point wanders has no source. With 4 m and 8 % of the pedal hardly anybody reached the bottom
 - Hands learned on one car are worth nothing on another: change the car and everything learned has to be made again
+
+## One hairpin in a drift (`drift.py`, step 1 of 4; waiting for the owner to look)
+Irohazaka down, the right hairpin at 730 m, from 660 to 810 m, driven by the driver of the game with other notes:
+
+| | time | tail in the bend | nudged 128 times |
+|---|---|---|---|
+| grip (the notes of link 3) | 8.54 s | 0 to 2 degrees | lost 0, barrier 1 |
+| `hairpin_730`: outer rear at least 150 % | 8.77 s | 3 to 7 degrees | lost 0, barrier 7 |
+| `hairpin_730_wide`: at least 200 % | 8.98 s | 5 to 8 degrees | lost 0, barrier 9 (its way out is not worked out to the end) |
+
+- Slower than grip here, on this car, with these tires. The further out, the slower
+- Trying blindly (CMA-ES on hands and feet) finds drifts nobody can hold: one hit the barrier when the same drive was worked out in finer steps.
+  Asking the car at every tick what a little more would change (iLQR) is quicker and says how to hold it. It does need a drift to begin with
+- The front tires past their best (147 %) hold a drift too, but then more wheel turns the car less and it cannot be saved. Front at most 88 %, rear past
+  100 %: only then could it be nudged. At 97 % it was still lost now and then
+- The answers of `follow.py` (a car set down on the road, 2 m at a time) are wrong for a sliding car; `drift.answers()` takes them from the drift
+- Notes every 2 m are coarser than the drift. `practise()` writes what hands and foot add every time into the notes
+- `showreel.tscn -- --drive --notes=irohazaka_dh_ae86_drift` films it; the button in the game still drives the grip notes
+- Left: the brake drift, the flick and the hand brake (step 2), linked hairpins (3), the whole road (4)
