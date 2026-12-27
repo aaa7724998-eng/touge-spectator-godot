@@ -11,10 +11,10 @@ def sep(x,y,p,X,Y,Q):
 @nb.njit(cache=True)
 def guess(s,v,la,cx,cy,h,k,F,secs):
     """Where the driver behind thinks the car ahead will be: on the usual line, as much slower as it is now."""
-    M=int(secs/DP)+3; P=np.zeros((M,5)); i=min(int(s),777); t=s-i; ratio=min(max(v/(F[0,i]+t*(F[0,i+1]-F[0,i])),.5),1.1); d=la-(F[3,i]+t*(F[3,i+1]-F[3,i]))
+    M=int(secs/DP)+3; P=np.zeros((M,5)); i=min(int(s),len(k)-3); t=s-i; ratio=min(max(v/(F[0,i]+t*(F[0,i+1]-F[0,i])),.5),1.1); d=la-(F[3,i]+t*(F[3,i+1]-F[3,i]))
     for m in range(M):
-        i=min(int(s),777); t=min(s-i,1.); l=F[3,i]+t*(F[3,i+1]-F[3,i])+d*np.exp(-m*DP/1.5); hd=h[i]+t*(h[i+1]-h[i]); x=cx[i]+t*(cx[i+1]-cx[i]); y=cy[i]+t*(cy[i+1]-cy[i]); w=(F[0,i]+t*(F[0,i+1]-F[0,i]))*ratio
-        P[m]=np.array([x-l*np.sin(hd),y+l*np.cos(hd),hd+F[4,i]+t*(F[4,i+1]-F[4,i]),s,w]); s=min(s+w*DP/2/(1-l*k[i]),778.)
+        i=min(int(s),len(k)-3); t=min(s-i,1.); l=F[3,i]+t*(F[3,i+1]-F[3,i])+d*np.exp(-m*DP/1.5); hd=h[i]+t*(h[i+1]-h[i]); x=cx[i]+t*(cx[i+1]-cx[i]); y=cy[i]+t*(cy[i+1]-cy[i]); w=(F[0,i]+t*(F[0,i+1]-F[0,i]))*ratio
+        P[m]=np.array([x-l*np.sin(hd),y+l*np.cos(hd),hd+F[4,i]+t*(F[4,i+1]-F[4,i]),s,w]); s=min(s+w*DP/2/(1-l*k[i]),len(k)-2.)
     return P
 @nb.njit(cache=True)
 def go2(z,j,secs,p,gears,curve,ga,cx,cy,h,k,up,W,F,K,off,lead,row,out,no,every,wt,P,follow,near):

@@ -8,7 +8,7 @@ def go3(z,j,t0,secs,p,gears,curve,ga,cx,cy,h,k,up,W,F,K,off,row,out,no,every,wt,
         tn=t0+n*DT
         if n%8==0:
             j,s,f=look_(z,cx,cy,h,k,j)
-            if s>=777: break
+            if s>=len(k)-3: break
             q=tn/DP; m=min(int(q),len(P)-2); q=min(q-m,1.); L=P[m]+q*(P[m+1]-P[m]); adv=2*(s-L[3])
             if side!=0 and since<0 and adv>-3.3: since=tn
             if since>=0:
@@ -38,7 +38,7 @@ def go3(z,j,t0,secs,p,gears,curve,ga,cx,cy,h,k,up,W,F,K,off,row,out,no,every,wt,
         tc.step(z,np.array([st-(z[35]-tc.STEER_DAMP*z[34])/2500,min(max(pe,0.),1.),min(max(-pe,0.),1.),0.,0.,1.]),p,gears,curve,ga,up[i],row,h[i])
         if every and (n0+n)%every==0 and no<len(out): out[no,:31]=row; out[no,31]=s; out[no,32]=f[3]; no+=1
     if follow and adv<0: bad+=.5*close*way
-    if s<777: bad+=.3*(wt[0]*ev*ev+wt[1]*eb*eb+wt[2]*el*el)
+    if s<len(k)-3: bad+=.3*(wt[0]*ev*ev+wt[1]*eb*eb+wt[2]*el*el)
     return j,s,no,bad,least,worst,adv
 import pickle,os
 RUB=.9      # a car against a steel rail. Two crash tests of a small car, 97 km/h at 25 degrees: out again at 47 and 50 (TTI 9-1002-4, 405160-20)
@@ -132,10 +132,10 @@ def bump(a,b):
     A[:2]+=g*n/2; B[:2]-=g*n/2; return J/ma
 def wall(a):
     """The barrier at the edge of the road: it gives way to nobody, and it rubs."""
-    z=a.z; R=a.R; hit=0.; i=int(min(a.s,778)); c,s_=np.cos(z[2]),np.sin(z[2])
+    z=a.z; R=a.R; hit=0.; i=int(min(a.s,len(R['k'])-2)); c,s_=np.cos(z[2]),np.sin(z[2])
     for x,y in((2.0,.8),(2.0,-.8),(-2.1,.8),(-2.1,-.8)):
         p=np.array([x*c-y*s_,x*s_+y*c]); w=z[:2]+p; best=None
-        for q in range(max(i-3,0),min(i+4,779)):
+        for q in range(max(i-3,0),min(i+4,len(R['k'])-1)):
             d=w-np.array([R['cx'][q],R['cy'][q]]); al=d[0]*np.cos(R['h'][q])+d[1]*np.sin(R['h'][q])
             if best is None or abs(al)<abs(best[0]): best=(al,-d[0]*np.sin(R['h'][q])+d[1]*np.cos(R['h'][q]),q)
         al,la,q=best; hd=R['h'][q]+al/2*(R['h'][q+1]-R['h'][q]); la-=al*al*R['k'][q]/2; deep=abs(la)-R['W'][q]/2

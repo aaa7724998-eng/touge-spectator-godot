@@ -2,8 +2,9 @@ from sfread import *
 import numba as nb, test_car as tc
 from scipy.linalg import solve_discrete_are
 DT=tc.DT
-def prep(name,r='dry'):
-    q=road('down') if r=='dry' else surface(road('down'),r); o,w,b=[np.load(S+'sf_%s_%s%s.npy'%(r,name,x)) for x in('','_w','_b')]; k=np.array(q['curv']); k=np.convolve(np.pad(k,2,'edge'),np.ones(5)/5,'valid'); n=len(k)
+def prep(name,r='dry'): return made(road('down') if r=='dry' else surface(road('down'),r),*[np.load(S+'sf_%s_%s%s.npy'%(r,name,x)) for x in('','_w','_b')])
+def made(q,o,w,b):      # any lap on any road
+    k=np.array(q['curv']); k=np.convolve(np.pad(k,2,'edge'),np.ones(5)/5,'valid'); n=len(k)
     h=np.concatenate([[0],np.cumsum((k[1:]+k[:-1])/2*2)]); cx=np.concatenate([[0],np.cumsum(2*np.cos((h[1:]+h[:-1])/2))]); cy=np.concatenate([[0],np.cumsum(2*np.sin((h[1:]+h[:-1])/2))])
     P=q['model']['peak']; F=np.array([o[0],o[1],o[2],o[3],o[4],o[0]*(1+0*(w[2]+w[3])),o[5],o[6]-o[7]])
     al=[o[0]*np.cos(o[1])-o[2]*sd*q['model']['track_r']/2+w[j]*P*o[0] for j,sd in((2,-1),(3,1))]; F[5]=(al[0]+al[1])/2
@@ -14,7 +15,7 @@ def place(R,i,df=None):      # the car standing in the lap at node i, each thing
     a,b=m['wheelbase']*(1-m['front_weight']),m['wheelbase']*m['front_weight']
     for j in range(4):
         sd=(m['track_f'] if j<2 else m['track_r'])/2*(1 if j%2 else -1); hx=z[3]-z[5]*sd; hy=z[4]+(a if j<2 else -b)*z[5]; cc,d=(np.cos(z[24]),np.sin(z[24])) if j<2 else (1,0); al,ac=hx*cc+hy*d,hy*cc-hx*d; z[6+j]=al+R['w'][j,i]*R['P']*f0[0]+(f[5]-f0[5] if j>1 else 0); n=np.hypot(al,ac); z[10+j]=(z[6+j]-al)/n; z[14+j]=-ac/n
-    i0=max(i-1,0); dt=2/R['o'][0,i]; z[22]=(R['o'][0,min(i+1,779)]-R['o'][0,i0])/2/dt/9.81+R['up'][i]; z[23]=R['o'][0,i]*R['o'][2,i]/9.81
+    i0=max(i-1,0); dt=2/R['o'][0,i]; z[22]=(R['o'][0,min(i+1,R['o'].shape[1]-1)]-R['o'][0,i0])/2/dt/9.81+R['up'][i]; z[23]=R['o'][0,i]*R['o'][2,i]/9.81
     return c
 @nb.njit(cache=True)
 def look_(z,cx,cy,h,k,j):
@@ -53,10 +54,10 @@ def run(z,j,end,p,gears,curve,ga,cx,cy,h,k,up,F,K,du,wait,lead,row,out,every,hol
         n+=1
     return j,s,f,no
 def drive(R,a,b,K,wait=.05,lead=.09,hold=1.,df=None,du=np.zeros(2),every=0,feel=(0.,1.,0.)):
-    c=place(R,a,df); out=np.zeros((9000 if every else 1,33)); r=run(c.z,max(a-1,0),float(b),*c.p,np.ones(4),R['cx'],R['cy'],R['h'],R['k'],R['up'],R['F'],K,du,wait,lead,c.row,out,every,hold,np.array(feel)); return r,out[:r[3]]
+    c=place(R,a,df); out=np.zeros((9000 if every else 1,33)); r=run(c.z,max(a-1,0),float(b),*c.p,R['left'][:,a] if 'left' in R else np.ones(4),R['cx'],R['cy'],R['h'],R['k'],R['up'],R['F'],K,du,wait,lead,c.row,out,every,hold,np.array(feel)); return r,out[:r[3]]
 E0=np.array([.3,.01,.03,.1,.01,.3,.01,.05])
 def lin(j):
-    R,i,D,lead,hold=j; K0=np.zeros((780,2,8)); A=np.zeros((8,8)); B=np.zeros((8,2))
+    R,i,D,lead,hold=j; K0=np.zeros((len(R['k']),2,8)); A=np.zeros((8,8)); B=np.zeros((8,2))
     for c in range(8):
         d=np.zeros(8); d[c]=E0[c]; A[:,c]=(drive(R,i,i+D,K0,0.,lead,hold,d)[0][2]-drive(R,i,i+D,K0,0.,lead,hold,-d)[0][2])/2/E0[c]
     for c,e in((0,.01),(1,.05)):
@@ -64,7 +65,7 @@ def lin(j):
     return A,B
 WX=1/np.array([.6,.05,.2,.2,.05,3.,.3,1.])**2; WU=1/np.array([.05,.35])**2
 def teach(R,a,b,pool,D=1,lead=.09,hold=1.,wx=WX,wu=WU):
-    N=list(range(a,b,D)); AB=pool.map(lin,[(R,i,D,lead,hold) for i in N],chunksize=8); P=np.diag(wx); K=np.zeros((780,2,8))
+    N=list(range(a,b,D)); AB=pool.map(lin,[(R,i,D,lead,hold) for i in N],chunksize=8); P=np.diag(wx); K=np.zeros((len(R['k']),2,8))
     for i,(A,B) in reversed(list(zip(N,AB))):
         Ru=np.diag(wu); G=np.linalg.solve(Ru+B.T@P@B,B.T@P@A); P=np.diag(wx)+A.T@P@(A-B@G); P=(P+P.T)/2; K[i:i+D]=G
     return K

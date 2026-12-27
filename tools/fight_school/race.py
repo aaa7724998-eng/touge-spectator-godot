@@ -11,10 +11,10 @@ def first_guess(q):
     for i in range(1,n): v[i]=min(v[i],np.sqrt(v[i-1]**2+2*2*3.))
     for i in range(n-2,-1,-1): v[i]=min(v[i],np.sqrt(v[i+1]**2+2*2*5.))
     X=np.zeros((9,n)); U=np.zeros((9,n)); X[0]=np.maximum(v,6); X[2]=X[0]*cv; U[0]=cv*q['model']['wheelbase']; U[1]=.3; X[0,0]=14.; return X,U
-def solve_race(q,g,loss,E0,know,lo=0,hi=None,start=None,tries=600,calm=.03):
+def solve_race(q,g,loss,E0,know,lo=0,hi=None,start=None,tries=600,keep=1.,calm=.03):
     """know: the wear is part of the plan. Else E0 (4 x nodes, MJ) is simply how worn the tires are when he comes there."""
     m=q['model']; n=len(q['curv']); hi=hi or n; N=hi-lo; X0,U0=g; cv=np.convolve(np.pad(q['curv'],2,'edge'),np.ones(5)/5,'valid')[lo:hi]; up=q['slope'][lo:hi]; half=q['width'][lo:hi]/2-fw.CLEAR; D=fw.DS
-    F=fw.build(q).map(N); o=ca.Opti(); X,U=o.variable(9,N),o.variable(9,N); one=ca.DM(np.ones(N)).T; E=o.variable(4,N) if know else ca.DM(E0[:,lo:hi]); left=1-loss*E
+    F=fw.build(q).map(N); o=ca.Opti(); X,U=o.variable(9,N),o.variable(9,N); one=ca.DM(np.ones(N)).T; E=o.variable(4,N) if know else ca.DM(E0[:,lo:hi]); left=keep*(1-loss*E)      # keep: his hands cannot hold the last bit (solo.py), so he plans with a little less than there is
     dx,dt,turns,spun,pushed,nose,tail,rub=F(X,U,ca.DM(cv).T,ca.DM(up).T,0*one,one,left)
     o.subject_to(ca.vec(X[:,1:]-X[:,:-1]-D*(dx[:,1:]+dx[:,:-1])/2)==0); o.subject_to(ca.vec(turns[:,1:]-turns[:,:-1]-D*spun[:,1:])/5==0); o.subject_to(ca.vec(pushed)==0)
     lost=rub*ca.repmat(dt,4,1)*D/1e6
@@ -43,7 +43,12 @@ def note(w,r,loss): T=np.cumsum(r['dt']); print(w,'ok' if r['ok'] else 'NOT '+r[
 if __name__=='__main__':
     how,who=sys.argv[1:3]
     if how=='fresh': r=fresh(who); note(who+' fresh',r,0.); pickle.dump(r,open(OUT+'fresh_%s.pkl'%who,'wb')); sys.exit()
-    loss=float(sys.argv[3]); q=whole(who); b=pickle.load(open(OUT+'fresh_%s.pkl'%who,'rb')); r=b
+    loss=float(sys.argv[3])
+    if len(sys.argv)>4:      # the same two laps, planned for hands
+        keep=float(sys.argv[4]); q=whole(who); r=pickle.load(open(OUT+'%s_%s_%.2f.pkl'%(how,who,loss),'rb'))
+        for k in range(3 if how=='now' else 1): r=solve_race(q,r['g'],loss,r['E'],how=='ahead',keep=keep); note('%s %s %.2f keeps %.3f'%(who,how,loss,keep),r,loss)
+        pickle.dump(r,open(OUT+'%s_%s_%.2f_%.3f.pkl'%(how,who,loss,keep),'wb')); sys.exit()
+    q=whole(who); b=pickle.load(open(OUT+'fresh_%s.pkl'%who,'rb')); r=b
     for k in range(4 if how=='now' else 2):      # ahead: begins from the one who does not look ahead
         r=solve_race(q,r['g'],loss,r['E'],False); note('%s now %.2f round %d'%(who,loss,k),r,loss)
     pickle.dump(r,open(OUT+'now_%s_%.2f.pkl'%(who,loss),'wb')) if how=='now' else None
