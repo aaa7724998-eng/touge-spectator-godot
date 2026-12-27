@@ -22,7 +22,8 @@ NOTES = 0.01            # the usual drive is the one in the notes: seconds it co
 FAR = 0.1               # and further off than a third of a metre it costs no more: small errors are corrected, after a big one they go on from there
 JOIN, JOIN_SPEED = 0.1, 0.02  # seconds it is worth to be a metre (m/s) nearer to the known line at the end of the look ahead, squared
 TOUCH = 0.10            # metres into the barrier that are still steered away calmly; more is an accident
-COMPARE = 10            # every so many thoughts: would the usual way be quicker?
+WORSE = 0.05            # seconds
+KEEP_M = 8.0            # metres they go on with an older plan at most
 NX = 9                  # of the state of best_lap only what changes within a look ahead: the tires stay as warm as they are now
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -116,6 +117,7 @@ class Driver:
                         lbg=np.r_[np.zeros(same), np.full(4 * n, -big)], ubg=np.zeros(same + 4 * n))
         self.X = None
         self.lam, self.same, self.failed, self.again, self.saved, self.saving, self.thoughts, self.into = None, same, 0, 0, 0, False, 0, 0.0
+        self.cost, self.since, self.felt, self.kept = 1e9, -1e9, 1.0, 0
 
     def think(self, road, s, now, wheels, gear, hot, grip=1.0):
         """grip: what they feel under the car now, against a normal road; they take the next metres to be the same"""
@@ -154,6 +156,7 @@ class Driver:
         ahead = np.vstack([road.get("curv", at), road.get("slope", at), half, [self.e["gears"][g] for g in self.gear], clutch])
         under = np.where(at - s < 12, grip, 1.0)
         self.thoughts += 1
+        usual = STEP * float((1 / known[0][0]).sum()) if known else 0.0
         self.tries_now, self.off = 0, 9.0
 
         def way(solver, start, aim):
@@ -166,21 +169,28 @@ class Driver:
             self.off = float(np.abs(gone[:self.same]).max())
             if not np.isfinite(x).all() or self.off > 1e-3:
                 return None
-            return dict(x=x, lam=(np.array(r["lam_x"]).ravel(), np.array(r["lam_g"]).ravel()), cost=float(r["f"]), into=x[-n:].max(), done=solver.stats()["success"])
+            return dict(x=x, lam=(np.array(r["lam_x"]).ravel(), np.array(r["lam_g"]).ravel()), cost=float(r["f"]) - usual,          # against the notes, or a bend ahead would look like a bad idea
+                        into=x[-n:].max(), done=solver.stats()["success"])
 
         clock, notes = np.r_[1.0, np.zeros(6)], np.zeros((3, n))
         if known:                       # they know what comes behind what they see: where to be then, how fast, which way
             there = np.r_[known[0][3, -1], known[0][4, -1] + known[0][1, -1], known[0][0, -1]]
             clock = np.r_[1.0, JOIN, there, JOIN_SPEED, NOTES]
             notes = np.vstack([known[0][3], known[0][4] + known[0][1], known[0][0]])
+        # Half a thought is no thought, and one that is clearly worse than what they were about to do gets a second look.
+        good = lambda a: [w for w in a if w and w["done"] and w["into"] < TOUCH]
+        fine = lambda a: [w for w in good(a) if w["cost"] < self.cost + WORSE]
         found = [way(self.onward, (self.X, self.U), clock)] if self.lam else []
-        good = lambda a: [w for w in a if w and w["into"] < TOUCH]
-        if known and (not good(found) or self.thoughts % COMPARE == 0):         # stuck, or: is the usual way quicker than what I am doing?
-            found.append(way(self.afresh, known, clock))
-        if not good(found):
-            self.again += 1
+        if not fine(found):
+            self.again += len(found)
             found.append(way(self.afresh, (self.X, self.U), clock))
+        if known and not fine(found):
+            found.append(way(self.afresh, known, clock))
         best = min(good(found), key=lambda w: w["cost"], default=None)
+        if (best is None or best["cost"] > self.cost + 3 * WORSE) and s - self.since < KEEP_M and grip == self.felt:
+            self.kept += 1              # nothing better came to mind: go on with what they were about to do
+            self.lam = None
+            return self.tries_now, self.off
         self.saving = best is None
         if best is None and known:      # no quick way on that stays on the road. First a way the car can still go, that ends where they know
             #                             the road by heart again; the clock still runs, so nobody stops to begin anew
@@ -196,6 +206,8 @@ class Driver:
         x = best["x"]
         self.X, self.U = x[:NX * n].reshape((NX, n), order="F"), x[NX * n:(NX + bl.NU) * n].reshape((bl.NU, n), order="F")
         self.lam = best["lam"]
+        self.since, self.felt = s, grip
+        self.cost = 1e9 if self.saving else best["cost"]
         self.into = best["into"]
         return self.tries_now, self.off
 
@@ -239,7 +251,7 @@ def drive(road, m, e, end, kmh=43.0, look=.1, rows=None, tell=None, slippery=(),
             c.grip_at[:] = felt
             tries, off = d.think(road, s, now, z[6:10] / v - 1, int(z[28]), z[40:48] / 40, felt)
             if tell and k % (every * 20) == 0:
-                tell("%5.1f s %5.0f m %4.0f km/h, %4.1f m right, tail %3.0f deg, thought %d, off %.4f, thought again %d, saved it %d, no idea %d times" % (z[30], s, v * 3.6, lat, np.degrees(now[1]), tries, off, d.again, d.saved, d.failed))
+                tell("%5.1f s %5.0f m %4.0f km/h, %4.1f m right, tail %3.0f deg, thought %d, off %.4f, thought again %d, kept on %d, saved it %d, no idea %d times" % (z[30], s, v * 3.6, lat, np.degrees(now[1]), tries, off, d.again, d.kept, d.saved, d.failed))
         h, gear = d.hands(s)
         if gear < z[28] and v < DOWN * d.top[gear]:
             z[28] = gear                # down costs nothing: the foot is on the brake
