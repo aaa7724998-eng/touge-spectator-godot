@@ -13,6 +13,7 @@ Needs numpy and numba. m and engine: the "model" and "engine" of a car of four_w
 import numba as nb
 import numpy as np
 import four_wheel as fw
+import tire
 
 G = 9.81
 DT = 0.0005
@@ -37,7 +38,7 @@ def numbers(m, engine):
     keys = [m["mass"], m["cg"], m["wheelbase"], m["front_weight"], m["track_f"], m["track_r"], m["roll"], m["mu"], m["load_sens"],
             m["front_rated"], m["rear_rated"], m["peak"], m["full"], m["kinetic"], m["brake"], m["bias"], m["inertia"], m["lsd"],
             s["straight"], s["k_pitch"], s["c_pitch"], s["i_pitch"], s["k_roll"], s["c_roll"], s["i_roll"], s["arm"],
-            s["front_share"], s["centre_f"], s["centre_r"], engine["torque"], engine["idle"], engine["red"], engine["final"]]
+            s["front_share"], s["centre_f"], s["centre_r"], engine["torque"], engine["idle"], engine["red"], engine["final"], m.get("along", 0.0)]
     return np.array(keys, dtype=float), np.array(engine["gears"], dtype=float), np.array(engine["curve"], dtype=float)
 
 
@@ -49,7 +50,7 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
     hands: what the driver wants of steer, gas, brake, hand brake, clutch (1: pedal down), and how firmly the
     wheel is held: 0 lets go, 1 holds, 2 is a master (hands and feet are where he wants them, however hard the tires pull at the wheel), less than 0 is the old way, the hands decide and the tires have no say. grip_at: how good the road is under each wheel."""
     (mass, cg, base, fore_w, track_f, track_r, roll, mu, sens, rated_f, rated_r, peak, full, kinetic, brake_n, bias, inertia, lsd,
-     straight, k_p, c_p, i_p, k_r, c_r, i_r, arm, front_share, centre_f, centre_r, torque, idle, red, final) = p
+     straight, k_p, c_p, i_p, k_r, c_r, i_r, arm, front_share, centre_f, centre_r, torque, idle, red, final, slip_along) = p       # slip_along 0: the old, made up tire
     a, b, weight = base * (1 - fore_w), base * fore_w, mass * G
     if hands[5] >= 2:
         z[34] = min(max((hands[0] - z[24]) / .005, -MASTER_WHEEL), MASTER_WHEEL)
@@ -125,12 +126,18 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
         if far > limit:
             z[10 + i] *= limit / far
             z[14 + i] *= limit / far
-        s = z[10 + i] / peak
-        s *= 1 + .4 / (1 + (s / .8) ** 4)
+        if slip_along > 0:
+            s = z[10 + i] / slip_along
+        else:
+            s = z[10 + i] / peak
+            s *= 1 + .4 / (1 + (s / .8) ** 4)
         t = z[14 + i] / peak
         rub = np.sqrt(s * s + t * t + 1e-8)
-        u = min(max((rub - 1) / (full - 1), 0.0), 1.0)
-        share = 1 - (1 - min(rub, 1.0)) ** 2 - (1 - kinetic) * u * u * (3 - 2 * u)
+        if slip_along > 0:
+            share = tire.share(rub)
+        else:
+            u = min(max((rub - 1) / (full - 1), 0.0), 1.0)
+            share = 1 - (1 - min(rub, 1.0)) ** 2 - (1 - kinetic) * u * u * (3 - 2 * u)
         tx, ty = grip * share * s / rub, grip * share * t / rub
         soft = 1250 * max(0.0, 1 - going / .6)          # rubber eats a little of the rocking
         tx, ty = tx + soft * sx, ty + soft * sy

@@ -19,7 +19,7 @@ def solve(q,g,lo,hi,a,b,spend=None,worth=(1.,1.),pin=False,flat=None,calm=.03,tr
     o.subject_to(o.bounded(-1/m['peak'],ca.vec(U[3:7,:]),15)); la=m['wheelbase']*(1-m['front_weight']); lb=m['wheelbase']*m['front_weight']
     if 'rear_most' in q:
         for i in(2,3):
-            w=m['track_r']/2*(1 if i%2 else -1); al=X[0,:]*ca.cos(X[1,:])-X[2,:]*w; ac=X[0,:]*ca.sin(X[1,:])-lb*X[2,:]; o.subject_to((ca.atan2(ac,al)/m['peak'])**2+fw.stretch(U[3+i,:])**2<=q['rear_most']**2)
+            w=m['track_r']/2*(1 if i%2 else -1); al=X[0,:]*ca.cos(X[1,:])-X[2,:]*w; ac=X[0,:]*ca.sin(X[1,:])-lb*X[2,:]; o.subject_to((ca.atan2(ac,al)/m['peak'])**2+fw.stretch(U[3+i,:],m)**2<=q['rear_most']**2)
     for s in(1,-1): z=ca.vec(X[3,:]+s*fw.HALF_LENGTH*ca.sin(X[4,:])); o.subject_to(z<=half-fw.HALF_WIDTH); o.subject_to(z>=fw.HALF_WIDTH-half)
     o.subject_to(o.bounded(4,ca.vec(X[0,:]),55)); o.subject_to(o.bounded(-3,ca.vec(X[1,:]),3)); o.subject_to(o.bounded(-fw.FULL_LOCK,ca.vec(U[0,:]),fw.FULL_LOCK)); o.subject_to(o.bounded(0,ca.vec(U[1:3,:]),1)); T=U[:,1:]-U[:,:-1]
     o.subject_to(o.bounded(-fw.WHEEL_RATE*D,ca.vec(T[0,:]*X[0,1:]),fw.WHEEL_RATE*D))

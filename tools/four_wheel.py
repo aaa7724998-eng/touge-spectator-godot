@@ -15,6 +15,8 @@ from multiprocessing import Pool
 import casadi as ca
 import numpy as np
 
+import tire
+
 G = 9.81
 DS = 2.0
 HALF_WIDTH, HALF_LENGTH = 0.82, 2.01
@@ -58,10 +60,12 @@ def springs(m):
     return s
 
 
-def stretch(spin):
+def stretch(spin, m=None):
     """How much of the grip a wheel uses that turns faster or slower than the road, in peaks. A tire is stiffer lengthways than
     sideways: half of its grip at 3 % slip, 70 % at 4.6 %, all of it at 12 % (Magic Formula, dry tarmac). None of that is
     wheelspin yet: a tire can only push while its rubber is stretched. Once it slides, there is no difference any more."""
+    if m and m.get("tire"):         # the measured tire: just its own best slip
+        return spin * m["peak"] / m["along"]
     return spin * (1 + 0.4 / (1 + (spin / 0.8) ** 4))
 
 
@@ -75,6 +79,8 @@ def build(car):
     sprung = springs(m) if "springs" in m else None
 
     def share(x):
+        if m.get("tire"):
+            return tire.share_ca(x)
         ax = x
         up = 1 - (1 - ca.fmin(ax / m["edge_from"], 1 - 1e-4)) ** m["rise"]
         u = ca.fmin(ca.fmax((ax - m["edge_to"]) / (m["full"] - m["edge_to"]), 0), 1)
@@ -115,9 +121,10 @@ def build(car):
             if worn is not None:      # what is left of the grip of this one tire
                 grip = grip * worn[i]
             along, across = vx - r * right * wide / 2, vy + (a if fore else -b) * r
-            slip = ((steer if fore else 0) - ca.atan2(across, along)) / m["peak"]
+            slip = (steer if fore else 0) - ca.atan2(across, along)
+            slip = (ca.sin(slip) if m.get("tire") else slip) / m["peak"]
             spin = u[3 + i]
-            pull_ = stretch(spin)
+            pull_ = stretch(spin, m)
             rub = ca.sqrt(slip * slip + pull_ * pull_ + 1e-4)
             hold = grip * share(rub) / rub
             # One contact patch: the tire pushes against the way it slides, along and across together.
@@ -225,7 +232,7 @@ def drive(job):
                 along = X[0, :] * ca.cos(X[1, :]) - X[2, :] * wide
                 across = X[0, :] * ca.sin(X[1, :]) + (a if i < 2 else -b) * X[2, :]
                 slip = ((U[0, :] if i < 2 else 0) - ca.atan2(across, along)) / m["peak"]
-                places.append(ca.sqrt(slip ** 2 + stretch(U[3 + i, :]) ** 2 + 1e-4))
+                places.append(ca.sqrt(slip ** 2 + stretch(U[3 + i, :], m) ** 2 + 1e-4))
             rubs = ca.vertcat(*places)
         o.subject_to(o.bounded(-1 / m["peak"], ca.vec(U[3:7, :]), 15))
         o.subject_to(o.bounded(-most[first:last], ca.vec(nose), most[first:last]))   # further in is understeer
