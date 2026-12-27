@@ -77,7 +77,8 @@ class Driver:
         each = dx * ca.repmat(slow, NX, 1)
         wheel = ca.repmat(X[0, :], 4, 1) * (1 + U[4:8, :])
         g = [ca.vec(X[:, 1:] - X[:, :-1] - STEP * (each[:, 1:] + each[:, :-1]) / 2),
-             ca.vec(wheel[:, 1:] - wheel[:, :-1] - STEP * faster[:, 1:] * ca.repmat(slow[1:], 4, 1)) / 5, ca.vec(U[8:, :] - g_is), X[:, 0] - now, U[4:8, 0] - wheels]
+             ca.vec(wheel[:, 1:] - wheel[:, :-1] - STEP * faster[:, 1:] * ca.repmat(slow[1:], 4, 1)) / 5, ca.vec(U[8:, :] - g_is), X[:, 0] - now, U[4:8, 0] - wheels,
+             U[:4, 0] - U[:4, 1]]          # one thing at a time: no plan of full lock now and back in 2 m, they would never get to the second half
         same = sum(x.numel() for x in g)
         for s in (1, -1):
             g.append(s * ca.vec(X[3, :] + fw.HALF_LENGTH * ca.sin(X[4, :])) - ca.vec(road[2, :]) - slack)
@@ -92,7 +93,7 @@ class Driver:
         self.afresh = ca.nlpsol("a", "ipopt", problem, opts(max_iter=300))
         self.onward = ca.nlpsol("o", "ipopt", problem, opts(max_iter=tries, warm_start_init_point="yes", mu_init=1e-3, warm_start_bound_push=1e-4,
                                                             warm_start_mult_bound_push=1e-4, warm_start_slack_bound_push=1e-4))
-        self.shape = [(NX, n), (bl.NU, n), (1, n)], [(NX, n - 1), (4, n - 1), (2, n), (NX, 1), (4, 1)] + [(1, n)] * 4
+        self.shape = [(NX, n), (bl.NU, n), (1, n)], [(NX, n - 1), (4, n - 1), (2, n), (NX, 1), (4, 1), (4, 1)] + [(1, n)] * 4
         big = np.inf
         lo, hi = np.full((NX, n), -big), np.full((NX, n), big)
         lo[0], hi[0], lo[1], hi[1] = 2, 60, -2.5, 2.5
