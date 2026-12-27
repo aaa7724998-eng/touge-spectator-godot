@@ -28,6 +28,7 @@ STEER_RATIO = 16.0
 STEER_KGM2 = 1.6 + 0.060 * STEER_RATIO ** 2      # both front wheels, and the steering wheel through the ratio
 STEER_RUB_NM, STEER_DAMP = 2.0 * STEER_RATIO, 40.0
 HANDS_NM = 15.0 * STEER_RATIO              # what two hands on the wheel can do
+MASTER_WHEEL = 6.0                         # rad/s at the road wheels, 5500 degrees a second at the steering wheel: no limit in practice
 LOG_EVERY = 20                             # steps: a row every 10 ms
 
 
@@ -46,11 +47,14 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
     speed, g ahead, g sideways, steer, gas, brake, hand brake, gear, time without drive, time, revs of the engine, clutch pedal,
     clutch slips (1) or holds (0), how fast the wheel is steered, what the front tires do to it, 4 times what the tread lost.
     hands: what the driver wants of steer, gas, brake, hand brake, clutch (1: pedal down), and how firmly the
-    wheel is held: 0 lets go, 1 holds, less than 0 is the old way, the hands decide and the tires have no say. grip_at: how good the road is under each wheel."""
+    wheel is held: 0 lets go, 1 holds, 2 is a master (hands and feet are where he wants them, however hard the tires pull at the wheel), less than 0 is the old way, the hands decide and the tires have no say. grip_at: how good the road is under each wheel."""
     (mass, cg, base, fore_w, track_f, track_r, roll, mu, sens, rated_f, rated_r, peak, full, kinetic, brake_n, bias, inertia, lsd,
      straight, k_p, c_p, i_p, k_r, c_r, i_r, arm, front_share, centre_f, centre_r, torque, idle, red, final) = p
     a, b, weight = base * (1 - fore_w), base * fore_w, mass * G
-    if hands[5] >= 0:
+    if hands[5] >= 2:
+        z[34] = min(max((hands[0] - z[24]) / .005, -MASTER_WHEEL), MASTER_WHEEL)
+        z[24] = min(max(z[24] + DT * z[34], -fw.FULL_LOCK), fw.FULL_LOCK)
+    elif hands[5] >= 0:
         push = min(max(hands[5] * (2500 * (hands[0] - z[24]) - 220 * z[34]), -HANDS_NM), HANDS_NM) + z[35] - STEER_DAMP * z[34]
         moved = z[34] + DT * push / STEER_KGM2
         rubs = DT * STEER_RUB_NM / STEER_KGM2
@@ -61,7 +65,8 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
     for j, on, off in ((24, fw.WHEEL_RATE, fw.WHEEL_RATE), (25, 1 / .15, 1 / .10), (26, 1 / .12, 1 / .10), (27, 1 / .10, 1 / .10)):
         if j == 24 and hands[5] >= 0:
             continue
-        z[j] += min(max(hands[j - 24] - z[j], -off * DT), on * DT)
+        quick = 5.0 if hands[5] >= 2 else 1.0
+        z[j] += min(max(hands[j - 24] - z[j], -off * DT * quick), on * DT * quick)
     z[32] += min(max(hands[4] - z[32], -DT / .04), DT / .06)      # a kick: the foot slips off the pedal
     psi, vx, vy, r = z[2], z[3], z[4], z[5]
     steer, gas, brake, hand = z[24], z[25], z[26], z[27]

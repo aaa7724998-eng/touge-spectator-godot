@@ -40,7 +40,7 @@ def run(z,j,end,p,gears,curve,ga,cx,cy,h,k,up,F,K,du,wait,lead,row,out,every,hol
         for a in range(8):
             u[0]-=K[i,0,a]*e[a]; u[1]-=K[i,1,a]*e[a]
         buf[n%(m+1)]=u; u=buf[(n+1)%(m+1)]
-        sl=min(s+lead*f[0]/2,len(k)-2.); i2=int(sl); t2=sl-i2; ps=min(s+.06*f[0]/2,len(k)-2.); i3=int(ps); t3=ps-i3
+        sl=min(s+lead*f[0]/2,len(k)-2.); i2=int(sl); t2=sl-i2; ps=min(s+(.06 if hold<2 else lead)*f[0]/2,len(k)-2.); i3=int(ps); t3=ps-i3
         st=F[6,i2]+t2*(F[6,i2+1]-F[6,i2])+u[0]+du[0]; pe=F[7,i3]+t3*(F[7,i3+1]-F[7,i3])+u[1]+du[1]
         # the foot feels a front wheel stop turning and gives way until it turns again
         worst=min(z[6]/max(z[3],1.),z[7]/max(z[3],1.)); ease=max(ease-DT*FEEL[0],FEEL[1]) if worst<FEEL[2] and pe<0 else min(ease+DT*3,1.)
@@ -48,7 +48,7 @@ def run(z,j,end,p,gears,curve,ga,cx,cy,h,k,up,F,K,du,wait,lead,row,out,every,hol
         g=int(z[28])
         if g>1 and z[29]<=0 and (z[8]+z[9])/2*per[g-1]<7000 and f[0]*per[g-1]<7000: z[28]=g-1
         st=min(max(st,-.63),.63)
-        if hold>0: st-=(z[35]-tc.STEER_DAMP*z[34])/2500      # the hands feel what the tires do to the wheel and lean against it
+        if 0<hold<2: st-=(z[35]-tc.STEER_DAMP*z[34])/2500      # the hands feel what the tires do to the wheel and lean against it
         tc.step(z,np.array([st,min(max(pe,0.),1.),min(max(-pe,0.),1.),0.,0.,hold]),p,gears,curve,ga,up[i],row,h[i])
         if every and n%every==0 and no<len(out): out[no,:31]=row; out[no,31]=s; out[no,32]=f[3]; no+=1
         n+=1

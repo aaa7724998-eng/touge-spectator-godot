@@ -4,9 +4,10 @@ from race import OUT,whole
 from laps import bends_all
 def lane(r,keep):      # his lap as the hands want it, and what the tires still hold at every place, as planned
     n,loss=r; r=pickle.load(open(OUT+n+'.pkl','rb')); X,U=r['g']; q=whole('four'); m=q['model']; a=m['wheelbase']*(1-m['front_weight']); o=np.vstack([X[:5],U[:3],U[0]-np.arctan2(X[0]*np.sin(X[1])+a*X[2],X[0]*np.cos(X[1]))]); R=made(q,o,U[3:7],X[5:9]); R['left']=1-loss*r['E']; return R
+def master(name): return name[:2]=='m_'      # hands and feet without limits
 def teach_whole(name,loss,p):
     fn=OUT+'K_%s.npy'%name; R=lane((name,loss),1.)
-    if not os.path.exists(fn): wx=WX.copy(); wx[3:5]*=.5; np.save(fn,teach(R,4,len(R['k'])-8,p,3,.1,1.,wx,np.array([2,2])*WU))
+    if not os.path.exists(fn): wx=WX.copy(); wx[3:5]*=.5; np.save(fn,teach(R,4,len(R['k'])-8,p,1 if master(name) else 3,.01 if master(name) else .1,2. if master(name) else 1.,wx,np.array([2,2])*WU))
 def shift_(F,i,j,lo,dx):      # solo.shifted, for a road of any length
     n=np.arange(float(F.shape[1])); p=lo+int(np.argmax(F[0,lo:i+1])); mid=(i+j)/2; m=np.where(n>=p,np.maximum(n-dx*np.clip((mid-n)/(mid-i+6),0,1),p),n); G=F.copy()
     for c in(0,5,7): G[c]=np.interp(m,n,F[c])
@@ -21,7 +22,7 @@ def go(q):
         if late[b]: F=shift_(F,i,j,max(i-60,bn[b-1][1] if b else A0),late[b]/2)
     d.F=F; usual=d.WT; t=0.; walls=[]; worn=[]
     while d.s<B+1 and t<400:
-        worn.append((d.z[30],*(100*(1-loss*d.z[36:40]/1e6)))); d.think(); b=next((k for k,z in enumerate(bn) if d.s<=z[1]+2),N-1); d.WT=np.array([*usual,1+foot[b]])
+        worn.append((d.z[30],*(100*(1-loss*d.z[36:40]/1e6)))); d.think(); b=next((k for k,z in enumerate(bn) if d.s<=z[1]+2),N-1); d.WT=np.array([*usual,1+foot[b],2. if master(name) else 1.])
         for i in range(10):
             d.drive(i*.01,.01); h=wall(d)
             if h>.3: walls.append((float(d.s),round(h*3.6,1)))
@@ -33,9 +34,9 @@ def go(q):
     at=np.arange(A0+2,B,5); return q,dict(T=np.interp(B,s,o[:,0])-np.interp(A0+2,s,o[:,0]) if s[-1]>=B else np.nan,end=float(s[-1]),at=at,clock=np.where(at<=s[-1],np.interp(at,s,o[:,0]),np.nan),lost=d.z[36:40]/1000,per=per,walls=walls,seconds=t,worn=worn),o[::4].copy()
 def say(r):
     q,x,_=r; e=[p for p in x['per'] if p]; print(q,'T %.2f to node %d of bends %d/%d | wide %d stood %d wall %d, most off %.1f | lost kJ'%(x['T'],x['end'],len(e),len(x['per']),sum(p['off']>=1 for p in e),sum(p['lock']>=.3 for p in e),sum(p['wall']>=4 for p in e),max([p['off'] for p in e],default=0)),x['lost'].round(0),'grip left',(100*(1-q[1]*x['lost']/1000)).round(0),flush=True)
-LAPS=['%s_%s_0.20_0.970'%(h,w) for w in('four','grip') for h in('now','ahead')]
+LAPS=sys.argv[4].split(',') if len(sys.argv)>4 else ['%s_%s_0.20_0.970'%(h,w) for w in('four','grip') for h in('now','ahead')]
 if __name__=='__main__':      # race_drive.py TAG ERROR,.. SEED,..   goes on where it was stopped
     tag=sys.argv[1]; errs=[float(x) for x in sys.argv[2].split(',')]; seeds=[int(x) for x in sys.argv[3].split(',')]; fn=OUT+tag+'.pkl'; D=pickle.load(open(fn,'rb')) if os.path.exists(fn) else {}
     with Pool(4) as p:
         for n in LAPS: teach_whole(n,.2,p)
-        for r in p.imap_unordered(go,[q for s in seeds for e in errs for n in LAPS for q in [(n,.2,e,s,0)] if q not in D],chunksize=1): D[r[0]]=r[1:]; say(r); pickle.dump(D,open(fn,'wb'))
+        for r in p.imap_unordered(go,[q for s in seeds for e in errs for n in LAPS for q in [(n,.2,e,s,int(sys.argv[5]) if len(sys.argv)>5 else 0)] if q not in D],chunksize=1): D[r[0]]=r[1:]; say(r); pickle.dump(D,open(fn,'wb'))

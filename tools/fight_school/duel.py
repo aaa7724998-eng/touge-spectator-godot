@@ -3,7 +3,7 @@ from chase import *
 def go3(z,j,t0,secs,p,gears,curve,ga,cx,cy,h,k,up,W,F,K,off,row,out,no,every,wt,P,P2,side,follow,near):
     """One driver for secs on, with another car on the road. P: where the other is thought to go; P2: where he goes once he has to
     leave room (side: I am going for the left -1 or the right +1; from the moment my nose is beside his rear wheel)."""
-    lead=.1; N=int(round(secs/DT)); n0=int(round(t0/DT)); per=60/(2*np.pi*.31)*gears*4.55; bad=0.; least=9.; worst=-9.; adv=0.; since=-1.; st=pe=0.; ev=eb=el=0.; s=0.; i=0; close=wt[4] if len(wt)>4 else 0.; brk=wt[5] if len(wt)>5 else 1.; spare=wt[6] if len(wt)>6 else 0.; way=0.; feel=wt[7] if len(wt)>7 else 0.; foot=wt[8] if len(wt)>8 else 1.      # foot: the brake gets so many times what he meant to give (nerves.py). feel: how much he hates a front wheel that stands. close: what a wasted metre behind him costs; brk: how much of the old careful distance; spare: share of the speed kept in reserve that he may use to catch up
+    lead,foresee=(.1,.06) if len(wt)<10 or wt[9]<2 else (.01,.01); N=int(round(secs/DT)); n0=int(round(t0/DT)); per=60/(2*np.pi*.31)*gears*4.55; bad=0.; least=9.; worst=-9.; adv=0.; since=-1.; st=pe=0.; ev=eb=el=0.; s=0.; i=0; close=wt[4] if len(wt)>4 else 0.; brk=wt[5] if len(wt)>5 else 1.; spare=wt[6] if len(wt)>6 else 0.; way=0.; feel=wt[7] if len(wt)>7 else 0.; foot=wt[8] if len(wt)>8 else 1.; hold=wt[9] if len(wt)>9 else 1.      # foot: the brake gets so many times what he meant to give (nerves.py). feel: how much he hates a front wheel that stands. close: what a wasted metre behind him costs; brk: how much of the old careful distance; spare: share of the speed kept in reserve that he may use to catch up
     for n in range(N):
         tn=t0+n*DT
         if n%8==0:
@@ -27,7 +27,7 @@ def go3(z,j,t0,secs,p,gears,curve,ga,cx,cy,h,k,up,W,F,K,off,row,out,no,every,wt,
                 elif a==3: el=e
                 u0-=K[i,0,a]*e; u1-=K[i,1,a]*e
             x=tn/.2; ki=min(int(x),4); kt=min(x-ki,1.); o0=off[0,ki]+kt*(off[0,ki+1]-off[0,ki]); o1=off[1,ki]+kt*(off[1,ki+1]-off[1,ki])
-            sl=min(s+lead*f[0]/2,len(k)-2.); i2=int(sl); t2=sl-i2; ps=min(s+.06*f[0]/2,len(k)-2.); i3=int(ps); t3=ps-i3
+            sl=min(s+lead*f[0]/2,len(k)-2.); i2=int(sl); t2=sl-i2; ps=min(s+foresee*f[0]/2,len(k)-2.); i3=int(ps); t3=ps-i3
             st=min(max(F[6,i2]+t2*(F[6,i2+1]-F[6,i2])+u0+o0,-.63),.63); pe=F[7,i3]+t3*(F[7,i3+1]-F[7,i3])+u1+o1
             if pe<0: pe*=foot
             over=abs(f[3])+.82*abs(np.cos(f[4]))+2*abs(np.sin(f[4]))-W[i]/2-.1; worst=max(worst,over)
@@ -35,7 +35,7 @@ def go3(z,j,t0,secs,p,gears,curve,ga,cx,cy,h,k,up,W,F,K,off,row,out,no,every,wt,
             if feel>0 and n>8: bad+=8*DT*feel*min(max(max(row[16],row[17])-1.3,0.),1.)
             g=int(z[28])
             if g>1 and z[29]<=0 and (z[8]+z[9])/2*per[g-1]<7000 and f[0]*per[g-1]<7000: z[28]=g-1
-        tc.step(z,np.array([st-(z[35]-tc.STEER_DAMP*z[34])/2500,min(max(pe,0.),1.),min(max(-pe,0.),1.),0.,0.,1.]),p,gears,curve,ga,up[i],row,h[i])
+        tc.step(z,np.array([st-((z[35]-tc.STEER_DAMP*z[34])/2500 if hold<2 else 0.),min(max(pe,0.),1.),min(max(-pe,0.),1.),0.,0.,hold]),p,gears,curve,ga,up[i],row,h[i])
         if every and (n0+n)%every==0 and no<len(out): out[no,:31]=row; out[no,31]=s; out[no,32]=f[3]; no+=1
     if follow and adv<0: bad+=.5*close*way
     if s<len(k)-3: bad+=.3*(wt[0]*ev*ev+wt[1]*eb*eb+wt[2]*el*el)

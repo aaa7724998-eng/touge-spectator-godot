@@ -4,6 +4,7 @@
 #   ahead: he knows that they wear and decides himself where to spend them
 from wear import *
 OUT=S+'race/'; os.makedirs(OUT,exist_ok=True)
+MASTER=False      # True: no limit on how fast he moves the wheel and the pedals
 def whole(who):
     q=ready(who); [q.__setitem__(x,np.array(C[x],float)) for x in('curv','slope','width')]; n=len(q['curv']); q.update(low=np.zeros(n),clutch=np.ones(n),worn=True); return q
 def first_guess(q):
@@ -18,14 +19,15 @@ def solve_race(q,g,loss,E0,know,lo=0,hi=None,start=None,tries=600,keep=1.,calm=.
     dx,dt,turns,spun,pushed,nose,tail,rub=F(X,U,ca.DM(cv).T,ca.DM(up).T,0*one,one,left)
     o.subject_to(ca.vec(X[:,1:]-X[:,:-1]-D*(dx[:,1:]+dx[:,:-1])/2)==0); o.subject_to(ca.vec(turns[:,1:]-turns[:,:-1]-D*spun[:,1:])/5==0); o.subject_to(ca.vec(pushed)==0)
     lost=rub*ca.repmat(dt,4,1)*D/1e6
+    if MASTER and lo==0: o.subject_to(o.bounded(-.9,ca.vec(U[5:7,:12]),.9)); o.subject_to(ca.vec(X[1:5,0])==ca.vec(ca.DM([0,0,0,0])))      # everybody rolls off alike: straight, in the middle, no wheel spinning
     if know: o.subject_to(E[:,0]==E0[:,lo]); o.subject_to(ca.vec(E[:,1:]-E[:,:-1]-(lost[:,1:]+lost[:,:-1])/2)*20==0); o.set_initial(E,E0[:,lo:hi])
     o.subject_to(o.bounded(-1/m['peak'],ca.vec(U[3:7,:]),15)); lb=m['wheelbase']*m['front_weight']
     if 'rear_most' in q:
         for i in(2,3): w=m['track_r']/2*(1 if i%2 else -1); al=X[0,:]*ca.cos(X[1,:])-X[2,:]*w; ac=X[0,:]*ca.sin(X[1,:])-lb*X[2,:]; o.subject_to(ca.vec((ca.atan2(ac,al)/m['peak'])**2+fw.stretch(U[3+i,:])**2)<=q['rear_most']**2)
     for s in(1,-1): z=ca.vec(X[3,:]+s*fw.HALF_LENGTH*ca.sin(X[4,:])); o.subject_to(z<=half-fw.HALF_WIDTH); o.subject_to(z>=fw.HALF_WIDTH-half)
     o.subject_to(o.bounded(4,ca.vec(X[0,:]),55)); o.subject_to(o.bounded(-1.2,ca.vec(X[1,:]),1.2)); o.subject_to(o.bounded(-fw.FULL_LOCK,ca.vec(U[0,:]),fw.FULL_LOCK)); o.subject_to(o.bounded(0,ca.vec(U[1:3,:]),1)); T=U[:,1:]-U[:,:-1]
-    o.subject_to(o.bounded(-fw.WHEEL_RATE*D,ca.vec(T[0,:]*X[0,1:]),fw.WHEEL_RATE*D))
-    for f,on,off in((1,fw.GAS_ON,fw.GAS_OFF),(2,fw.BRAKE_ON,fw.BRAKE_OFF)): o.subject_to(o.bounded(-D/off,ca.vec(T[f,:]*X[0,1:]),D/on))
+    fast=8. if MASTER else 1.; o.subject_to(o.bounded(-fast*fw.WHEEL_RATE*D,ca.vec(T[0,:]*X[0,1:]),fast*fw.WHEEL_RATE*D))
+    for f,on,off in((1,fw.GAS_ON,fw.GAS_OFF),(2,fw.BRAKE_ON,fw.BRAKE_OFF)): o.subject_to(o.bounded(-fast*D/off,ca.vec(T[f,:]*X[0,1:]),fast*D/on))
     if start is None: o.subject_to(X[0,0]==X0[0,lo]); o.subject_to(X[5:,0]==0)
     else: o.subject_to(X[:,0]==start[0]); o.subject_to(U[:3,0]==start[1][:3])
     o.minimize(D*ca.sum2(dt)+calm*(.4*ca.sumsqr(T[0,:])+.002*ca.sumsqr(T[1:3,:])+.02*ca.sum2(U[1,:]*U[2,:]))); o.set_initial(X,X0[:,lo:hi]); o.set_initial(U,U0[:,lo:hi]); o.solver('ipopt',{'print_time':0},{'max_iter':tries,'print_level':0,'sb':'yes','tol':1e-5,'acceptable_tol':1e-3,'acceptable_iter':8,'max_cpu_time':1500.})
@@ -44,6 +46,10 @@ if __name__=='__main__':
     how,who=sys.argv[1:3]
     if how=='fresh': r=fresh(who); note(who+' fresh',r,0.); pickle.dump(r,open(OUT+'fresh_%s.pkl'%who,'wb')); sys.exit()
     loss=float(sys.argv[3])
+    if len(sys.argv)>5:      # race.py HOW WHO LOSS KEEP master
+        MASTER=True; keep=float(sys.argv[4]); q=whole(who); r=pickle.load(open(OUT+'%s_%s_%.2f_0.970.pkl'%(how,who,loss),'rb')); X,U=[x.copy() for x in r['g']]; U[5:7,:12]=np.clip(U[5:7,:12],-.5,.5); r['g']=(X,U)
+        for k in range(3 if how=='now' else 1): r=solve_race(q,r['g'],loss,r['E'],how=='ahead',keep=keep); note('%s %s %.2f keeps %.3f master'%(who,how,loss,keep),r,loss)
+        pickle.dump(r,open(OUT+'m_%s_%s_%.2f_%.3f.pkl'%(how,who,loss,keep),'wb')); sys.exit()
     if len(sys.argv)>4:      # the same two laps, planned for hands
         keep=float(sys.argv[4]); q=whole(who); r=pickle.load(open(OUT+'%s_%s_%.2f.pkl'%(how,who,loss),'rb'))
         for k in range(3 if how=='now' else 1): r=solve_race(q,r['g'],loss,r['E'],how=='ahead',keep=keep); note('%s %s %.2f keeps %.3f'%(who,how,loss,keep),r,loss)
