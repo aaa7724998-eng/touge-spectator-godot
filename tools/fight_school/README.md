@@ -93,6 +93,17 @@ so that the tires lose the least of what they are worth. Nobody is told to slide
 - The floor under cheap rear tires is there by itself: with 10 % less grip behind the rear is worth 2.6 (free) and 2.3 (grip) times the front, with 20 % less over 5 times.
   The worth is worked out for fresh tires only; it has to be looked up again as they wear once wear costs grip
 
+## The whole pass, everything at once (`race.py`, `race_drive.py`, `tell_race.py`; not yet approved by the owner)
+All of Irohazaka downhill (5.1 km, 28 hairpins). What a tire has lost now costs it grip, the same rule for all four and for everybody. The owner: tires wear faster than in reality,
+as in the comic. Tried 5, 10 and 20 % of the grip for every 1000 kJ; the drives below are with 20 %, so the tires reach the bottom with 77 to 87 % of their grip.
+- Two ways of planning: "now" goes as fast as the tires allow at that moment and never thinks of later, "ahead" knows that they wear and spends them where he likes. Nobody tells him where
+- On paper, "ahead" wins by 0.3, 0.8 and 2.4 s (5, 10, 20 %). It is up to 0.4 s behind in the first quarter and comes back from the middle on
+- Driven, no human errors (3 runs each; both plan with 3 % less grip than there is, because the hands cannot hold the last bit): ahead wins by 1.8 to 4.6 s (free) and 1.8 to 2.4 s (grip)
+- Half the errors of solo.py (6 runs each): free 4 of 6 finish with "now", 6 of 6 with "ahead"; grip 6 of 6 and 5 of 6. Ahead wins 3 of the 4 free pairs where both finish and all 5 of the grip pairs
+- The full errors of solo.py: 2 of 24 reach the bottom. Mostly bend 5, after the longest straight: 5 m late at 110 km/h and it is over. Nobody can go flat out with those errors
+- No source found for how far a good driver's braking point wanders; only a coach who speaks of 3 to 5 m. The size of the errors is still a guess
+- The free driver still runs wide in too many bends (a third to two thirds) over the whole pass
+
 ## Next
 - The next hairpin as a move of its own (inside, from the bumper). Runs with more seeds
 - Defence against the crossover. Double apex. Then a table of who does what, with the seeded rng, nerves, and the port to the game
