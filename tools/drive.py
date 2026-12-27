@@ -1,6 +1,6 @@
-"""Somebody really drives, third link. No line learned, no lap to follow: ten times a second the driver looks at the road ahead from
-where the car is now, however it got there, and works out the quickest way on with the car they know (best_lap.model). Hands and feet do that
-until the next look. The car is test_car.py: it stretches its rubber, shifts and slides by itself, and does not ask the plan."""
+"""Somebody really drives, third link. Like a rally crew they know the road and have notes for every metre: where to be, which way to go,
+how fast (a lap of best_lap.py). Usually they drive the notes and only correct what the car does differently, from where it really is.
+Only when that does not work (a slippery patch) they find a way out by themselves, and take up the notes again at the next bend. The car is test_car.py: it stretches its rubber, shifts and slides by itself, and does not ask the plan."""
 import hashlib
 import json
 import os
@@ -17,6 +17,7 @@ import test_car as tc
 
 STEP = 2.0
 SETTLE = 2
+NOTES = 0.01            # the usual drive is the one in the notes: seconds it costs to be a metre beside them for a metre of road, squared
 JOIN, JOIN_SPEED = 0.1, 0.02  # seconds it is worth to be a metre (m/s) nearer to the known line at the end of the look ahead, squared
 TOUCH = 0.03            # metres into the barrier that still count as touching it
 COMPARE = 10            # every so many thoughts: would the usual way be quicker?
@@ -76,7 +77,7 @@ class Driver:
         f = bl.model(dict(m, mu=m["mu"] * knows), e, feels=True).map(n)
         X, U, slack = ca.MX.sym("X", NX, n), ca.MX.sym("U", bl.NU, n), ca.MX.sym("s", n)
         road, now, wheels, hot = ca.MX.sym("road", 5, n), ca.MX.sym("now", NX), ca.MX.sym("wheels", 4), ca.MX.sym("hot", 8)
-        grip, aim = ca.MX.sym("grip", n), ca.MX.sym("aim", 6)        # aim: what the clock counts | what it counts to end where the road is known: metres right, direction | the speed there, what it counts
+        grip, aim, notes = ca.MX.sym("grip", n), ca.MX.sym("aim", 7), ca.MX.sym("notes", 3, n)        # aim: what the clock counts | what it counts to end where the road is known: metres right, direction | the speed there, what it counts | what the notes count
         dx, ds, faster, g_is, _, _ = f(ca.vertcat(X, ca.repmat(hot, 1, n)), U, road[0, :], road[1, :], road[3, :], road[4, :], grip.T)
         dx, slow = dx[:NX, :], 1 / ds
         each = dx * ca.repmat(slow, NX, 1)
@@ -94,8 +95,8 @@ class Driver:
         g = ca.vertcat(*g)
         turn = U[:4, 1:] - U[:4, :-1]
         way = X[4, :] + X[1, :]             # where the car goes, not where the nose points
-        cost = aim[0] * STEP * (ca.sum2(slow) - (slow[0] + slow[n - 1]) / 2) + aim[1] * ((X[3, n - 1] - aim[2]) ** 2 + 100 * (way[n - 1] - aim[3]) ** 2) + aim[5] * (X[0, n - 1] - aim[4]) ** 2 + 1e-4 * (ca.sumsqr(turn[0, :]) + .05 * ca.sumsqr(turn[1:, :])) + (1 + aim[1]) * (3 * ca.sum1(slack) + 10 * ca.sumsqr(slack))
-        problem = dict(x=ca.vertcat(ca.vec(X), ca.vec(U), slack), f=cost, g=g, p=ca.vertcat(ca.vec(road), now, wheels, hot, grip, aim))
+        cost = aim[0] * STEP * (ca.sum2(slow) - (slow[0] + slow[n - 1]) / 2) + aim[1] * ((X[3, n - 1] - aim[2]) ** 2 + 100 * (way[n - 1] - aim[3]) ** 2) + aim[5] * (X[0, n - 1] - aim[4]) ** 2 + aim[6] * STEP * (ca.sumsqr(X[3, :] - notes[0, :]) + 100 * ca.sumsqr(way - notes[1, :]) + .2 * ca.sumsqr(X[0, :] - notes[2, :])) + 1e-4 * (ca.sumsqr(turn[0, :]) + .05 * ca.sumsqr(turn[1:, :])) + (1 + aim[1]) * (3 * ca.sum1(slack) + 10 * ca.sumsqr(slack))
+        problem = dict(x=ca.vertcat(ca.vec(X), ca.vec(U), slack), f=cost, g=g, p=ca.vertcat(ca.vec(road), now, wheels, hot, grip, aim, ca.vec(notes)))
         plain = {"print_level": 0, "sb": "yes", "tol": 1e-4, "acceptable_tol": 3e-3, "acceptable_iter": 3}
         opts = lambda **k: {"print_time": 0, "error_on_fail": False, "show_eval_warnings": False, "ipopt": dict(plain, **k)}
         problem = compiled(problem, opts())
@@ -149,7 +150,7 @@ class Driver:
             gx, gu = start[0].copy(), start[1].copy()
             gx[:, 0], gu[4:8, 0] = now, wheels
             more = dict(lam_x0=self.shift(self.lam[0], self.shape[0], moved), lam_g0=self.shift(self.lam[1], self.shape[1], moved)) if solver is self.onward else {}
-            r = solver(x0=np.r_[gx.ravel("F"), gu.ravel("F"), np.zeros(n)], p=np.r_[ahead.ravel("F"), now, wheels, hot, under, aim], **self.box, **more)
+            r = solver(x0=np.r_[gx.ravel("F"), gu.ravel("F"), np.zeros(n)], p=np.r_[ahead.ravel("F"), now, wheels, hot, under, aim, notes.ravel("F")], **self.box, **more)
             x, gone = np.array(r["x"]).ravel(), np.array(r["g"]).ravel()
             self.tries_now += solver.stats()["iter_count"]
             self.off = float(np.abs(gone[:self.same]).max())
@@ -157,10 +158,11 @@ class Driver:
                 return None
             return dict(x=x, lam=(np.array(r["lam_x"]).ravel(), np.array(r["lam_g"]).ravel()), cost=float(r["f"]), into=x[-n:].max(), done=solver.stats()["success"])
 
-        clock = np.r_[1.0, np.zeros(5)]
+        clock, notes = np.r_[1.0, np.zeros(6)], np.zeros((3, n))
         if known:                       # they know what comes behind what they see: where to be then, how fast, which way
             there = np.r_[known[0][3, -1], known[0][4, -1] + known[0][1, -1], known[0][0, -1]]
-            clock = np.r_[1.0, JOIN, there, JOIN_SPEED]
+            clock = np.r_[1.0, JOIN, there, JOIN_SPEED, NOTES]
+            notes = np.vstack([known[0][3], known[0][4] + known[0][1], known[0][0]])
         found = [way(self.onward, (self.X, self.U), clock)] if self.lam else []
         good = lambda a: [w for w in a if w and w["into"] < TOUCH]
         if known and (not good(found) or self.thoughts % COMPARE == 0):         # stuck, or: is the usual way quicker than what I am doing?
@@ -172,7 +174,7 @@ class Driver:
         self.saving = best is None
         if best is None and known:      # no quick way on that stays on the road. First a way the car can still go, that ends where they know
             #                             the road by heart again; the clock still runs, so nobody stops to begin anew
-            out = np.r_[1.0, 10.0, there, 0.0]
+            out = np.r_[1.0, 10.0, there, 0.0, 0.0]
             found += [way(self.afresh, w, out) for w in (known, (self.X, self.U))]
             self.saved += 1
         if best is None:
