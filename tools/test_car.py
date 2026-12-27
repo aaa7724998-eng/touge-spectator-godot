@@ -44,7 +44,7 @@ def numbers(m, engine):
 def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
     """One step of DT. z: x y heading, ahead, across, turning, 4 wheels, 4 stretched along, 4 across, nose, its speed, lean, its
     speed, g ahead, g sideways, steer, gas, brake, hand brake, gear, time without drive, time, revs of the engine, clutch pedal,
-    clutch slips (1) or holds (0), how fast the wheel is steered, what the front tires do to it.
+    clutch slips (1) or holds (0), how fast the wheel is steered, what the front tires do to it, 4 times what the tread lost.
     hands: what the driver wants of steer, gas, brake, hand brake, clutch (1: pedal down), and how firmly the
     wheel is held: 0 lets go, 1 holds, less than 0 is the old way, the hands decide and the tires have no say. grip_at: how good the road is under each wheel."""
     (mass, cg, base, fore_w, track_f, track_r, roll, mu, sens, rated_f, rated_r, peak, full, kinetic, brake_n, bias, inertia, lsd,
@@ -132,6 +132,7 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
         whole = np.sqrt(tx * tx + ty * ty)
         if whole > grip:
             tx, ty = tx * grip / whole, ty * grip / whole
+        z[36 + i] += DT * np.sqrt(tx * tx + ty * ty) * sliding      # what the tread loses, J. Only counted: the grip does not know of it yet
         # the wheel: what the engine and the road do to it, then the brake holds against that
         kg = fw.WHEEL_KG
         works = 0.0
@@ -179,7 +180,7 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
 class Car:
     def __init__(self, m, engine, kmh, gear=2, up=0.0):
         self.m, self.p, self.up = m, numbers(m, engine), up
-        self.z = np.zeros(36)
+        self.z = np.zeros(40)
         self.z[3] = self.z[6:10] = kmh / 3.6
         self.z[28] = gear - 1
         self.grip_at = np.ones(4)

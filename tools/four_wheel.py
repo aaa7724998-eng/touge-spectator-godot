@@ -99,6 +99,7 @@ def build(car):
         if sprung:
             on_springs = sprung["k_roll"] * x[7] + sprung["c_roll"] * x[8]
             leaning = ((u[8] + x[7]) * mass * G * sprung["arm"] - on_springs) / sprung["i_roll"]
+        rubbed = []
         wheels = []                              # front left, front right, rear left, rear right
         for i in range(4):
             fore, right = i < 2, 1 if i % 2 else -1
@@ -110,7 +111,7 @@ def build(car):
                 rolled = (on_springs * held_up + u[8] * mass * G * centre) / wide
             most = load * 0.49                   # a wheel in the air carries nothing, and no less
             load = load / 2 - right * most * ca.tanh(rolled / most)
-            grip = load * m["mu"] * (1 - m["load_sens"] * (load / (m["front_rated"] if fore else m["rear_rated"]) - 1))
+            grip = load * m["mu"] * (1 - m["load_sens"] * (load / (m["front_rated"] if fore else m["rear_rated"]) - 1)) * m.get("grip_f" if fore else "grip_r", 1)
             along, across = vx - r * right * wide / 2, vy + (a if fore else -b) * r
             slip = ((steer if fore else 0) - ca.atan2(across, along)) / m["peak"]
             spin = u[3 + i]
@@ -119,6 +120,9 @@ def build(car):
             hold = grip * share(rub) / rub
             # One contact patch: the tire pushes against the way it slides, along and across together.
             wheels.append((hold * pull_, hold * slip, along + spin * m["peak"] * v, right * wide / 2, slip))
+            if car.get("wear"):      # what the tread loses: the force times how fast it slides over the road, W. Nothing else
+                aside_ = across * ca.cos(steer) - along * ca.sin(steer) if fore else across
+                rubbed.append(hold * ca.sqrt(slip * slip + pull_ * pull_ + 1e-6) * ca.sqrt((spin * m["peak"] * v) ** 2 + aside_ ** 2 + 1e-6))
         # The differential: the wheel that turns slower gets more, up to what the plates can carry over.
         faster = ca.tanh((wheels[3][2] - wheels[2][2]) / LSD_BITES_MPS)
         engine = drive * (1 - m["front_drive"])
@@ -142,7 +146,8 @@ def build(car):
                         spun / (m["inertia"] * mass), v * ca.sin(xi + be), r - k * ds)
         if sprung:
             dx = ca.vertcat(dx, x[6], nodding, x[8], leaning)
-        return dx / ds, 1 / ds, ca.vertcat(*[w[2] for w in wheels]), ca.vertcat(*spun_up) / ds, ca.vertcat(pushed, aside) / (mass * G), (steer - ca.atan2(vy + a * r, vx)) / m["peak"], -ca.atan2(vy - b * r, vx) / m["peak"]
+        told = dx / ds, 1 / ds, ca.vertcat(*[w[2] for w in wheels]), ca.vertcat(*spun_up) / ds, ca.vertcat(pushed, aside) / (mass * G), (steer - ca.atan2(vy + a * r, vx)) / m["peak"], -ca.atan2(vy - b * r, vx) / m["peak"]
+        return (*told, ca.vertcat(*rubbed)) if car.get("wear") else told
 
     X_, U_, k_, up_ = ca.SX.sym("x", 9 if sprung else 5), ca.SX.sym("u", 9), ca.SX.sym("k"), ca.SX.sym("up")
     fit = np.polyfit(speeds[4:56], np.array(car["push"])[4:56], 8)

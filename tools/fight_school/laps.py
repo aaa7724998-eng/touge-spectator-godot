@@ -71,6 +71,7 @@ def one(jj):
     if j.startswith('nose'): nose(q,float(j[4:])); src='sf_dry_rush4@.95.npy'
     if j.startswith('pinch'): pinch(q,float(j[5:])/10); src='sf_dry_four@.95.npy'
     if j.startswith('drift'): q.update(hang=hang(q,float(j[5:])))
+    if not os.path.exists(S+src): src=src.replace('.npy','@.95.npy')
     g=np.load(S+src).copy(); g[3]=np.clip(g[3],1.05,9) if j[-5:]=='right' else (np.clip(g[3],-9,-1.05) if j[-4:]=='left' else g[3]); g[3]=np.clip(g[3],q.get('least',np.full(780,-9.)),q.get('most',np.full(780,9.))); g[3]=np.where(np.isnan(g[3]),0,g[3]); q['guess']=g; t0=time.time(); _,t,bad,o,_=fw.drive((j,q,[])); np.save(S+'sf_dry_%s.npy'%jj,o); np.save(S+'sf_dry_%s_w.npy'%jj,q['spins']); np.save(S+'sf_dry_%s_b.npy'%jj,q['body']); return jj,o,q,bad,time.time()-t0
 if __name__=='__main__':
     with Pool(4) as p:
