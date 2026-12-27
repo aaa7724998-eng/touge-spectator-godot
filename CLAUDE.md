@@ -46,6 +46,12 @@ before anything about two cars is tuned. Never balance win rates by making a car
 Read it before touching anything about two cars. The new physics lives in `tools/test_car.py`; the game does not have it yet.
 Two sessions at once: one owns the physics and `tools/fight_school`, the other stays with looks, menus and sound, on its own branch.
 
+## The physics is being rebuilt link by link (experiment car only, the game still has the old one)
+Tire, car, best lap, driver, wear, pressure, fights: one link at a time, every number with its source in
+`tools/fight_school/SOURCES.md`, and the owner approves a link before the next one starts.
+- Link 1, the tire (`tools/tire.py`: curve, width, size, heat): **approved by the owner on 2026-12-27. Do not change it without asking.**
+- Link 2, the car (`tools/car.py`, `tools/fight_school/car_check.py`: a factory AE86 against a road test of 1984): waits for the owner's approval
+
 ## Where balance lives
 - `tools/draw_road.py`: the outlines of the passes. Akina (7552 m), Akagi (5804 m) and Irohazaka (5130 m) are traced from
   the arcade maps at their official length; Myogi and Usui are drawn after their character (no map found). It writes sectors

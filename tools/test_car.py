@@ -39,7 +39,8 @@ def numbers(m, engine):
     keys = [m["mass"], m["cg"], m["wheelbase"], m["front_weight"], m["track_f"], m["track_r"], m["roll"], m["mu"], m["load_sens"],
             m["front_rated"], m["rear_rated"], m["peak"], m["full"], m["kinetic"], m["brake"], m["bias"], m["inertia"], m["lsd"],
             s["straight"], s["k_pitch"], s["c_pitch"], s["i_pitch"], s["k_roll"], s["c_roll"], s["i_roll"], s["arm"],
-            s["front_share"], s["centre_f"], s["centre_r"], engine["torque"], engine["idle"], engine["red"], engine["final"], t["cap"], t["low"], t["radius"], t["tread"], m.get("air", 20.0)]
+            s["front_share"], s["centre_f"], s["centre_r"], engine["torque"], engine["idle"], engine["red"], engine["final"], t["cap"], t["low"], t["radius"], t["tread"], m.get("air", 20.0),
+            engine.get("shift", 8150.0), engine.get("clutch", CLUTCH_NM)]
     return np.array(keys, dtype=float), np.array(engine["gears"], dtype=float), np.array(engine["curve"], dtype=float)
 
 
@@ -53,7 +54,7 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
     wheel is held: 0 lets go, 1 holds, 2 is a master (hands and feet are where he wants them, however hard the tires pull at the wheel), less than 0 is the old way, the hands decide and the tires have no say. grip_at: how good the road is under each wheel."""
     (mass, cg, base, fore_w, track_f, track_r, roll, mu, sens, rated_f, rated_r, peak, full, kinetic, brake_n, bias, inertia, lsd,
      straight, k_p, c_p, i_p, k_r, c_r, i_r, arm, front_share, centre_f, centre_r, torque, idle, red, final,
-     cap, low, radius, tread, air) = p       # cap 0: the old, made up tire
+     cap, low, radius, tread, air, shift_at, clutch_nm) = p       # cap 0: the old, made up tire
     a, b, weight = base * (1 - fore_w), base * fore_w, mass * G
     if hands[5] >= 2:
         z[34] = min(max((hands[0] - z[24]) / .005, -MASTER_WHEEL), MASTER_WHEEL)
@@ -82,9 +83,9 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
     # the engine
     gear = int(z[28])
     per_mps = 60 / (2 * np.pi * radius) * gears[gear] * final
-    engine_kg = fw.ENGINE_KG * (fw.WHEEL_M / radius) ** 2
+    engine_kg = ENGINE_KGM2 / 2 * (gears[1] * final / radius) ** 2
     rpm = (z[8] + z[9]) / 2 * per_mps
-    if rpm > 8150 and gear < len(gears) - 1 and gas > .3 and z[29] <= 0 and z[33] == 0:
+    if rpm > shift_at and gear < len(gears) - 1 and gas > .3 and z[29] <= 0 and z[33] == 0:
         z[28], z[29] = gear + 1, .2
     z[29] -= DT
     in_gear = z[29] <= 0 and not (rpm < CLUTCH_RPM and gas < .05)
@@ -97,7 +98,7 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0):
         ratio = per_mps * 2 * np.pi / 60         # rad/s of the engine for a m/s at the wheels
         own = gas * own * torque - (1 - gas) * fw.ENGINE_BRAKE_G * weight / ratio
         gap = turns - rpm
-        carried = CLUTCH_NM * (1 - z[32]) * np.sign(gap)
+        carried = clutch_nm * (1 - z[32]) * np.sign(gap)
         z[31] = max(turns + DT * (own - carried) / ENGINE_KGM2 * 30 / np.pi, idle)
         engine = carried * .90 * ratio
         if z[32] < .02 and (z[31] - rpm) * gap <= 0 or z[32] < .02 and abs(gap) < 30:

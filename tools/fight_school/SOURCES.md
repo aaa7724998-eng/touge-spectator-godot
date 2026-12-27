@@ -1,28 +1,43 @@
 # 考證：每個填進去的數字，根據在哪裡
-第 1 環輪胎：已照實測做成 `tools/tire.py`（實驗車用 `tire.put_on(model)` 換上；舊的跑法和車手還是用舊胎練的，要等車子那一環定了再重練）。其他項目只查資料，還沒改。標記：對得上／對不上／只有參考／沒有根據。
+## 進度
+輪胎 → 車 → 示範跑法 → 車手 → 磨耗 → 壓力 → 對戰。一環一環來，使用者認證了才算過。
+- **第 1 環 輪胎：使用者已認證（2026-12-27）。** `tools/tire.py`，含胎寬、尺寸、胎溫。沒有使用者同意不要改
+- 第 2 環 車：做好了，`tools/car.py`，等使用者認證。考題：`car_check.py`
+
+實驗車用 `tire.put_on(model)` 換上新輪胎；舊的跑法和車手還是用舊胎練的，要等車子定了再重練。標記：對得上／對不上／只有參考／沒有根據。
 「讀原文」＝打開文件看過；「搜尋摘要」＝只看到搜尋結果的摘錄，沒有打開原頁。
 
 ## 車
+`tools/car.py` 的數字（`car.put_on(model)`、`car.engine()`）。
+考試：裝原廠引擎，跟 Autocar 1984-04-21 實測比（0-97 km/h 8.6 秒、402 m 16.4 秒、過線 134 km/h、最高 190 km/h；[Honest John](https://classics.honestjohn.co.uk/reviews/toyota/corolla-ae86/buying/)、[AEU86 論壇](https://www.aeu86.org/forum/Thread-0-60?page=4)，轉述）。
+我們：一個人 8.1／16.3 秒，兩個人 8.7／16.7 秒，過線 141／138，最高 202。起步到中速對得上；**高速偏快約 5 %**，沒有為了考題調數字。彎中抓地、煞車距離、側傾沒找到當年的實測。
+
 | 項目 | 我填的 | 資料 | 判定 |
 |---|---|---|---|
 | 軸距 | 2.400 m | 2.400 m [Wikipedia AE86](https://en.wikipedia.org/wiki/Toyota_AE86)（搜尋摘要） | 對得上 |
-| 輪距 | 1.355 / 1.345 m | 1.355 / 1.350 m [Carfolio](https://www.carfolio.com/toyota-sprinter-trueno-coupe-gt-apex-262493)（搜尋摘要，來自同一批結果） | 對得上（後輪差 5 mm） |
-| 車重 | 1010 kg（含車手） | 空車 950～970 kg [AEU86](https://www.aeu86.org/technical/ae86-specifications/)（搜尋摘要） | 對得上（加一個人） |
+| 輪距 | 1.355 / 1.350 m | [Carfolio](https://www.carfolio.com/toyota-sprinter-trueno-coupe-gt-apex-262493)（搜尋摘要） | 對得上 |
+| 車重 | 950 kg ＋ 車手 60 kg | 空車 950 kg [AEU86](https://www.aeu86.org/technical/ae86-specifications/)（讀原文）；車手是估的 | 對得上 |
 | 前後配重 | 前 53 % | 53:47 [AEU86](https://www.aeu86.org/technical/ae86-specifications/)（搜尋摘要） | 對得上 |
 | 重心高 | 0.50 m | 1976 Corolla 後驅雙門 1066 kg：0.514 m [NHTSA 量測，SAE 1999-01-1336](https://eng.auburn.edu/~dmbevly/mech4420/vehicle_params.pdf)（讀原文） | 對得上 |
-| 轉動慣量（甩尾、鐘擺） | 1.46 × 車重 | 同一台 Corolla：1706 kg·m²＝1.60 × 車重；1986 MR2：1.36；1983 Civic：1.38（讀原文，倍數是我除的） | 只有參考，可能偏小約 9 % |
-| 前後點頭、左右側傾的慣量 | 1.3、0.38 × 車重 | 同一台 Corolla：1.52、0.28（讀原文） | 對不上 |
-| 齒輪 | 3.58 2.02 1.38 1.00 0.86 | 3.587 2.022 1.384 1.000 0.861 [T50](https://en.wikipedia.org/wiki/Toyota_T_transmission)（搜尋摘要） | 對得上 |
-| 終傳比 | 4.55 | 原廠 4.30，改裝常見 4.778 [AEU86](https://www.aeu86.org/forum/Thread-5-375-final-drive-ratio-with-stock-T50)（搜尋摘要） | 沒有根據 |
-| 引擎 | 168 Nm、紅線 8500（算起來約 175 匹） | 原廠 149 Nm、7600 轉；20 氣門 160 匹、162 Nm [Toyota A engine](https://en.wikipedia.org/wiki/Toyota_A_engine)。拓海第二顆：漫畫說 240 匹、1.1 萬轉左右，讀者推測實際 200～220 匹 [說明](https://detail.chiebukuro.yahoo.co.jp/qa/question_detail/q10119865355)（搜尋摘要） | 對不上：兩顆都不像 |
+| 轉動慣量（甩尾、鐘擺） | 1.60 × 車重 | 1976 Corolla 後驅 1706 kg·m² [NHTSA](https://eng.auburn.edu/~dmbevly/mech4420/vehicle_params.pdf)（讀原文，倍數是我除的） | 拿最像的車代替，不是 AE86 本人 |
+| 前後點頭、左右側傾的慣量 | 1.52、0.28 × 車重 | 同一台 Corolla（讀原文） | 同上 |
+| 齒輪 | 3.587 2.022 1.384 1.000 0.861 | [T50](https://en.wikipedia.org/wiki/Toyota_T_transmission)（搜尋摘要） | 對得上 |
+| 終傳比 | 4.30 | 原廠 4.30 [AEU86](https://www.aeu86.org/technical/ae86-specifications/)（讀原文）。拓海的查不到 | 原廠值 |
+| 引擎（文太改的第一顆） | 167 Nm／5000 轉，約 150 匹／7000 轉，7700 斷油 | 真的改裝 4A-GE 上車、後輪實測曲線 134.8 匹、150.4 Nm [馬力圖](https://www.aeu86.org/forum/Thread-Tuned-4AGE-results)（讀原圖，2200～7600 轉）；除以傳動 0.90 約 150 匹。官方網站：作品裡寫過「150馬力くらい」[頭文字D公式](https://initiald.bestcarweb.jp/initiald/3927)（讀原文） | 對得上。7000 轉的凹洞是那台車油氣太稀，拿掉了；傳動 0.90 是估的 |
+| 原廠引擎（只用來考試） | 145 Nm、91 kW | [AEU86](https://www.aeu86.org/technical/ae86-specifications/)；曲線用上面那張縮小 | 最大值對得上，形狀是借的 |
 | 彈簧 | 1.8 / 2.2 kg/mm | 1.8 / 2.2 kg/mm，另有 2.0 / 1.8 的說法 [club4ag](https://club4ag.com/forums/viewtopic.php?t=18373)（搜尋摘要，論壇） | 只有參考 |
-| 煞車前後比 | 75 / 25 | 原廠 70 / 30 [AEU86 論壇](https://www.aeu86.org/forum/Thread-Brake-Bias-Questions)（搜尋摘要，論壇） | 對不上 |
+| 煞車前後比 | 70 / 30 | 活塞 50.8、34.9 mm，算出來 68/32 [AE86DC](https://www.ae86drivingclub.com.au/forums/showthread.php/61837-JDM-AE86-Brake-spec)（搜尋摘要）；另有人說 70/30 [AEU86 論壇](https://www.aeu86.org/forum/Thread-Brake-Bias-Questions) | 對得上 |
+| 煞車踩到底多大 | 夠把四輪鎖死 | 沒有根據，照沒有 ABS 的車該有的樣子 | 估的 |
 | 差速器 | 鎖 72 % | 市售 35～100 % 可調 [KAAZ](https://www.driftshop.com/kaaz-lsd-toyota-corolla-ae86-2-way.html)（搜尋摘要） | 只有參考 |
 | 風阻 | 0.42 × 速度平方 | Cd 0.35 [Banpei](https://www.banpei.net/2023/10/03/ae86-trivia-levin-trueno-ae86-drag-coefficients)、面積約 1.95 m²（估）→ 0.41 | 對得上 |
 | 滾動阻力 | 0.015 | 0.0136 起 [Wong 第 1 章](https://isy.gitlab-pages.liu.se/fs/en/courses/TSFS02/Lectures/WongChapter1.pdf)（讀原文） | 對得上 |
 | 方向盤比 | 16 : 1 | 16.5 : 1 [projectjdm](https://projectjdm.org/blog/toyota-ae86-corolla-trueno-specs)（搜尋摘要） | 對得上 |
 | 換檔 | 0.20 秒 | 職業車手 0.2～0.3 秒 [worldofspeed](https://worldofspeed.org/explained/automatic-vs-manual-which-is-faster/)（搜尋摘要，沒附量測） | 只有參考 |
-| 離合器、引擎飛輪、防傾桿、側傾中心、避震阻尼、煞車總力 | | 查不到 AE86 的數字 | 沒有根據 |
+| 離合器能傳多少力 | 230 Nm | Exedy 強化片 230 Nm，一般片 200 [Driftworks](https://www.driftworks.com/eu/exedy-clutch-for-toyota-corolla-ae86-4a-geu-stage-2-sports-tk01t201.html)（搜尋摘要） | 對得上 |
+| 避震阻尼 | 臨界的 0.35 | 一般車平均約 0.3，抓地最好約 0.45（Milliken）[eng-tips](https://www.eng-tips.com/viewthread.cfm?qid=471668)（搜尋摘要） | 範圍內，AE86 本人查不到 |
+| 側傾中心 | 前 0.08、後 0.28 m | 一般車前 0～0.13、後 0.08～0.25 [Verkline](https://verkline.com/blogs/guides/what-is-roll-centre-lowered-car)；整根後軸的車更高（搜尋摘要） | 估的，範圍合理 |
+| 防傾桿硬度、前後分配 | 14000 Nm/rad、前 54 % | 只查到粗細：前 22、後 16 mm [Whiteline](https://whiteline.com.au/front-and-rear-sway-bar-vehicle-kit-to-suit-toyota-corolla-ae86-9986-btk001.html)（搜尋摘要） | 估的 |
+| 引擎飛輪和輪子要多少力才轉得動 | | 查不到 | 沒有根據 |
 
 ## 輪胎
 | 項目 | 我填的 | 資料 | 判定 |

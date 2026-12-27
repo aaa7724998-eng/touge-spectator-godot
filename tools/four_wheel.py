@@ -46,13 +46,14 @@ def springs(m):
     """What the body stands on. Steady braking and cornering load the wheels exactly as without it; it says how long that
     takes and how far the nose goes down and the body leans. Rates at the wheel N/m (an AE86 from the factory: 1.8 kg/mm in
     front, 2.2 behind), heights of the roll centres m."""
-    s = {"front": 16500.0, "rear": 21000.0, "bars": 14000.0, "centre_f": 0.08, "centre_r": 0.28, "straight": 0.25, "damping": 0.35}
+    s = {"front": 16500.0, "rear": 21000.0, "bars": 14000.0, "centre_f": 0.08, "centre_r": 0.28, "straight": 0.25, "damping": 0.35,
+         "nod_inertia": 1.3, "lean_inertia": 0.38}        # these two times the mass
     s.update(m["springs"])
     a, b = m["wheelbase"] * (1 - m["front_weight"]), m["wheelbase"] * m["front_weight"]
     s["arm"] = m["cg"] - m["front_weight"] * s["centre_f"] - (1 - m["front_weight"]) * s["centre_r"]
     s["k_pitch"] = 2 * s["front"] * a * a + 2 * s["rear"] * b * b
     s["k_roll"] = (s["front"] * m["track_f"] ** 2 + s["rear"] * m["track_r"] ** 2) / 2 + s["bars"]
-    s["i_pitch"], s["i_roll"] = 1.3 * m["mass"], 0.38 * m["mass"] + m["mass"] * s["arm"] ** 2
+    s["i_pitch"], s["i_roll"] = s["nod_inertia"] * m["mass"], s["lean_inertia"] * m["mass"] + m["mass"] * s["arm"] ** 2
     for way in ("pitch", "roll"):
         s["c_" + way] = 2 * s["damping"] * np.sqrt(s["k_" + way] * s["i_" + way])
     # so that the front carries the same share of the leaning as before
@@ -144,7 +145,7 @@ def build(car):
         held = [stop * (m["bias"] if i < 2 else 1 - m["bias"]) / 2 * ca.tanh(wheels[i][2] / (0.05 * v)) for i in range(4)]
         ahead = drive * m["front_drive"] / 2
         works = (ahead - held[0], ahead - held[1], engine / 2 + over - held[2], engine / 2 - over - held[3])
-        engine_kg = ENGINE_KG * (1 + low * ((engine_data["gears"][0] / engine_data["gears"][1]) ** 2 - 1) if engine_data else 1)
+        engine_kg = own_kg * (1 + low * ((engine_data["gears"][0] / engine_data["gears"][1]) ** 2 - 1) if engine_data else 1)
         spun_up = [(works[i] - wheels[i][0]) / (WHEEL_KG if i < 2 and not m["front_drive"] else WHEEL_KG + engine_kg) for i in range(4)]
         pushed, aside = -mass * G * u[7], -mass * G * u[8]
         rolls = ROLLING_G * mass * G if engine_data else 0      # holds back the car, not the engine
@@ -166,7 +167,9 @@ def build(car):
     fit = np.polyfit(speeds[4:56], np.array(car["push"])[4:56], 8)
     push = lambda v: sum(c * v ** (len(fit) - 1 - i) for i, c in enumerate(fit))
     engine_data = car.get("engine")
-    if engine_data:
+    own_kg = ENGINE_KG
+    if engine_data:         # the same engine to spin up, through its own gears and wheels
+        own_kg *= (engine_data["gears"][1] * engine_data["final"] / (m["tire"]["radius"] if m.get("tire") else WHEEL_M) / (2.02 * 4.55 / WHEEL_M)) ** 2
         torque = np.polyfit(np.linspace(0, 1, 40), np.interp(np.linspace(0, 1, 40), *engine_data["curve"]), 4)
 
     def pull(v, revs, low=0):
