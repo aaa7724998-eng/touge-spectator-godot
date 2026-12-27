@@ -35,7 +35,7 @@ Into the game (about ten minutes for a road, on four cores):
    (`../follow.py`), drives it from the grid once and writes `resources/notes/*.tres`. Then `tests/real_car_test.tscn`
 
    Use CLEAR .4: with .2 he touches the barrier in the fast S at 1250 m. AE86 down Irohazaka: notes 256.8 s, driven 256.6 s, no barrier.
-   Knocked 30 cm aside or 3.6 km/h too fast or slow in 164 places: `git log` has the numbers
+   Knocked 30 cm aside or 3.6 km/h too fast or slow in 164 places: lost it once (at 308 m, too fast), touched the barrier three times
 
 **Gears** (the owner saw it on the phone, no test had): a lap searched in too low a gear creeps up to the end of the revs and never past it, so
 it never asks for the next gear. `misfits()` looks for that and searches again; never take a lap back quietly that did not come out. And one hand on
