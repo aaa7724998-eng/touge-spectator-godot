@@ -214,7 +214,7 @@ func _draw_chase() -> void:
 	var told := "差距 %.2f 秒" % gap if started else "準備出發"
 	if _tests[0].has("fight"):
 		told = "並排" if absf(ahead) < 4.1 else ("橘車領先 %d 公尺" if ahead > 0.0 else "橘車落後 %d 公尺") % int(absf(ahead))
-	var worn := _tests[0].has("worn")
+	var worn: bool = _tests[0].has("worn")
 	_panel.draw_rect(Rect2(6, 8, size.x - 12, 148 if worn else 96), Color(0, 0, 0, 0.6))
 	if worn:
 		for i in range(2):

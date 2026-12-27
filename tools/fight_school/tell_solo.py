@@ -49,3 +49,11 @@ if __name__=='__main__':
                 if i==0: p.set_ylabel('磨耗（千焦）')
                 if c: p.set_xlabel('指定慢幾秒')
         a[0,0].legend(frameon=False,loc='lower left'); f.tight_layout(); f.savefig(sys.argv[1]+'/wear_by_wheel.png',facecolor='white')
+    M=pickle.load(open(W+'more.pkl','rb')); print('\nanother pace in every bend; and less grip in front or behind (hands from fresh tires), with errors')
+    for w in NAME:
+        r=[(k,M[k][0]) for k in sorted(M,key=str) if k[0]==w and k[2]=='mix']; pp=[(p,x) for k,q in r for p,x in zip(q['per'],np.random.default_rng(k[4]).random(6)*4)]; ask=[(np.random.default_rng(k[4]).random(6)*4).mean() for k,q in r]; got=[q['T']-P[w]['fastest'] for k,q in r]
+        print(w,'mixed paces, mean asked',np.round(ask,1),'drove',np.round(got,1),'bad bends %d of %d'%(sum(bad(p) for p,_ in pp),len(pp)),'| by pace asked for that bend: under 1.5: %d of %d, over: %d of %d'%(sum(bad(p) for p,x in pp if x<1.5),sum(x<1.5 for p,x in pp),sum(bad(p) for p,x in pp if x>=1.5),sum(x>=1.5 for p,x in pp)))
+        for x in(0.,2.):
+            base=[D[w,'wear',x,1,s][0] for s in range(101,109)]
+            for g,q in [('fresh',base)]+[(g,[M[w,'wear',x,1,s,g][0] for s in range(101,109)]) for g in((1,1,.97,.97),(1,1,.94,.94),(1,1,.9,.9),(.94,.94,1,1))]:
+                seen=[p for z in q for p in z['per'][:next((k for k,p in enumerate(z['per']) if p is None),5)+1]]; print('  %s asked %.0f grip %s: bad bends %d of %d, laps not finished %d of 8, spun (tail over 45 deg) %d, tail most (median) %.0f deg, slower %.2f'%(w,x,g if g=='fresh' else 'front %d%% rear %d%%'%(100*g[0],100*g[2]),sum(map(bad,seen)),len(seen),sum(not np.isfinite(z['T']) for z in q),sum(z['spin']>45 for z in q),np.median([z['spin'] for z in q]),np.nanmean([z['T'] for z in q])-P[w]['fastest']))

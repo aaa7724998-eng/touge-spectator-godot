@@ -72,6 +72,27 @@ earlier opponents, over two hairpins. No physics, no buffs, no new moves, marks 
 - Why: on the outside he is 4 to 8 km/h faster but his way is longer, the straights are short, and the cars are equal
 - Doubt about the marks, for the owner: covering costs the leader time anyway, so the chaser gets points for doing nothing
 
+## Going slower on purpose (`wear.py`, `solo.py`, `tell_solo.py`; not yet approved by the owner)
+The owner: reserve is a skill, not grip marked down. One number, seconds slower than his fastest (0 to 4, anything in between), and those seconds are spent
+so that the tires lose the least of what they are worth. Nobody is told to slide or not to slide.
+- What a tire loses: force times how fast its tread slides over the road, for each wheel (`test_car.py` counts it, `z[36:40]`). It has no effect on the grip yet
+- What an axle is worth: seconds the fastest lap loses for one per cent less grip there (`wear.py worth`). Rear worth compared with front: free driver downhill 0.64,
+  the same road uphill 1.00; Akagi (a real climb) 1.10 up and 0.53 down; grip driver downhill 0.32, uphill 0.68
+- `wear.py ladder WHO down`: from the fastest lap in steps of 0.25 s, each from the one before. `wear.py even`: the same line, every speed lowered by the same share
+- `solo.py practise | exam | more`: he practises 4 laps (0, about 1, 2, 4.5 s), mixes the two next to any pace asked for, once per bend. Goes on where it was stopped
+- The fastest there is (100 % of the grip everywhere) cannot be driven: he runs 2 to 5 m wide and is slower. Planned 0.5 s slower is the fastest as driven: that is 0
+- Without errors the time is right to 0.1 s (free driver under 1 s: 0.2 to 0.3). With errors (braking point 4 m, foot 8 %, drawn once a bend) he is 0.3 to 1.7 s slower than asked
+- Tires at the same pace asked, against the even lap, with errors: free driver 16 to 25 % less worth lost, grip driver 5 to 21 %. The saver gets slower through his
+  mistakes, so at the same seconds really driven (about 3) it is 14 to 15 %. All four tires lose less, none is sacrificed
+- Mistakes (12 laps each pace): saving tires is NOT steadier. Free driver 27 % of the bends against 22 % even (5.5 more, give or take 2.6), grip driver no difference
+  to be seen. Nearly all of it is braking too late. The saver brakes more softly but turns in as fast and goes 2 to 3 km/h slower through the middle, so he has more
+  speed left to lose while he turns. That is the likely reason, not proved
+- Four-wheel drift, fastest lap: 156, 153, 157, 155 kJ, though the front tires carry 13 to 15 % more weight. The slide goes away by itself: rear tires both past 100 for
+  12.5 s of the lap at 0, 3.5 s at 0.5, 1.8 s at 1, 0.5 s at 2
+- Less grip behind (3, 6, 10 %) did not make him spin more (8 laps each); 6 % less in front did: 7 of 8 laps lost at full pace, 2 of 8 at 2 s
+- The floor under cheap rear tires is there by itself: with 10 % less grip behind the rear is worth 2.6 (free) and 2.3 (grip) times the front, with 20 % less over 5 times.
+  The worth is worked out for fresh tires only; it has to be looked up again as they wear once wear costs grip
+
 ## Next
 - The next hairpin as a move of its own (inside, from the bumper). Runs with more seeds
 - Defence against the crossover. Double apex. Then a table of who does what, with the seeded rng, nerves, and the port to the game
