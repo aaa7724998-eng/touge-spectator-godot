@@ -28,11 +28,11 @@
 | 項目 | 我填的 | 資料 | 判定 |
 |---|---|---|---|
 | 最大抓地力 | 1.0 | 乾柏油平均 0.8～0.9 [Wong 表 1.2](https://isy.gitlab-pages.liu.se/fs/en/courses/TSFS02/Lectures/WongChapter1.pdf)（讀原文）；好的街胎可以更高 | 使用者指定，等於好的街胎 |
-| 完全滑動時剩多少 | 78 % | 同一張表：滑動 0.75，除以 0.8～0.9＝剩 83～94 %（讀原文）；卡車胎乾水泥約 71 % | 對不上：可能掉太多 |
-| 最大抓地力的角度 | 8 度 | 一般胎可能約 18 度，賽車胎約 6 度（同一章，讀原文） | 只有參考：介於兩者 |
-| 過了最大之後 | 8 度起往下掉，16 度剩約 89 %，24 度剩 78 % | 實測的輻射層轎車胎（1971 年，圖 1.23，讀原圖）：4 度約 440 磅、8 度約 505、16 度約 535，**到 16 度還在慢慢上升，沒有往下掉** | 對不上：最需要處理。但那是很舊的胎 |
-| 加速、煞車最大抓地力的打滑量 | 12 % | 15～20 %（同一章，讀原文）；另有約 7～25 % [TRL LR254](https://www.trl.co.uk/uploads/trl/documents/LR254.pdf)（搜尋摘要） | 偏低 |
-| 壓得越重，每公斤抓地越少 | 重量加倍少 12～16 %（AE86 的輪重） | 加倍約少 12 %：1.10 → 0.97 [Milliken，引自 Wikipedia](https://en.wikipedia.org/wiki/Tire_load_sensitivity)（搜尋摘要） | 大致對得上 |
+| 過了最大之後 | 8 度到頂，16 度剩 89 %，20 度剩 81 %，24 度起剩 78 % | **現代街胎 225/60R16 實測**：10～11 度到頂，16 度剩 95～97 %，20 度剩 89～94 %，28 度剩 86～90 %（輪重 4100～2050 N；從 [SAE 2009-01-0102](https://www.brachengineering.com/content/publications/SAE-2009-01-0102-Brach-Engineering.pdf) 圖 4 的向量線抽出，原始量測是 Salaani, SAE 2007-01-0816） | 對不上：我的掉太多、太早 |
+| 煞車打滑 | 12 % 到頂，鎖死剩 78 % | 同一顆胎：約 15 % 到頂（10～20 % 都在 95 % 以上），快鎖死時剩 80～88 %（圖 3，讀原圖） | 到頂大致對，掉太多 |
+| 舊胎對照 | | 1971 年的輻射層胎到 16 度還沒往下掉 [Wong 圖 1.23](https://isy.gitlab-pages.liu.se/fs/en/courses/TSFS02/Lectures/WongChapter1.pdf) | 太舊，不採用 |
+| 胎溫 | 沒有做 | 實車甩尾：後胎抓地力＝1.070－0.003967 × 溫度（30 度 0.95，80 度 0.75）；約 10 秒從 40 度升到 70 度左右 [豐田、史丹佛 2024](https://arxiv.org/pdf/2407.12989)（讀原文；改裝甩尾車，甩很兇的情況） | 少了這一塊 |
+| 壓得越重，每公斤抓地越少 | 重量加倍少 12～16 %（AE86 的輪重） | 同一顆實測胎：2050 N 時 1.19，4096 N 時 1.05，加倍少 12 %（讀原圖；圖上印 3110 N，照其他幾條的間隔判斷是 4096 的誤植）；另有 1.10 → 0.97 [Milliken，引自 Wikipedia](https://en.wikipedia.org/wiki/Tire_load_sensitivity)（搜尋摘要） | 對得上 |
 | 胎滾多遠才咬住 | 0.30 / 0.40 m | 0.12～0.45 m；輪重 2000 N 時約 0.3 m [回顧](https://www.researchgate.net/publication/281321108_Relaxation_Length_Review_and_Time_Constant_Analysis_for_Agile_Tire_Dynamics_Control)（搜尋摘要） | 對得上 |
 | 回正力臂（胎） | 30 mm，滑動後變 0 | 滑到極限變 0 [Wikipedia](https://en.wikipedia.org/wiki/Self_aligning_torque)；轎車胎的 mm 數查不到 | 原理有，數字沒有 |
 | 四輪甩尾時前後輪 | 後輪滑滿、前輪接近滿 | 穩定甩尾：後輪飽和，前輪沒飽和但「接近飽和」[Hindiyeh, Stanford 2013](https://ddl.stanford.edu/sites/g/files/sbiybj25996/files/media/file/2013_thesis_hindiyeh_dynamics_and_control_of_drifting_in_automobiles_0.pdf)（讀原文） | 對得上，跟使用者說的一樣 |
