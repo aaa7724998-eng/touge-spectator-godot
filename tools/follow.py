@@ -19,6 +19,8 @@ HAND = np.array([.02, .04])                   # and how much wheel (rad at the f
 MOST = np.array([.12, .5])                    # more than this they never add
 GRABS, FRONT_M = .10, 1.128                    # rad between the front wheels and the way they go: there they hold best, and turning the wheel further
 #                                               only makes them push. How far they are ahead of the middle of the car
+UP_FROM, UP_AT, DOWN_TO, SHIFT_S = 7000., 7800., 7000., .2     # rpm: up when the notes say so and the engine turns this fast; up whatever
+#                                               they say, it gives nothing more; down only when the lower gear does not turn faster than this
 LAUNCH_RPM, LAUNCH_SLIP = 4500.0, 1.0         # off the line: revs, clutch, then the foot holds the rear wheels this much too fast (m/s)
 STOPS_WITH, RUN_OFF = .45, 45.0               # of the brake, after the finish line, so many metres before the road ends
 NOTES_FROM = 6.0                              # m/s: from here on the notes hold; slower than that it is a launch
@@ -88,8 +90,14 @@ def tick(z, car, road, slope, N, K, first, s, du, row, ones, launched=True, fini
         do[2], do[3] = 0.0, 0.0
     elif s > finish:
         do[1], do[2], do[3] = 0.0, STOPS_WITH, 0.0
-    if gear < z[28] and launched:
-        z[28] = gear
+    # Hands on the lever. The notes say which gear, the engine says whether it can already be done; once it is done it stays.
+    if z[33] == 0 and z[29] <= 0:
+        rpm = (z[8] + z[9]) / 2 * 60 / (2 * np.pi * p[29]) * p[26]
+        now = int(z[28])
+        if now < len(g) - 1 and do[1] > .3 and (gear > now and rpm * g[now] > UP_FROM or rpm * g[now] > UP_AT):
+            z[28], z[29] = now + 1, SHIFT_S
+        elif gear < now and rpm * g[gear] < DOWN_TO and launched:
+            z[28] = gear
     up = slope[i] + t * (slope[i + 1] - slope[i])
     for _ in range(SUBSTEPS):
         tc.step(z, do, p, g, c, ones, up, row, a, DT)
@@ -105,7 +113,7 @@ class Drive:
     def __init__(self, lap, road, m, e):
         self.lap, self.r, self.m, self.e = lap, road, m, e
         self.N, self.first = rows(lap), float(lap['at'][0])
-        self.car, self.road = tc.numbers(m, e), (road.x, road.y, road.h)
+        self.car, self.road = tc.numbers(m, dict(e, shift=1e5)), (road.x, road.y, road.h)
         self.ones, self.K = np.ones(4), np.zeros((len(self.N), 2, 5))
 
     def begin(self, i, off=None):

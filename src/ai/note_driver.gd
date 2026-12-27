@@ -10,6 +10,10 @@ const MOST_WHEEL: float = 0.12
 const MOST_PEDAL: float = 0.5
 const GRABS_RAD: float = 0.10              # between the front wheels and the way they go: there they hold best, further only makes them push
 const FRONT_M: float = 1.128               # they are this far ahead of the middle of the car
+const UP_FROM_RPM: float = 7000.0         # up when the notes say so and the engine turns this fast,
+const UP_AT_RPM: float = 7800.0           # or whatever they say: it gives nothing more
+const DOWN_TO_RPM: float = 7000.0         # down only when the lower gear does not turn faster than this
+const SHIFT_S: float = 0.2
 const LAUNCH_RPM: float = 4500.0
 const LAUNCH_SLIP: float = 1.0             # m/s the rear wheels may be too fast off the line
 const HOLDS: float = 0.10                  # a wheel this much slower (faster) than the car, or as much as in the notes: from there the
@@ -112,9 +116,17 @@ func tick(delta: float) -> void:
 		gas = 0.0
 		hand = 0.0
 		brake = STOPS_WITH
-	if gear < int(z[RealCar.GEAR]) and launched:
-		z[RealCar.GEAR] = gear
-		car.z = z
+	# Hands on the lever. The notes say which gear, the engine says whether it can already be done; once it is done it stays.
+	if z[RealCar.SLIPS] == 0.0 and z[RealCar.NO_DRIVE] <= 0.0:
+		var now_in := int(z[RealCar.GEAR])
+		var turns := (z[RealCar.WHEEL + 2] + z[RealCar.WHEEL + 3]) / 2.0 * car.get_rpm_per_mps()
+		if now_in < car.gears.size() - 1 and gas > 0.3 and ((gear > now_in and turns * car.gears[now_in] > UP_FROM_RPM) or turns * car.gears[now_in] > UP_AT_RPM):
+			z[RealCar.GEAR] = now_in + 1
+			z[RealCar.NO_DRIVE] = SHIFT_S
+			car.z = z
+		elif gear < now_in and launched and turns * car.gears[gear] < DOWN_TO_RPM:
+			z[RealCar.GEAR] = gear
+			car.z = z
 	car.step(SUBSTEPS, delta / SUBSTEPS, steer, gas, brake, hand, 0.0, road.slope_at(at_m), road.heading_at(at_m))
 	wall_mps = 0.0
 	var reach := RealCar.HALF_WIDTH + 2.1 * absf(sin(direction_rad)) + 0.3

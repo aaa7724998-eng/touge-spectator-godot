@@ -1,5 +1,5 @@
 """Notes for the game: works out the answers to small errors (follow.py), drives them once and writes resources/notes/ROAD_CAR.tres.
-python3 tools/export_notes.py fight_school/data/notes/irohazaka_dh_0.85_1.3.pkl"""
+python3 tools/export_notes.py fight_school/data/notes/irohazaka_dh_0.85_1.1.pkl"""
 import os, pickle, sys
 import numpy as np
 import drive as dr, follow as fo

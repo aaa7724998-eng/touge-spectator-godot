@@ -21,6 +21,47 @@ def ask(name, s):
     return dict(model=m, engine=e, soften=False, **{k: r.get(k, s) for k in ('curv', 'slope', 'width')})
 
 
+def pick(q, v, grid, short=1.5):
+    """Gear and clutch for every place from the speed. Nobody shifts up for a second or so before braking: the engine has to turn a little
+    longer then, up to where it gives nothing more."""
+    gear, _ = bl.gears(q, dict(X=[v], step=STEP), [(0, len(v))] if grid else ())
+    gear[:next((i for i in range(len(v)) if gear[i] > 0), 0)] = 0
+    if grid:                        # first is for the start only
+        up = int(np.argmax(gear > 0))
+        gear[up:] = np.maximum(gear[up:], 1)
+    e = q['engine']
+    turns = v * e['final'] / q['model']['tire']['radius'] * 30 / np.pi
+    for i in range(1, len(v)):      # and down only when the lower gear does not turn too fast, as in ../follow.py
+        while gear[i] < gear[i - 1] and turns[i] * e['gears'][gear[i]] > 6900:
+            gear[i] += 1
+    end = [(e['red'] + 100) * np.pi / 30 / (g * e['final'] / q['model']['tire']['radius']) for g in e['gears']]
+    i = 1
+    while i < len(v):
+        if gear[i] > gear[i - 1]:
+            j = i
+            while j < len(v) and gear[j] > gear[i - 1]:
+                j += 1
+            if j < len(v) and (STEP / v[i:j]).sum() < short and v[i:j].max() < end[gear[i - 1]]:
+                gear[i:j] = gear[i - 1]
+        i += 1
+    clutch = np.ones(len(v))
+    for i in np.flatnonzero(np.diff(gear) > 0):
+        clutch[i + 1:i + 1 + max(1, int(round(bl.SHIFT_S * v[i] / STEP)))] = 0
+    return gear, clutch
+
+
+def misfits(q, lap, gear, grid):
+    """Places where the gear does harm: the engine is at its end though the next gear would pay (a lap in too low a
+    gear creeps up to just there and never past it), the gear below would still have done, or the hand
+    is back at the lever within a second"""
+    e, v, gas = q['engine'], lap['X'][0], lap['U'][1] > .5
+    ratio = np.append(e['gears'], 1e9)
+    turns = v * e['final'] / q['model']['tire']['radius'] * 30 / np.pi
+    after, at = np.append(np.flatnonzero(np.diff(gear)) + 1, len(gear)), np.append(0, np.cumsum(STEP / v))
+    hasty = sum(j - i for i, j in zip(after, after[1:]) if gear[i] > gear[i - 1] and j < len(gear) and gear[j] < gear[i] and at[j] - at[i] < 1.0)
+    return int(hasty + (gas & ((turns * ratio[gear] > 7600) & (pick(q, v, grid)[0] > gear) | (gear > 1) & (turns * ratio[gear - 1] < 6800))).sum())
+
+
 def piece(job):
     name, full, clear, a, b = job
     s = np.arange(a, b + .1, STEP)
@@ -32,16 +73,34 @@ def piece(job):
     X, U = np.zeros((bl.NX, n)), np.zeros((bl.NU, n))
     X[0], X[2], X[9:] = v, v * k, 1.
     U[0], U[1], U[9] = q['model']['wheelbase'] * k, .3, v * v * k / 9.81
-    out = dict(X=X, U=U, step=STEP)
-    for i in range(4):
-        gear, clutch = bl.gears(q, out, [(0, 30)] if a == GRID else ())
-        if i and (gear == out['gear']).all() and (clutch == out['clutch']).all():
-            break
+    slow = dict(X=X, U=U, step=STEP)
+    # The gears of the first round belong to a fair guess of the real speed, not to the slow start of the search: a lap searched in
+    # second gear all along can never get fast enough to ask for third
+    fast = np.minimum(np.sqrt(.8 * 9.81 / np.maximum(abs(k), 1e-3)), 60.)
+    fast[0] = first
+    for j in range(1, n):
+        fast[j] = min(fast[j], np.sqrt(fast[j - 1] ** 2 + 2 * STEP * min(5., 95. / fast[j - 1])))
+    for j in range(n - 2, -1, -1):
+        fast[j] = min(fast[j], np.sqrt(fast[j + 1] ** 2 + 2 * STEP * 6.5))
+    gear, clutch = pick(q, fast, a == GRID)
+    out, best = slow, None
+    for i in range(6):
         new = bl.solve(q, (out['X'], out['U']), gear, clutch, step=STEP, clear=clear, start=first, tries=500, calm=1e-3, hand_brake=False, full=full)
-        print('%s %s, %4.0f to %4.0f m, round %d: %s, %.2f s | %d tries, %.0f s' % (name, full, a, b, i, 'ok' if new['ok'] else new['why'], new['t'][-1], new['tries'], time.time() - t0), flush=True)
-        if not new['ok'] and i and out.get('ok'):
+        wrong = misfits(q, new, gear, a == GRID)
+        print('%s %s, %4.0f to %4.0f m, round %d: %s, %.2f s, %d m in the wrong gear | %d tries, %.0f s' % (name, full, a, b, i, 'ok' if new['ok'] else new['why'], new['t'][-1], wrong * STEP, new['tries'], time.time() - t0), flush=True)
+        if new['ok'] and (best is None or wrong < best['wrong']):
+            best = dict(new, wrong=wrong)
+        if new['ok'] and wrong <= 3:
             break
-        out = new
+        if new['ok']:
+            out, (gear, clutch) = new, pick(q, new['X'][0], a == GRID)
+        elif out is not slow:       # stuck on the way from the last lap to this one: the same gears again, from the slow start
+            out = slow
+        else:
+            fast = fast * .97
+            gear, clutch = pick(q, fast, a == GRID)
+    out = best or dict(new, wrong=wrong)
+    out['ok'] = out['ok'] and out['wrong'] <= 5
     return dict(out, at=s)
 
 

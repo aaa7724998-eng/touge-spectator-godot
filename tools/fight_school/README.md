@@ -30,17 +30,25 @@ Here:
 - `really_film.py`, `film.sh`: a film of a drive
 
 Into the game (about ten minutes for a road, on four cores):
-1. `notes.py irohazaka_dh .85 1.3 .4`: the fastest lap of the whole road, front tires at 85 % of their best slide at most, rear at 130 % -> `data/notes/`
-2. `../export_notes.py fight_school/data/notes/irohazaka_dh_0.85_1.3.pkl` (from `tools/`): works out how hands and feet answer small errors
+1. `notes.py irohazaka_dh .85 1.1 .4`: the fastest lap of the whole road, front tires at 85 % of their best slide at most, rear at 110 % -> `data/notes/`
+2. `../export_notes.py fight_school/data/notes/irohazaka_dh_0.85_1.1.pkl` (from `tools/`): works out how hands and feet answer small errors
    (`../follow.py`), drives it from the grid once and writes `resources/notes/*.tres`. Then `tests/real_car_test.tscn`
 
-   Use CLEAR .4: with .2 he touches the barrier in the fast S at 1250 m. AE86 down Irohazaka: notes 260.2 s, driven 262.3 s, no barrier.
-   Knocked 30 cm aside or 3.6 km/h too fast or slow in 164 places: never lost it, touched the barrier twice
+   Use CLEAR .4: with .2 he touches the barrier in the fast S at 1250 m. AE86 down Irohazaka: notes 256.8 s, driven 256.6 s, no barrier.
+   Knocked 30 cm aside or 3.6 km/h too fast or slow in 164 places: `git log` has the numbers
+
+**Gears** (the owner saw it on the phone, no test had): a lap searched in too low a gear creeps up to the end of the revs and never past it, so
+it never asks for the next gear. `misfits()` looks for that and searches again; never take a lap back quietly that did not come out. And one hand on
+the lever: the driver shifts, the gearbox of `test_car.py` is off here. Before, both pulled at it, five times a second.
+**One rear wheel spins alone**: always the inner one. Under power the differential makes both rear wheels turn alike, but the inner one has less
+road to go (0.84 m/s less in a hairpin), so it must slide; it also carries only a third of what the outer one does. The lock (0 to 100 %) changes
+little while the foot lifts for a spinning wheel; how early the foot goes down changes it most. Rear at 130 %: 17 % of the time, at 110 %: 5 %,
+for 0 to .4 s a piece. At 130 % he also lost the tail in the fast S, flat out at 90 km/h
 
 What did not work: following the fastest lap at 100 % (spins in the hairpin after the first fast bends, also when the lap only reckons with 97 or 93 %
 of the grip: then the car hangs out less than the notes say and is never where they want it); following what `drive.py` really drove: its hands
 throw the wheel to full lock and back at 120 km/h (they still do with `04bff9a` of `claude/loving-pascal-gvsd3b`, which was meant to cure that).
-The price: this is a grip lap. The tail hangs out 7 degrees at most in the notes, 5 as driven. Nobody has seen a drift of the new car in the game yet.
+The price: this is a grip lap. The tail hangs out 6 degrees at most in the notes, 7 as driven. Nobody has seen a drift of the new car in the game yet.
 
 Metre m of the older programs (`lap_new.py`, `really.py`, `compare.py`) is metre 700 + m of Irohazaka downhill: six hairpins, right and left in turn, so **the outside of one hairpin is
 the inside of the next**.

@@ -97,6 +97,11 @@ func get_angle() -> float:
 	return atan2(z[ACROSS], z[AHEAD]) if get_speed() > 1.0 else 0.0
 
 
+## Turns of the engine for a m/s at the driven wheels, in a gear of 1 : 1.
+func get_rpm_per_mps() -> float:
+	return 60.0 / (TAU * _p[29]) * _p[26]
+
+
 func _torque_at(turns: float) -> float:
 	var at := clampf((turns - _p[24]) / (_p[25] - _p[24]), 0.15, 1.05)
 	var n := curve_x.size()

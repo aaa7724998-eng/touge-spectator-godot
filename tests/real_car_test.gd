@@ -75,11 +75,21 @@ func _drive_down() -> bool:
 	var hits := 0
 	var line_s := -1.0
 	var tick := 0
+	var gear := 0
+	var shifted_s := -9.0
+	var regrets := 0               # shifts taken back within a second: the gearbox and the notes pulling at the same lever
+	var screams := 0               # ticks at the end of the revs with the foot down
 	var from := Time.get_ticks_usec()
 	while driver.car.z[RealCar.TIME] < 900.0:
 		driver.tick(TICK)
 		tick += 1
 		hits += 1 if driver.wall_mps > 0.0 else 0
+		var is_in := int(driver.car.z[RealCar.GEAR])
+		if is_in != gear:
+			regrets += 1 if is_in < gear and driver.car.z[RealCar.TIME] - shifted_s < 1.0 else 0
+			shifted_s = driver.car.z[RealCar.TIME]
+			gear = is_in
+		screams += 1 if driver.launched and driver.car.rpm > 7650.0 and driver.car.z[RealCar.GAS] > 0.9 else 0
 		if line_s < 0.0 and driver.at_m >= driver.finish_m:
 			line_s = driver.car.z[RealCar.TIME]
 		if driver.is_over():
@@ -91,8 +101,8 @@ func _drive_down() -> bool:
 				worst_side = maxf(worst_side, absf(driver.lat_m - float(row[5])))
 	var each := float(Time.get_ticks_usec() - from) / tick
 	var arrived := line_s > 0.0
-	var good := worst < 0.5 and worst_side < 0.1 and arrived and hits == 0
-	print("%s the whole road: line after %.2f s (notes %.2f), ends at %.0f of %.0f m, %d ticks at the barrier, at most %.3f m along and %.3f m across from Python, %.0f microseconds a tick" % ["PASS" if good else "FAIL", line_s, notes.planned_s, driver.at_m, driver.road.length_m, hits, worst, worst_side, each])
+	var good := worst < 0.5 and worst_side < 0.1 and arrived and hits == 0 and regrets == 0 and screams * TICK < 5.0
+	print("%s the whole road: line after %.2f s (notes %.2f), ends at %.0f of %.0f m, %d ticks at the barrier, %d shifts taken back, %.1f s at the end of the revs, at most %.3f m along and %.3f m across from Python, %.0f microseconds a tick" % ["PASS" if good else "FAIL", line_s, notes.planned_s, driver.at_m, driver.road.length_m, hits, regrets, screams * TICK, worst, worst_side, each])
 	return good
 
 
