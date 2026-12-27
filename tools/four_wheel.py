@@ -80,7 +80,7 @@ def build(car):
         u = ca.fmin(ca.fmax((ax - m["edge_to"]) / (m["full"] - m["edge_to"]), 0), 1)
         return up - (1 - m["kinetic"]) * u * u * (3 - 2 * u)
 
-    def move(x, u, k, up, low=0, clutch=1):
+    def move(x, u, k, up, low=0, clutch=1, worn=None):
         """Four wheels, each with its own place under the car, its own load, its own slide and its own contact patch."""
         v, be, r, lat, xi = (x[i] for i in range(5))      # with springs also: nose down, how fast, leaning left, how fast
         steer, gas, brake = u[0], u[1], u[2]
@@ -112,6 +112,8 @@ def build(car):
             most = load * 0.49                   # a wheel in the air carries nothing, and no less
             load = load / 2 - right * most * ca.tanh(rolled / most)
             grip = load * m["mu"] * (1 - m["load_sens"] * (load / (m["front_rated"] if fore else m["rear_rated"]) - 1)) * m.get("grip_f" if fore else "grip_r", 1)
+            if worn is not None:      # what is left of the grip of this one tire
+                grip = grip * worn[i]
             along, across = vx - r * right * wide / 2, vy + (a if fore else -b) * r
             slip = ((steer if fore else 0) - ca.atan2(across, along)) / m["peak"]
             spin = u[3 + i]
@@ -171,7 +173,7 @@ def build(car):
         return (low * in_gear(per_mps[0]) + (1 - low) * high) * engine_data["torque"] * 0.90 * 2 * np.pi / 60 / mass     # 0.90 arrives at the wheels
 
     if "low" in car:
-        gear = [ca.SX.sym("low"), ca.SX.sym("clutch")]
+        gear = [ca.SX.sym("low"), ca.SX.sym("clutch")] + ([ca.SX.sym("worn", 4)] if car.get("worn") else [])
         return ca.Function("f", [X_, U_, k_, up_] + gear, list(move(X_, U_, k_, up_, *gear)))
     return ca.Function("f", [X_, U_, k_, up_], list(move(X_, U_, k_, up_)))
 
