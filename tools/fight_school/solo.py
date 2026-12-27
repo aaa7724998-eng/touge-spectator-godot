@@ -44,7 +44,7 @@ def lap(q):
         c=(s>=E[k])&(s<E[k+1])
         if c.sum()<5 or s[-1]<E[k+1]: per.append(None); continue
         per.append(dict(t=np.interp(E[k+1],s,o[:,0])-np.interp(E[k]+.5*(k==0),s,o[:,0]),lock=(o[c][:,16:18].max(1)>2).sum()*.01,off=off[c].max(),wall=max([h for p,h in walls if E[k]<=p<E[k+1]],default=0.),tail=np.degrees(abs(o[c,5])).max(),slide=(o[c][:,18:20].min(1)>1).sum()*.01,four=(o[c][:,16:20].min(1)>.95).sum()*.01,late=late[k],foot=foot[k]))
-    c=(s>=A)&(s<B); return q,dict(T=T,loss=rub[-1,1:]/1000,load=o[c][:,12:16].mean(0),per=per,end=float(s[-1]),spin=float(np.degrees(abs(o[c,5])).max())),o[::4].copy()
+    c=(s>=A)&(s<B); return q,dict(T=T,loss=rub[-1,1:]/1000,load=o[c][:,12:16].mean(0),per=per,end=float(s[-1]),worn=rub[::5],spin=float(np.degrees(abs(o[c,5])).max())),o[::4].copy()
 def bad(p): return p is None or p['lock']>=.3 or p['off']>=1. or p['wall']>=4
 PLAN=dict(wear=(.5,2.,3.,5.75),even=(0.,1.75,2.75,5.25))      # the practised laps, as planned; x = 0, about 1, 2 and 4 seconds slower as driven (measured: practised.json)
 def names(who,how): return ['w%s%.2f'%(who,PLAN['wear'][0])]+['%s%s%.2f'%(how[0],who,p) for p in PLAN[how][1:]]
