@@ -19,6 +19,7 @@ STEP = 2.0
 DOWN = 0.93             # share of the top speed of the lower gear below which they shift down
 SETTLE = 2
 NOTES = 0.01            # the usual drive is the one in the notes: seconds it costs to be a metre beside them for a metre of road, squared
+FAR = 0.1               # and further off than a third of a metre it costs no more: small errors are corrected, after a big one they go on from there
 JOIN, JOIN_SPEED = 0.1, 0.02  # seconds it is worth to be a metre (m/s) nearer to the known line at the end of the look ahead, squared
 TOUCH = 0.10            # metres into the barrier that are still steered away calmly; more is an accident
 COMPARE = 10            # every so many thoughts: would the usual way be quicker?
@@ -96,7 +97,8 @@ class Driver:
         g = ca.vertcat(*g)
         turn = U[:4, 1:] - U[:4, :-1]
         way = X[4, :] + X[1, :]             # where the car goes, not where the nose points
-        cost = aim[0] * STEP * (ca.sum2(slow) - (slow[0] + slow[n - 1]) / 2) + aim[1] * ((X[3, n - 1] - aim[2]) ** 2 + 100 * (way[n - 1] - aim[3]) ** 2) + aim[5] * (X[0, n - 1] - aim[4]) ** 2 + aim[6] * STEP * (ca.sumsqr(X[3, :] - notes[0, :]) + 100 * ca.sumsqr(way - notes[1, :]) + .2 * ca.sumsqr(X[0, :] - notes[2, :])) + 1e-4 * (ca.sumsqr(turn[0, :]) + .05 * ca.sumsqr(turn[1:, :])) + (1 + aim[1]) * (3 * ca.sum1(slack) + 10 * ca.sumsqr(slack))
+        beside = (X[3, :] - notes[0, :]) ** 2 + 100 * (way - notes[1, :]) ** 2 + .2 * (X[0, :] - notes[2, :]) ** 2
+        cost = aim[0] * STEP * (ca.sum2(slow) - (slow[0] + slow[n - 1]) / 2) + aim[1] * ((X[3, n - 1] - aim[2]) ** 2 + 100 * (way[n - 1] - aim[3]) ** 2) + aim[5] * (X[0, n - 1] - aim[4]) ** 2 + aim[6] * STEP * ca.sum2(beside / (1 + beside / FAR)) + 1e-4 * (ca.sumsqr(turn[0, :]) + .05 * ca.sumsqr(turn[1:, :])) + (1 + aim[1]) * (3 * ca.sum1(slack) + 10 * ca.sumsqr(slack))
         problem = dict(x=ca.vertcat(ca.vec(X), ca.vec(U), slack), f=cost, g=g, p=ca.vertcat(ca.vec(road), now, wheels, hot, grip, aim, ca.vec(notes)))
         plain = {"print_level": 0, "sb": "yes", "tol": 1e-4, "acceptable_tol": 3e-3, "acceptable_iter": 3}
         opts = lambda **k: {"print_time": 0, "error_on_fail": False, "show_eval_warnings": False, "ipopt": dict(plain, **k)}
