@@ -16,6 +16,8 @@ import four_wheel as fw
 import test_car as tc
 
 STEP = 2.0
+SETTLE = 2
+JOIN, JOIN_SPEED = 0.1, 0.02  # seconds it is worth to be a metre (m/s) nearer to the known line at the end of the look ahead, squared
 TOUCH = 0.03            # metres into the barrier that still count as touching it
 COMPARE = 10            # every so many thoughts: would the usual way be quicker?
 NX = 9                  # of the state of best_lap only what changes within a look ahead: the tires stay as warm as they are now
@@ -74,12 +76,15 @@ class Driver:
         f = bl.model(dict(m, mu=m["mu"] * knows), e, feels=True).map(n)
         X, U, slack = ca.MX.sym("X", NX, n), ca.MX.sym("U", bl.NU, n), ca.MX.sym("s", n)
         road, now, wheels, hot = ca.MX.sym("road", 5, n), ca.MX.sym("now", NX), ca.MX.sym("wheels", 4), ca.MX.sym("hot", 8)
-        grip, aim = ca.MX.sym("grip", n), ca.MX.sym("aim", 4)        # aim: what the clock counts | what the way out counts, metres right, direction
+        grip, aim = ca.MX.sym("grip", n), ca.MX.sym("aim", 6)        # aim: what the clock counts | what it counts to end where the road is known: metres right, direction | the speed there, what it counts
         dx, ds, faster, g_is, _, _ = f(ca.vertcat(X, ca.repmat(hot, 1, n)), U, road[0, :], road[1, :], road[3, :], road[4, :], grip.T)
         dx, slow = dx[:NX, :], 1 / ds
         each = dx * ca.repmat(slow, NX, 1)
         wheel = ca.repmat(X[0, :], 4, 1) * (1 + U[4:8, :])
-        g = [ca.vec(X[:, 1:] - X[:, :-1] - STEP * (each[:, 1:] + each[:, :-1]) / 2),
+        # The first steps by their end alone, the others by the mean of both ends: the mean throws a small difference between the car and what they
+        # thought from side to side and asks for full lock to stop it. In a car it dies away.
+        late = ca.repmat(ca.DM([1.0] * SETTLE + [0.5] * (n - 1 - SETTLE)).T, NX, 1)
+        g = [ca.vec(X[:, 1:] - X[:, :-1] - STEP * (late * each[:, 1:] + (1 - late) * each[:, :-1])),
              ca.vec(wheel[:, 1:] - wheel[:, :-1] - STEP * faster[:, 1:] * ca.repmat(slow[1:], 4, 1)) / 5, ca.vec(U[8:, :] - g_is), X[:, 0] - now, U[4:8, 0] - wheels,
              U[:4, 0] - U[:4, 1]]          # one thing at a time: no plan of full lock now and back in 2 m, they would never get to the second half
         same = sum(x.numel() for x in g)
@@ -89,7 +94,7 @@ class Driver:
         g = ca.vertcat(*g)
         turn = U[:4, 1:] - U[:4, :-1]
         way = X[4, :] + X[1, :]             # where the car goes, not where the nose points
-        cost = aim[0] * STEP * (ca.sum2(slow) - (slow[0] + slow[n - 1]) / 2) + aim[1] * ((X[3, n - 1] - aim[2]) ** 2 + 100 * (way[n - 1] - aim[3]) ** 2) + 1e-4 * (ca.sumsqr(turn[0, :]) + .05 * ca.sumsqr(turn[1:, :])) + (1 + aim[1]) * (3 * ca.sum1(slack) + 10 * ca.sumsqr(slack))
+        cost = aim[0] * STEP * (ca.sum2(slow) - (slow[0] + slow[n - 1]) / 2) + aim[1] * ((X[3, n - 1] - aim[2]) ** 2 + 100 * (way[n - 1] - aim[3]) ** 2) + aim[5] * (X[0, n - 1] - aim[4]) ** 2 + 1e-4 * (ca.sumsqr(turn[0, :]) + .05 * ca.sumsqr(turn[1:, :])) + (1 + aim[1]) * (3 * ca.sum1(slack) + 10 * ca.sumsqr(slack))
         problem = dict(x=ca.vertcat(ca.vec(X), ca.vec(U), slack), f=cost, g=g, p=ca.vertcat(ca.vec(road), now, wheels, hot, grip, aim))
         plain = {"print_level": 0, "sb": "yes", "tol": 1e-4, "acceptable_tol": 3e-3, "acceptable_iter": 3}
         opts = lambda **k: {"print_time": 0, "error_on_fail": False, "show_eval_warnings": False, "ipopt": dict(plain, **k)}
@@ -152,7 +157,10 @@ class Driver:
                 return None
             return dict(x=x, lam=(np.array(r["lam_x"]).ravel(), np.array(r["lam_g"]).ravel()), cost=float(r["f"]), into=x[-n:].max(), done=solver.stats()["success"])
 
-        clock = np.r_[1.0, 0.0, 0.0, 0.0]
+        clock = np.r_[1.0, np.zeros(5)]
+        if known:                       # they know what comes behind what they see: where to be then, how fast, which way
+            there = np.r_[known[0][3, -1], known[0][4, -1] + known[0][1, -1], known[0][0, -1]]
+            clock = np.r_[1.0, JOIN, there, JOIN_SPEED]
         found = [way(self.onward, (self.X, self.U), clock)] if self.lam else []
         good = lambda a: [w for w in a if w and w["into"] < TOUCH]
         if known and (not good(found) or self.thoughts % COMPARE == 0):         # stuck, or: is the usual way quicker than what I am doing?
@@ -164,7 +172,7 @@ class Driver:
         self.saving = best is None
         if best is None and known:      # no quick way on that stays on the road. First a way the car can still go, that ends where they know
             #                             the road by heart again; the clock still runs, so nobody stops to begin anew
-            out = np.r_[1.0, 10.0, known[0][3, -1], known[0][4, -1] + known[0][1, -1]]
+            out = np.r_[1.0, 10.0, there, 0.0]
             found += [way(self.afresh, w, out) for w in (known, (self.X, self.U))]
             self.saved += 1
         if best is None:
