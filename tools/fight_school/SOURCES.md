@@ -30,6 +30,7 @@
 | 最大抓地力 | 1.0 | 乾柏油平均 0.8～0.9 [Wong 表 1.2](https://isy.gitlab-pages.liu.se/fs/en/courses/TSFS02/Lectures/WongChapter1.pdf)（讀原文）；好的街胎可以更高 | 使用者指定，等於好的街胎 |
 | 完全滑動時剩多少 | 78 % | 同一張表：滑動 0.75，除以 0.8～0.9＝剩 83～94 %（讀原文）；卡車胎乾水泥約 71 % | 對不上：可能掉太多 |
 | 最大抓地力的角度 | 8 度 | 一般胎可能約 18 度，賽車胎約 6 度（同一章，讀原文） | 只有參考：介於兩者 |
+| 過了最大之後 | 8 度起往下掉，16 度剩約 89 %，24 度剩 78 % | 實測的輻射層轎車胎（1971 年，圖 1.23，讀原圖）：4 度約 440 磅、8 度約 505、16 度約 535，**到 16 度還在慢慢上升，沒有往下掉** | 對不上：最需要處理。但那是很舊的胎 |
 | 加速、煞車最大抓地力的打滑量 | 12 % | 15～20 %（同一章，讀原文）；另有約 7～25 % [TRL LR254](https://www.trl.co.uk/uploads/trl/documents/LR254.pdf)（搜尋摘要） | 偏低 |
 | 壓得越重，每公斤抓地越少 | 重量加倍少 12～16 %（AE86 的輪重） | 加倍約少 12 %：1.10 → 0.97 [Milliken，引自 Wikipedia](https://en.wikipedia.org/wiki/Tire_load_sensitivity)（搜尋摘要） | 大致對得上 |
 | 胎滾多遠才咬住 | 0.30 / 0.40 m | 0.12～0.45 m；輪重 2000 N 時約 0.3 m [回顧](https://www.researchgate.net/publication/281321108_Relaxation_Length_Review_and_Time_Constant_Analysis_for_Agile_Tire_Dynamics_Control)（搜尋摘要） | 對得上 |
