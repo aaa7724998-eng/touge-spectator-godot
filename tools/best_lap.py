@@ -3,7 +3,7 @@ forces as test_car.py, written for a solver that moves every metre of the lap at
 
 Nobody is told a line, an angle or a style, hands and feet are as quick as they like, any gear, any pedal together with any other,
 and the hand brake. What is left are walls and physics:
-- the car stays CLEAR of the barriers
+- the car may touch the barriers but not push into them
 - a shift up takes SHIFT_S without drive; the wheels start at the speed of the road
 - the tires warm up, skin and body
 What it does not have: rubber that needs a third of a metre to stretch (the grid is 1 or 2 m), and clutch kicks."""
@@ -15,7 +15,7 @@ import test_car as tc
 import tire
 
 G = 9.81
-CLEAR = 0.10
+CLEAR = 0.0
 SHIFT_S = 0.20
 NX, NU = 17, 10         # speed angle turning place direction | nose its-speed lean its-speed | 4 skins 4 bodies (degrees / 40)
                         # steer gas brake hand | 4 wheels, how much faster than the car | g ahead, g sideways
@@ -91,7 +91,7 @@ def model(m, e):
     return ca.Function("f", [X, U, k, up, ratio, clutch], [dx, ds, ca.vertcat(*faster), g_is, ca.vertcat(*fills), ca.vertcat(*rubbed)])
 
 
-def solve(car, guess, gear, clutch, step=2.0, clear=CLEAR, start=12.0, tries=600, calm=1e-3, seconds=1500., show=False, hang=None):
+def solve(car, guess, gear, clutch, step=2.0, clear=CLEAR, start=12.0, tries=600, calm=0.0, seconds=1500., show=False, hang=None):
     """car: model, engine, curv, slope, width (one value every step m). guess: (states, hands). gear, clutch: one per place. hang: this much
     tail out at least (radians, + to the left), only to begin the search somewhere else."""
     k = np.convolve(np.pad(np.array(car["curv"], float), 2, "edge"), np.ones(5) / 5, "valid") if car.get("soften", True) else np.array(car["curv"], float)
@@ -124,7 +124,7 @@ def solve(car, guess, gear, clutch, step=2.0, clear=CLEAR, start=12.0, tries=600
     for i in np.flatnonzero(hang) if hang is not None else ():
         o.subject_to(X[1, int(i)] * np.sign(hang[i]) >= abs(hang[i]))
     turn = U[:4, 1:] - U[:4, :-1]
-    o.minimize(step * (ca.sum2(slow) - (slow[0] + slow[n - 1]) / 2) + calm * (ca.sumsqr(turn[0, :]) + .05 * ca.sumsqr(turn[1:, :]) + ca.sum2(U[1, :] * (U[2, :] + U[3, :]))))      # of ways just as quick the calm one
+    o.minimize(step * (ca.sum2(slow) - (slow[0] + slow[n - 1]) / 2) + calm * (ca.sumsqr(turn[0, :]) + .05 * ca.sumsqr(turn[1:, :])))      # of ways just as quick the calm one
     o.set_initial(X, guess[0])
     o.set_initial(U, guess[1])
     o.solver("ipopt", {"print_time": 0}, {"max_iter": tries, "print_level": 5 if show else 0, "sb": "yes", "tol": 1e-5, "acceptable_tol": 1e-3,
