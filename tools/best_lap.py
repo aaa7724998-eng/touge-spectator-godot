@@ -21,13 +21,14 @@ NX, NU = 17, 10         # speed angle turning place direction | nose its-speed l
                         # steer gas brake hand | 4 wheels, how much faster than the car | g ahead, g sideways
 
 
-def model(m, e):
+def model(m, e, feels=False):
     """state, hands, curvature, slope, ratio of the gear, clutch (1 drives) -> change per second, metres of road per second, how much
     faster the wheels want to turn (m/s2), what the g should be, how full each tire is, W rubbed away by each"""
     s, t = fw.springs(m), m["tire"]
     mass, wheelbase, weight = m["mass"], m["wheelbase"], m["mass"] * G
     a, b = wheelbase * (1 - m["front_weight"]), wheelbase * m["front_weight"]
     X, U, k, up, ratio, clutch = ca.SX.sym("x", NX), ca.SX.sym("u", NU), ca.SX.sym("k"), ca.SX.sym("up"), ca.SX.sym("g"), ca.SX.sym("c")
+    slip = ca.SX.sym("slip")        # feels: one more input, the grip of the road here against a normal one
     v, be, r, lat, xi, nose, nose_v, lean, lean_v = (X[i] for i in range(9))
     skin, body = X[9:13] * 40, X[13:17] * 40
     steer, gas, brake, hand = (U[i] for i in range(4))
@@ -58,7 +59,7 @@ def model(m, e):
         most = load * .49
         load = load / 2 - right * most * ca.tanh(rolled / most)
         hot = 36 + 2 * ca.log1p(ca.exp((skin[i] - 36) / 2))         # below 36 degrees nothing changes, without a corner
-        grip = load * m["mu"] * (1 - tire.SENS * (load / t["cap"] - tire.LOAD_REF)) * (1 - tire.GRIP_HEAT * (hot - tire.WARM))
+        grip = load * m["mu"] * (slip if feels else 1) * (1 - tire.SENS * (load / t["cap"] - tire.LOAD_REF)) * (1 - tire.GRIP_HEAT * (hot - tire.WARM))
         best = tire.STEEP * grip * (1 + tire.SOFT_HEAT * (hot - tire.WARM)) / tire.stiff_ca(load, t["cap"], t["low"])
         c, d = (ca.cos(steer), ca.sin(steer)) if fore else (1, 0)
         hx, hy = vx - r * right * wide / 2, vy + (a if fore else -b) * r
@@ -88,7 +89,7 @@ def model(m, e):
                     lean_v, ((gy + lean) * weight * s["arm"] - on_r) / s["i_roll"], *warm, *heat)
     ds = v * ca.cos(xi + be) / (1 - lat * k)
     dx[4] = r - k * ds
-    return ca.Function("f", [X, U, k, up, ratio, clutch], [dx, ds, ca.vertcat(*faster), g_is, ca.vertcat(*fills), ca.vertcat(*rubbed)])
+    return ca.Function("f", [X, U, k, up, ratio, clutch] + ([slip] if feels else []), [dx, ds, ca.vertcat(*faster), g_is, ca.vertcat(*fills), ca.vertcat(*rubbed)])
 
 
 def solve(car, guess, gear, clutch, step=2.0, clear=CLEAR, start=12.0, tries=600, calm=0.0, seconds=1500., show=False, hang=None):

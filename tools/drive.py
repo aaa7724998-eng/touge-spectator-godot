@@ -16,6 +16,8 @@ import four_wheel as fw
 import test_car as tc
 
 STEP = 2.0
+TOUCH = 0.03            # metres into the barrier that still count as touching it
+COMPARE = 10            # every so many thoughts: would the usual way be quicker?
 NX = 9                  # of the state of best_lap only what changes within a look ahead: the tires stay as warm as they are now
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -69,10 +71,11 @@ class Driver:
         self.m, self.e, self.n = m, e, int(look_m / STEP)
         self.tries, self.clear, self.memory = tries, clear, memory
         n = self.n
-        f = bl.model(dict(m, mu=m["mu"] * knows), e).map(n)
+        f = bl.model(dict(m, mu=m["mu"] * knows), e, feels=True).map(n)
         X, U, slack = ca.MX.sym("X", NX, n), ca.MX.sym("U", bl.NU, n), ca.MX.sym("s", n)
         road, now, wheels, hot = ca.MX.sym("road", 5, n), ca.MX.sym("now", NX), ca.MX.sym("wheels", 4), ca.MX.sym("hot", 8)
-        dx, ds, faster, g_is, _, _ = f(ca.vertcat(X, ca.repmat(hot, 1, n)), U, road[0, :], road[1, :], road[3, :], road[4, :])
+        grip, aim = ca.MX.sym("grip", n), ca.MX.sym("aim", 4)        # aim: what the clock counts | what the way out counts, metres left, direction
+        dx, ds, faster, g_is, _, _ = f(ca.vertcat(X, ca.repmat(hot, 1, n)), U, road[0, :], road[1, :], road[3, :], road[4, :], grip.T)
         dx, slow = dx[:NX, :], 1 / ds
         each = dx * ca.repmat(slow, NX, 1)
         wheel = ca.repmat(X[0, :], 4, 1) * (1 + U[4:8, :])
@@ -85,8 +88,9 @@ class Driver:
             g.append(s * ca.vec(X[3, :] - fw.HALF_LENGTH * ca.sin(X[4, :])) - ca.vec(road[2, :]) - slack)
         g = ca.vertcat(*g)
         turn = U[:4, 1:] - U[:4, :-1]
-        cost = STEP * (ca.sum2(slow) - (slow[0] + slow[n - 1]) / 2) + 1e-4 * (ca.sumsqr(turn[0, :]) + .05 * ca.sumsqr(turn[1:, :])) + 3 * ca.sum1(slack) + 10 * ca.sumsqr(slack)
-        problem = dict(x=ca.vertcat(ca.vec(X), ca.vec(U), slack), f=cost, g=g, p=ca.vertcat(ca.vec(road), now, wheels, hot))
+        way = X[4, :] + X[1, :]             # where the car goes, not where the nose points
+        cost = aim[0] * STEP * (ca.sum2(slow) - (slow[0] + slow[n - 1]) / 2) + aim[1] * ((X[3, n - 1] - aim[2]) ** 2 + 100 * (way[n - 1] - aim[3]) ** 2) + 1e-4 * (ca.sumsqr(turn[0, :]) + .05 * ca.sumsqr(turn[1:, :])) + (1 + aim[1]) * (3 * ca.sum1(slack) + 10 * ca.sumsqr(slack))
+        problem = dict(x=ca.vertcat(ca.vec(X), ca.vec(U), slack), f=cost, g=g, p=ca.vertcat(ca.vec(road), now, wheels, hot, grip, aim))
         plain = {"print_level": 0, "sb": "yes", "tol": 1e-4, "acceptable_tol": 3e-3, "acceptable_iter": 3}
         opts = lambda **k: {"print_time": 0, "error_on_fail": False, "show_eval_warnings": False, "ipopt": dict(plain, **k)}
         problem = compiled(problem, opts())
@@ -102,9 +106,10 @@ class Driver:
         self.box = dict(lbx=np.r_[lo.ravel("F"), lu.ravel("F"), np.zeros(n)], ubx=np.r_[hi.ravel("F"), hu.ravel("F"), np.full(n, big)],
                         lbg=np.r_[np.zeros(same), np.full(4 * n, -big)], ubg=np.zeros(same + 4 * n))
         self.X = None
-        self.lam, self.same, self.failed, self.again = None, same, 0, 0
+        self.lam, self.same, self.failed, self.again, self.saved, self.saving, self.thoughts = None, same, 0, 0, 0, False, 0
 
-    def think(self, road, s, now, wheels, gear, hot):
+    def think(self, road, s, now, wheels, gear, hot, grip=1.0):
+        """grip: what they feel under the car now, against a normal road; they take the next metres to be the same"""
         n, at = self.n, s + STEP * np.arange(self.n)
         moved = 0 if self.X is None else (s - self.s) / STEP
         known = self.by_heart(at)
@@ -131,25 +136,47 @@ class Driver:
             clutch[i:i + max(1, int(round(bl.SHIFT_S * self.X[0, i] / STEP)))] = 0
         half = road.get("width", at) / 2 - self.clear - fw.HALF_WIDTH
         ahead = np.vstack([road.get("curv", at), road.get("slope", at), half, [self.e["gears"][g] for g in self.gear], clutch])
-        tries = 0
-        ways = ([(self.onward, (self.X, self.U))] if self.lam else []) + ([(self.afresh, known)] if known else []) + [(self.afresh, (self.X, self.U))]
-        for solver, (gx, gu) in ways:
-            gx, gu = gx.copy(), gu.copy()
+        under = np.where(at - s < 12, grip, 1.0)
+        self.thoughts += 1
+        self.tries_now, self.off = 0, 9.0
+
+        def way(solver, start, aim):
+            gx, gu = start[0].copy(), start[1].copy()
             gx[:, 0], gu[4:8, 0] = now, wheels
-            guess = np.r_[gx.ravel("F"), gu.ravel("F"), np.zeros(n)]
             more = dict(lam_x0=self.shift(self.lam[0], self.shape[0], moved), lam_g0=self.shift(self.lam[1], self.shape[1], moved)) if solver is self.onward else {}
-            r = solver(x0=guess, p=np.r_[ahead.ravel("F"), now, wheels, hot], **self.box, **more)
-            st, x, gone = solver.stats(), np.array(r["x"]).ravel(), np.array(r["g"]).ravel()
-            tries += st["iter_count"]
-            off = float(np.abs(gone[:self.same]).max())
-            if st["success"] or np.isfinite(x).all() and off < 1e-3 and solver is self.onward:
-                self.X, self.U = x[:NX * n].reshape((NX, n), order="F"), x[NX * n:(NX + bl.NU) * n].reshape((bl.NU, n), order="F")
-                self.lam = np.array(r["lam_x"]).ravel(), np.array(r["lam_g"]).ravel()
-                return tries, off
+            r = solver(x0=np.r_[gx.ravel("F"), gu.ravel("F"), np.zeros(n)], p=np.r_[ahead.ravel("F"), now, wheels, hot, under, aim], **self.box, **more)
+            x, gone = np.array(r["x"]).ravel(), np.array(r["g"]).ravel()
+            self.tries_now += solver.stats()["iter_count"]
+            self.off = float(np.abs(gone[:self.same]).max())
+            if not np.isfinite(x).all() or self.off > 1e-3:
+                return None
+            return dict(x=x, lam=(np.array(r["lam_x"]).ravel(), np.array(r["lam_g"]).ravel()), cost=float(r["f"]), into=x[-n:].max(), done=solver.stats()["success"])
+
+        clock = np.r_[1.0, 0.0, 0.0, 0.0]
+        found = [way(self.onward, (self.X, self.U), clock)] if self.lam else []
+        good = lambda a: [w for w in a if w and w["into"] < TOUCH]
+        if known and (not good(found) or self.thoughts % COMPARE == 0):         # stuck, or: is the usual way quicker than what I am doing?
+            found.append(way(self.afresh, known, clock))
+        if not good(found):
             self.again += 1
-        self.failed += 1                # keep to what was thought before
-        self.lam = None
-        return tries, off
+            found.append(way(self.afresh, (self.X, self.U), clock))
+        best = min(good(found), key=lambda w: w["cost"], default=None)
+        self.saving = best is None
+        if best is None and known:      # no quick way on that stays on the road. First a way the car can still go, that ends where they know
+            #                             the road by heart again; the clock still runs, so nobody stops to begin anew
+            out = np.r_[1.0, 10.0, known[0][3, -1], known[0][4, -1] + known[0][1, -1]]
+            found += [way(self.afresh, w, out) for w in (known, (self.X, self.U))]
+            self.saved += 1
+        if best is None:
+            best = min((w for w in found if w), key=lambda w: w["into"], default=None)
+        if best is None:
+            self.failed += 1            # keep to what was thought before
+            self.lam = None
+            return self.tries_now, self.off
+        x = best["x"]
+        self.X, self.U = x[:NX * n].reshape((NX, n), order="F"), x[NX * n:(NX + bl.NU) * n].reshape((bl.NU, n), order="F")
+        self.lam = best["lam"]
+        return self.tries_now, self.off
 
     def by_heart(self, at):
         if self.memory is None:
@@ -172,8 +199,9 @@ class Driver:
         return [float(np.interp(s, at, self.U[0])), *(float(self.U[j, i]) for j in (1, 2, 3))], int(self.gear[i])
 
 
-def drive(road, m, e, end, kmh=43.0, look=.1, rows=None, tell=None, **who):
-    """From a rolling start in the middle of the road to metre end. -> rows: time, metres, state, hands, skins, x y direction, gear"""
+def drive(road, m, e, end, kmh=43.0, look=.1, rows=None, tell=None, slippery=(), **who):
+    """From a rolling start in the middle of the road to metre end. slippery: (from metre, to metre, grip) that nobody told
+    the driver about; they feel it once the car is on it. -> rows: time, metres, state, hands, skins, x y direction, gear"""
     d = Driver(m, e, **who)
     c = tc.Car(m, e, kmh, 2)
     z = c.z
@@ -184,9 +212,11 @@ def drive(road, m, e, end, kmh=43.0, look=.1, rows=None, tell=None, **who):
         v = np.hypot(z[3], z[4])
         if k % every == 0:
             now = np.r_[v, np.arctan2(z[4], z[3]), z[5], lat, xi, z[18:22]]
-            tries, off = d.think(road, s, now, z[6:10] / v - 1, int(z[28]), z[40:48] / 40)
+            felt = min([1.0] + [g for a, b, g in slippery if a <= s <= b])
+            c.grip_at[:] = felt
+            tries, off = d.think(road, s, now, z[6:10] / v - 1, int(z[28]), z[40:48] / 40, felt)
             if tell and k % (every * 20) == 0:
-                tell("%5.1f s %5.0f m %4.0f km/h, %4.1f m left, tail %3.0f deg, thought %d, off %.4f, thought again %d, no idea %d times" % (z[30], s, v * 3.6, lat, np.degrees(now[1]), tries, off, d.again, d.failed))
+                tell("%5.1f s %5.0f m %4.0f km/h, %4.1f m left, tail %3.0f deg, thought %d, off %.4f, thought again %d, saved it %d, no idea %d times" % (z[30], s, v * 3.6, lat, np.degrees(now[1]), tries, off, d.again, d.saved, d.failed))
         h, gear = d.hands(s)
         if gear < z[28]:
             z[28] = gear                # down costs nothing: the foot is on the brake
