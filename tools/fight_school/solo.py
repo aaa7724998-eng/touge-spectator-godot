@@ -46,7 +46,7 @@ def lap(q):
         per.append(dict(t=np.interp(E[k+1],s,o[:,0])-np.interp(E[k]+.5*(k==0),s,o[:,0]),lock=(o[c][:,16:18].max(1)>2).sum()*.01,off=off[c].max(),wall=max([h for p,h in walls if E[k]<=p<E[k+1]],default=0.),tail=np.degrees(abs(o[c,5])).max(),slide=(o[c][:,18:20].min(1)>1).sum()*.01,four=(o[c][:,16:20].min(1)>.95).sum()*.01,late=late[k],foot=foot[k]))
     c=(s>=A)&(s<B); return q,dict(T=T,loss=rub[-1,1:]/1000,load=o[c][:,12:16].mean(0),per=per,end=float(s[-1]),spin=float(np.degrees(abs(o[c,5])).max())),o[::4].copy()
 def bad(p): return p is None or p['lock']>=.3 or p['off']>=1. or p['wall']>=4
-PLAN=dict(wear=(.5,1.5,2.5,5.),even=(0.,1.,2.,4.5))      # the practised laps, as planned; x = 0, about 1, 2 and 4 seconds slower as driven (measured: practised.json)
+PLAN=dict(wear=(.5,2.,3.,5.75),even=(0.,1.75,2.75,5.25))      # the practised laps, as planned; x = 0, about 1, 2 and 4 seconds slower as driven (measured: practised.json)
 def names(who,how): return ['w%s%.2f'%(who,PLAN['wear'][0])]+['%s%s%.2f'%(how[0],who,p) for p in PLAN[how][1:]]
 def hands(n): LANES[n]=(n,n); gains(n)
 def save_all():
@@ -60,7 +60,7 @@ def practise(p):
     for k,(w,n) in enumerate(J): T[n]=[x[1]['T'] for x in r[4*k:4*k+4]]; print(n,'%.2f s'%np.mean(T[n]),np.round(T[n],2),'wide',[sum(map(lambda z:z is None or z['off']>=1,x[1]['per'])) for x in r[4*k:4*k+4]],flush=True)
     out={}
     for w in('four','grip'):
-        t0=float(np.mean(T[names(w,'wear')[0]])); out[w]=dict(fastest=t0,**{h:[float(np.mean(T[n]))-t0 for n in names(w,h)] for h in PLAN}); print(w,out[w])
+        t0=float(np.median(T[names(w,'wear')[0]])); out[w]=dict(fastest=t0,**{h:[float(np.median(T[n]))-t0 for n in names(w,h)] for h in PLAN}); print(w,out[w])
     json.dump(out,open(W+'practised.json','w'),indent=1)
 if __name__=='__main__' and sys.argv[1]=='practise':
     with Pool(4) as p: practise(p)

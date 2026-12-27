@@ -63,7 +63,7 @@ FIRST=.5      # the fastest lap a driver really gets round is planned this much 
 def even(who,flip=False):
     """What it is compared with: his fastest lap on the same line, every speed on it lowered by the same share; apart from that as kind to the tires as can be."""
     up='up' if flip else 'down'; L=pickle.load(open(S+'wear/ladder_%s_%s.pkl'%(who,up),'rb')); v=json.load(open(S+'wear/worth.json'))['%s %s'%(who,up)]; w2=(v['front'],v['rear']); q=ready(who,flip=flip); base=L[FIRST]; scale=w2[0]*base['loss'][:2].sum()+w2[1]*base['loss'][2:].sum(); X0=base['g'][0]; d=base['dt'].copy(); n=np.arange(780.); w=np.clip((n-A)/20,0,1); w=w*w*(3-2*w); out={0.:base}; g=base['g']; T=lambda p:(d[A:B+1]/(1-p*w[A:B+1])).sum()-d[A:B+1].sum()
-    for s in(1.,2.,3.,4.5):
+    for s in(1.,1.75,2.75,4.,5.25):
         lo,hi=0.,.3
         for _ in range(40): p=(lo+hi)/2; lo,hi=(p,hi) if T(p)<s else (lo,p)
         v=X0[0]*(1-p*w); g0=(g[0].copy(),g[1].copy()); g0[0][2]*=v/g0[0][0]; g0[0][0]=v
