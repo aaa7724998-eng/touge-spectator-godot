@@ -68,7 +68,7 @@ tire and old laps, none of it was approved, and the owner wants nothing taken ov
 - How far a good driver's braking point wanders has no source. With 4 m and 8 % of the pedal hardly anybody reached the bottom
 - Hands learned on one car are worth nothing on another: change the car and everything learned has to be made again
 
-## One hairpin in a drift (`drift.py`, step 1 of 4; waiting for the owner to look)
+## One hairpin in a drift (`drift.py`, step 1 of 4: the owner chose `hairpin_730` to go on with)
 Irohazaka down, the right hairpin at 730 m, from 660 to 810 m, driven by the driver of the game with other notes:
 
 | | time | tail in the bend | nudged 128 times |
@@ -86,3 +86,20 @@ Irohazaka down, the right hairpin at 730 m, from 660 to 810 m, driven by the dri
 - Notes every 2 m are coarser than the drift. `practise()` writes what hands and foot add every time into the notes
 - `showreel.tscn -- --drive --notes=irohazaka_dh_ae86_drift` films it; the button in the game still drives the grip notes
 - Left: the brake drift, the flick and the hand brake (step 2), linked hairpins (3), the whole road (4)
+
+## Three ways into the same hairpin (step 2 of 4; waiting for the owner to look)
+Same bend, rear at least 150 %, front at most 88 %, and no gas until the car is in the drift (step 1 still kicked it loose with the throttle).
+All of them driven in the game by the driver of the game, no barrier, notes `irohazaka_dh_ae86_drift_<hand|brake|flick>.tres`:
+
+| | time | tail: before the bend, in it | nudged 128 times |
+|---|---|---|---|
+| grip | 8.54 s | | lost 0 |
+| step 1, loose with the gas | 8.77 s | 0, 4 to 7 | lost 0, barrier 7 |
+| `way_in_hand`: hand brake 40 % from 704 to 708 m | 8.60 s | 0, 5 to 8 | lost 0, barrier 14 |
+| `way_in_brake`: only the foot brake | 9.15 s | 3 to the other side, 6 to 8 | lost 0, barrier 10 |
+| `way_in_flick`: tail to the other side first | 9.27 s | 7 to the other side, 5 to 9 | lost 8, barrier 26 |
+
+- With only the brake the car was not told to swing the other way first, but it did: that is how the tail comes out most easily. A small flick by itself
+- They are slower not because of the line: sent along the line of the hand brake way and let go again they were no quicker
+- `way_in.py` gets from one way in to another in small steps; each start needs hands that hold on (`drift.firm()`), or the car is lost at once
+- What comes out is the best nearby, not proven to be the best there is
