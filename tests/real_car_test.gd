@@ -103,7 +103,7 @@ func _drive_down(path: String) -> bool:
 	var each := float(Time.get_ticks_usec() - from) / tick
 	var arrived := line_s > 0.0
 	# a slide is moved a little by the last digit of the reckoning: 1 m is .05 s; front and rear past the limit at once a little more
-	var room := 3.0 if path.ends_with("_four.tres") else 2.0 if path.ends_with("_fast.tres") else 1.0
+	var room := 3.0 if path.ends_with("_four.tres") else 2.0 if path.contains("_way_") else 1.0
 	var good := worst < 0.5 * room and worst_side < 0.1 * room and arrived and hits == 0 and regrets == 0 and screams * TICK < 5.0
 	builder.queue_free()
 	print("%s the whole road %s: line after %.2f s (notes %.2f), ends at %.0f of %.0f m, %d ticks at the barrier, %d shifts taken back, %.1f s at the end of the revs, at most %.3f m along and %.3f m across from Python, %.0f microseconds a tick" % ["PASS" if good else "FAIL", path.get_file(), line_s, notes.planned_s, driver.at_m, driver.road.length_m, hits, regrets, screams * TICK, worst, worst_side, each])
@@ -138,7 +138,7 @@ func _look_at_the_picture() -> bool:
 	var seen := car.track_progress_m
 	# the other ways to drive, one after the other on the same screen
 	var ways := true
-	for way: int in [1, 2, 0]:
+	for way: int in [1, 2, 3, 0]:
 		stage.test_hud.way_pressed.emit(way)
 		for tick in range(240):
 			await get_tree().physics_frame
@@ -148,5 +148,5 @@ func _look_at_the_picture() -> bool:
 	var back := car.note_driver == null and car.wheel_rub.is_empty() and stage.vehicle_b.visible and stage.vehicle_b.can_process() and not stage.test_hud.visible and stage.game_flow.state == GameFlowController.FlowState.HUB_FEED
 	# 8 %: the samples of the road are 1.96 to 2.03 m apart, not 2, and on the inside of a hairpin that counts more
 	var good := seen > 600.0 and off_speed < 0.08 and rad_to_deg(off_angle) < 3.0 and off_place < 0.02 and back and ways
-	print("%s the picture: %.0f m in a minute, speed at most %.1f %% off, angle %.1f degrees, place %.3f m; three ways to choose from: %s; back in the menu everything as before: %s" % ["PASS" if good else "FAIL", seen, off_speed * 100.0, rad_to_deg(off_angle), off_place, ways, back])
+	print("%s the picture: %.0f m in a minute, speed at most %.1f %% off, angle %.1f degrees, place %.3f m; all ways to choose from: %s; back in the menu everything as before: %s" % ["PASS" if good else "FAIL", seen, off_speed * 100.0, rad_to_deg(off_angle), off_place, ways, back])
 	return good

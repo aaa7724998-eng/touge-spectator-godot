@@ -62,10 +62,10 @@ The programs: `tire.py`, `car.py`, `body.py`, `test_car.py` (second by second), 
   A slower one is not a failed one, never delete it for its time. Who drives which is not decided yet.
   A time counts only when driven from the grid in the game: from just before the bend a slide can look fine that never happens on the phone.
   Rear past 100 %, front at most 88 % so that the hands can still save it. Not approved yet; see the README there
-- **Three ways to drive the whole road** in the test drive (`RaceStage.TEST_DRIVES`, buttons of `TestDriveHud`): grip, `_way_fast`, `_way_four`. Made by
+- **Four ways to drive the whole road** in the test drive (`RaceStage.TEST_DRIVES`, buttons of `TestDriveHud`): grip, `_way_fast` (out early, back early), `_way_hold` (out all through the bend), `_way_four`. Made by
   `fight_school/whole.py STYLE train|again|join|patch` (28 hairpins one by one, then into one drive, each practised from how the car really arrives); the
-  bends between are grip. In the game 256.57 / 260.88 / 256.79 s, no barrier. Pairs of hairpins are one swing (`swing.py fresh`): begun from the grip drive
-  with only the tail let out, which is faster than carrying another bend over. 3110 m stays grip in both. Another way: train, join, export as `way_NAME`, add it to
+  bends between are grip. In the game 256.57 / 259.62 / 258.17 / 256.79 s, no barrier. Pairs of hairpins are one swing (`swing.py fresh`): begun from the grip drive
+  with only the tail let out, which is faster than carrying another bend over; single ones `swing.py one`, then `early`. A technique that is slower needs a rule that keeps its look, or the search gives it away. 3110 m stays grip in `_way_four`. Another way: train, join, export as `way_NAME`, add it to
   `TEST_DRIVES`; `real_car_test` drives them all
 - Link 3, the best lap (`tools/best_lap.py`) and the real drive (`tools/drive.py`): in progress. Both written new on links 1 and 2,
   nothing taken over from the old laps; the driver has notes for every metre

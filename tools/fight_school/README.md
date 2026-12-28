@@ -219,3 +219,20 @@ The whole road in the game: `way_fast` 260.88 s (was 261.63), `way_four` 256.79 
   Carried over from another bend (`whole.py train`) comes the line of the other bend too. The single hairpins of `way_fast` are still made that way
 - `way_four` in the other two pairs was as fast as grip already and stays as it was
 - The tail can be asked for further out (16 degrees), it comes back to 8 to 12 when nothing pulls at it any more
+
+### The single hairpins again, and a fourth way (`swing.py one`, `early`)
+All of them begun from the grip drive. What comes out of that is **another way to drive**, not a better early drift: 8 to 12 degrees all through the bend
+instead of 15 to 19 on the way in. It is kept as a way of its own, `way_hold` ("一路甩"). The early drift the owner chose was then trained from it (`early`):
+further out on the way in, back soon, with a rule for the least angle on the way in (`drift.py`, `want[13]` below 0). Without that rule the search gives the
+angle away for a few hundredths of a second (tried: 7 degrees were left). From grip straight to 15 degrees it stopped at a third of the way.
+
+| the whole road in the game | before | now | tail in the hairpins | hairpins that slide |
+|---|---|---|---|---|
+| grip | 256.57 s | 256.57 s | 2 | |
+| `way_four` | 256.79 s | 256.79 s | 4 to 8 | 27 of 28 |
+| `way_hold` | | 258.17 s | 6 to 13 | 28 of 28 |
+| `way_fast` | 260.88 s | 259.62 s | 14 to 17; 5 to 12 in the pairs, at 3110 and at 4230 m | 28 of 28 |
+
+- Joining: when a bend in the middle is changed, put those after it back to grip first (`patch METRE... -METRE...`) and join them again in order.
+  A bend that leaves the car a little wrong is paid for in the next three (4230 m: .4 to .6 s each)
+- 4230 m in `way_fast` is the one of `way_hold` (7 degrees): the early one was not steady there
