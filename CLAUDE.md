@@ -69,8 +69,9 @@ The programs: `tire.py`, `car.py`, `body.py`, `test_car.py` (second by second), 
   with only the tail let out, which is faster than carrying another bend over; single ones `swing.py one`, then `early`. A technique that is slower needs a rule that keeps its look, or the search gives it away. 3110 m stays grip in `_way_four`. Another way: train, join, export as `way_NAME`, add it to
   `TEST_DRIVES`; `real_car_test` drives them all
 - **The second car, Nakazato's GT-R** (`tools/gtr.py`, every number in SOURCES.md, `fight_school/gtr_check.py` against road tests): in the test drive (fifth button). The owner on 2026-12-28 after the film: "不錯".
-  Its own way, first hairpin (710 m), not judged by the owner yet: `irohazaka_dh_r32_power.tres` (`CAR=r32 drift.py r32_power`): slower in, foot down about 8 m earlier, all four
-  wheels past 100 %, the front pulls it straight. `_grip_hairpin`: grip trained as long, 0.16 s quicker over the road. No button yet
+  Its own way, `_way_power` (sixth button, 提早踩死, not judged by the owner yet; `CAR=r32 whole.py power train|patch|join`): slower in, foot down early, all four wheels past 100 %,
+  the front pulls it straight at 5 to 6 degrees. All 28 hairpins, 259.56 s in the game against 251.80 s for grip. It costs .05 to .2 s where a straight follows and .4 to .6 s where the
+  next hairpin follows at once: a driver who chooses would only use it before a straight. `real_car_test` drives it too
   `test_car.py` has a clutch to the front wheels and turbos for it, off for every car whose numbers do not ask for them: an AE86 must stay the same to the last digit.
   What its driver does otherwise is in `hands` and `foot` of `gtr.py` (holds a gear to the limiter, lifts when the nose does not take what the hands want).
   Made by `notes.py irohazaka_dh .8 1.0 .25 r32 FROM TO` on top of a lap at .85 / 1.1, then `export_notes.py ... - r32`. 251.80 s; loses 2.4 s to the AE86 in the hairpins, wins 5.8 s on the straights

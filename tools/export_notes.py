@@ -58,5 +58,5 @@ answers = PackedFloat32Array(%s)
 ''' % (track, 0 if way == 'dh' else 1, dict(ae86='ae86_fr', r32='r32_awd')[who], D.first, lap['t'][-1], full(p), full(g), full(c[0]), full(c[1]), pack(D.N), pack(D.K)))
     # the same drive for tests/real_car_test.tscn: a row every half second
     if track == 'irohazaka' and (not named or named.startswith('way_')):
-        np.savetxt(os.path.join(HERE, '../tests/real_drive%s.txt' % ((who if who != 'ae86' else '') and '_' + who) + (named and '_' + named)), o[59::60, :7], fmt='%.8g', delimiter=',', header='time,metres,speed,angle,turning,right,direction', comments='')
+        np.savetxt(os.path.join(HERE, '../tests/real_drive%s%s.txt' % ('' if who == 'ae86' else '_' + who, named and '_' + named)), o[59::60, :7], fmt='%.8g', delimiter=',', header='time,metres,speed,angle,turning,right,direction', comments='')
     print(out, os.path.getsize(out) // 1024, 'kB')
