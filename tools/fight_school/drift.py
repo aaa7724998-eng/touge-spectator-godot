@@ -133,9 +133,13 @@ def ask(z0, was0, s0, U, car, road, slope, width, want):
     for k in range(T):
         zs[k + 1], ws[k + 1] = zs[k], U[k]
         ss[k + 1] = one(zs[k + 1], ws[k], ss[k], U[k], car, road, slope, width, want, row, base[k])
+    # rubber and heat hardly change in a tick: they stay as they are
+    asked = np.array([j for j in range(N + M) if j >= N - 2 or OFF[j] < 36])
     for k in nb.prange(T):
         row, one_r, two_r = np.zeros(31), np.zeros(R), np.zeros(R)
-        for j in range(N + M):
+        for j in range(N - 2):
+            F[k, j, j] = 1.
+        for j in asked:
             got = np.zeros((2, 48))
             for d in range(2):
                 z, w, u = zs[k].copy(), ws[k].copy(), U[k].copy()
@@ -176,19 +180,20 @@ def back(F, Q, base, end, U, mu, car):
 
 
 class Bend:
-    def __init__(self):
+    def __init__(self, start=FROM, seconds=SECONDS):
+        self.start = start
         lap = pickle.load(open(NOTES, 'rb'))
         self.r = dr.Road('irohazaka_dh', 0., 1e6)
         F = self.F = fo.Drive(lap, self.r, *dr.ae86()); F.learn()
-        j = int((FROM - 28) / 2) - 40        # the notes are followed up to here, so that everything about the car is as it really is
+        j = int((start - 28) / 2) - 40        # the notes are followed up to here, so that everything about the car is as it really is
         z, s, row = F.begin(j), F.first + 2. * j, np.zeros(31)
-        while s < FROM:
+        while s < start:
             self.z0, self.s0 = z.copy(), s
             s, lat, xi, do, n = fo.tick(z, F.car, F.road, self.r.slope, F.N, F.K, F.first, s, np.zeros(2), row, F.ones)
             self.was = np.array([do[0], do[1] - do[2]])
         z, s, was, U, self.end, r = self.z0.copy(), self.s0, self.was, [], (0., 0.), np.zeros(R)
         self.set(0.)
-        for _ in range(int(SECONDS * 120)):  # hands and feet of the notes, the lever and the rest as here
+        for _ in range(int(seconds * 120)):  # hands and feet of the notes, the lever and the rest as here
             s, lat, xi = fo.place(z, *F.road, s)[:3]
             do = fo.hands(z, s, lat, xi, F.N, F.K, F.first, np.zeros(2))[0]
             u = np.array([min(max(do[0], was[0] - body.WHEEL_RATE / 120), was[0] + body.WHEEL_RATE / 120), do[1] - do[2]])
@@ -219,6 +224,7 @@ class Bend:
     def better(self, way, seconds=30, show=False):
         t0, mu = time.time(), 1.
         J, Z, U = self.run(way)[:3]
+        K = way[2]
         while time.time() - t0 < seconds:
             F, Q, base, zs, ss = ask(self.z0, self.was, self.s0, U, *self.on)
             z, s = zs[-1], ss[-1]
@@ -378,7 +384,7 @@ def piece(lap, a, b):
 
 def nudged(b, lap, way, off=((1, 0, 0, 0, 0), (0, 0, 0, .3, 0), (0, .05, 0, 0, 0), (0, 0, .15, 0, 0))):
     """The driver of the game with the drift in his notes: undisturbed, then a little off (1 m/s, 0.3 m, 3 degrees, turning) every 10 m"""
-    D = fo.Drive(piece(into_notes(lap, b, way), 560, 1000), b.r, *dr.ae86()); D.learn(); answers(b, way, D); practise(D)
+    D = fo.Drive(piece(into_notes(lap, b, way), 560, 1000), b.r, *dr.ae86()); D.learn(); answers(b, way, D); practise(D, a=b.start)
     o = D.run(0, end=960.)
     q, f = (o[:, 1] > A) & (o[:, 1] < B), lambda s: np.interp(s, o[:, 1], o[:, 0])
     print('   as driven by the notes: %.2f s from %d to %d m, outer rear past 100 %%: %.0f %% of the bend, tail out %.0f deg at most, barrier %d ticks' % (
@@ -393,21 +399,23 @@ def nudged(b, lap, way, off=((1, 0, 0, 0, 0), (0, 0, 0, .3, 0), (0, .05, 0, 0, 0
 
 
 if __name__ == '__main__':
-    b, lap, args = Bend(), pickle.load(open(NOTES, 'rb')), sys.argv[1:]
+    args = sys.argv[1:]
+    old = pickle.load(open(D + args[0] + '.pkl', 'rb')) if args else dict(least=0.)
+    b, lap = Bend(old.get('start', FROM), old.get('seconds', SECONDS)), pickle.load(open(NOTES, 'rb'))
     T = len(b.U)
-    old = pickle.load(open(D + args[0] + '.pkl', 'rb')) if args else dict(U=b.U, least=0.)
+    old.setdefault('U', b.U)
     U = old['U']
     b.way_in = np.array(old.get('way_in', np.zeros(7)), float); b.set(old['least'], old.get('begins', A))
     way = U, np.zeros((T + 1, N)), np.zeros((T, M, N))
     if len(args) > 2:
         way = U, b.run(way)[1], way[2]
         way = firm(b, way); b.set(float(args[1]), old.get('begins', A)); way = b.better(way, float(args[2]), True)
-        pickle.dump(dict(U=b.run(way)[2], least=float(args[1]), begins=b.want[1], way_in=b.way_in), open(D + args[3] + '.pkl', 'wb'))
+        pickle.dump(dict(U=b.run(way)[2], least=float(args[1]), begins=b.want[1], way_in=b.way_in, start=b.start, seconds=len(b.U) / 120), open(D + args[3] + '.pkl', 'wb'))
     J, Z, U, L, _, _ = b.run(way); tell(args[0] if args else 'notes', L)
     nudged(b, lap, (U, Z, way[2]))
     if args and len(args) == 1:
         new = into_notes(lap, b, (U, Z, way[2]))
-        G = fo.Drive(new, b.r, *dr.ae86()); G.learn(); answers(b, (U, Z, way[2]), G); practise(G)
+        G = fo.Drive(new, b.r, *dr.ae86()); G.learn(); answers(b, (U, Z, way[2]), G); practise(G, a=b.start)
         new['U'][0], new['U'][1], new['U'][2] = G.N[:, 5], G.N[:, 6], G.N[:, 7]
         out = NOTES.replace('0.85_1.1', args[0])
         pickle.dump(dict(new, K=G.K), open(out, 'wb')); print(out)

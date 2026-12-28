@@ -53,6 +53,7 @@ The programs: `tire.py`, `car.py`, `body.py`, `test_car.py` (second by second), 
   `godot --headless --path . --fixed-fps 120 res://tests/real_car_test.tscn` compares it with Python, state for state
 - The first drift (`fight_school/drift.py`): one hairpin of Irohazaka, notes `irohazaka_dh_ae86_drift*.tres`, driven by the same `NoteDriver`. No button yet.
   The owner chose `_drift`; step 2 has three ways in (`_hand`, `_brake`, `_flick`; `way_in.py`).
+  A search that stops has found the best nearby, not the limit: shake it with `better_way.py` from several starts before saying how fast a technique is.
   Rear past 100 %, front at most 88 % so that the hands can still save it. Not approved yet; see the README there
 - Link 3, the best lap (`tools/best_lap.py`) and the real drive (`tools/drive.py`): in progress. Both written new on links 1 and 2,
   nothing taken over from the old laps; the driver has notes for every metre
