@@ -144,3 +144,21 @@ one at 4366 m. In the game, notes `irohazaka_dh_ae86_link*.tres`:
 - A pull towards a line could cost more than losing the car (100), so spinning was the cheaper way out and many tries were thrown away. Now 1e5
 - The end has to be where the next bend begins, at its place and heading: with a straight behind it they left 15 km/h too fast and lost .6 s in the next hairpin
 - Three starts ended at 13.33 to 13.39 s (computed)
+
+## A four-wheel drift (`four.py`, `who_steers.py`; the owner's idea, waiting for the owner to look)
+The nose pushes wide, the tail comes round, both cancel, and the foot steers. The drifts above never could: their front tires were kept at 88 % for the hands.
+Tried where it should fit, a wide and fast bend: Irohazaka, the left-hander at 4148 m, radius 35 m, about 77 km/h. Notes `irohazaka_dh_ae86_four*.tres`:
+
+| | time to 4192 m | front | rear | tail | wheel | nudged 88 times |
+|---|---|---|---|---|---|---|
+| grip (front at most 88 %) | 3.687 s | 90 % | 50 to 100 % | 2 to 5 | 1 to 4 degrees in | lost 0 |
+| nothing asked for | 3.689 s | 110 % | up to 110 % | 6 | 1 to 5 in | lost 0 |
+| `four_4148` (both at least 100 %) | 3.699 s | 105 to 110 % | 110 to 120 % | 7 | 1 to 3 in | lost 3 |
+| `four_4148_deep` (102 and 105 %) | 3.686 s | 110 % | 150 % | 9 | straight on, within 1 | lost 26 |
+
+- As fast as grip, not faster: .01 s either way is nothing. In the game all three take 5.35 s from 4100 to 4210 m, the whole road 256.57, 256.64 and 256.58 s
+- The foot does steer (`who_steers.py`, nobody corrects): 2 degrees more wheel for .4 s moves the path by .1 degrees at most, a fifth more gas swings the
+  nose in by 6 to 8 degrees a second while the path runs wide by .5 to 1.1 degrees after 1 s. Less gas: the nose goes out, the path hardly tightens
+- With nothing asked for, front and rear both go to about 100 to 110 % in the second half of the bend by themselves
+- The deep one is lost when nudged before or early in the bend: nothing is left to save it with. Same time, so there is no reason to go that deep
+- Not tried in a hairpin. Reckoned only: at 14 m radius the rear would slide 19 degrees when the front is at 8

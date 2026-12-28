@@ -56,6 +56,7 @@ The programs: `tire.py`, `car.py`, `body.py`, `test_car.py` (second by second), 
   A search that stops has found the best nearby, not the limit: shake it with `better_way.py` from several starts before saying how fast a technique is.
   Fast and sideways into the bend: `_fast` (17 degrees, caught early), `_steady` (13, never lost), `_big` (29, slow); found by `rally.py`, a driver of a few habits.
   Step 3, two hairpins in a row (4226 and 4306 m): `irohazaka_dh_ae86_link*.tres`, `link.py`. A stretch must end where the next bend begins, or they arrive too fast.
+  Four-wheel drift, front and rear past 100 %, the foot steers (fast left-hander at 4148 m): `_four`, `_four_deep`; `four.py`, `who_steers.py`. As fast as grip, harder to save.
   Rear past 100 %, front at most 88 % so that the hands can still save it. Not approved yet; see the README there
 - Link 3, the best lap (`tools/best_lap.py`) and the real drive (`tools/drive.py`): in progress. Both written new on links 1 and 2,
   nothing taken over from the old laps; the driver has notes for every metre

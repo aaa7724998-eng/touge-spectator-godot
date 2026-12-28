@@ -19,16 +19,16 @@ FRONT_M, REAR_M, SIDE_M = 2.0, 2.1, .82
 OFF = np.array(list(range(28)) + [31, 34, 35] + list(range(36, 48)))
 TRY = np.r_[np.full(3, 1e-3), np.full(3, 2e-3), np.full(4, 5e-3), np.full(18, 1e-4), 1., 1e-3, 1e-2, np.full(12, 1e-3)]
 TRY[10:18] = 1e-5
-N, M, R = len(OFF) + 2, 2, 15               # with where hands and foot were a tick ago
+N, M, R = len(OFF) + 2, 2, 16               # with where hands and foot were a tick ago
 SLOPE = np.array([.001, .003])
 #                barrier, rule, hands, foot, place, direction, tail, turning; off a line to begin with: place, tail, speed;
 #                front tires pushed past where they hold best: then turning the wheel does nothing any more and the hands cannot save anything;
 #                the tail going to and fro in the middle of the bend: one bend, one slide; gas where the way in has to do without; the tail not yet out to the other side before the bend (flick)
-WEIGHT = np.array([6., .55, 8., 1., 0., 0., 0., 0., 1., 1., 1., .8, .1, 1.5, 8.])      # to and fro was .8: that kept every slide under 9 degrees
+WEIGHT = np.array([6., .55, 8., 1., 0., 0., 0., 0., 1., 1., 1., .8, .1, 1.5, 8., 0.])      # to and fro was .8: that kept every slide under 9 degrees
 FRONT = .88
 # what counts as far off (speed, tail, turning, place, direction) and how much wheel and pedal that is worth
 OFF5, HAND2 = np.array([.6, .015, .25, .15, .03]), np.array([.02, .12])
-LAST = np.array([6., 0., 0., 0., 1.5, 6., 6., 2., 0., 0., 0., 0., 0., 0., 0.])
+LAST = np.array([6., 0., 0., 0., 1.5, 6., 6., 2., 0., 0., 0., 0., 0., 0., 0., 1.])
 
 
 @nb.njit(cache=True)
@@ -60,12 +60,17 @@ def one(z, was, s, u, car, road, slope, width, want, row, r):
     if want[16] != 0:                        # the next hairpin, the other way round
         ruled = min(max((s - want[14] + EASE) / EASE, 0.), max((want[15] + EASE - s) / EASE, 0.), 1.)
         r[1] += ruled * max(want[0] - row[18 if want[16] > 0 else 19], 0.) / max(want[0], 1.)
+    if want[21] > 0:                         # a four-wheel drift: the front tires past it too
+        r[1] += ruled * max(want[21] - row[16 if want[3] > 0 else 17], 0.) / want[21]
     r[2], r[3] = u[0] - was[0], u[1] - was[1]
+    if want[22] != 1 and want[1] < s < want[2]:
+        r[2] *= want[22]                     # hands still: the foot has to steer
+    r[15] = max(v - want[23], 0.)            # what is too fast for the next bend is worth nothing at the end
     beta = np.arctan2(z[4], z[3])
     r[4], r[5], r[6], r[7] = lat - want[4], turned + beta - want[5], beta, z[5]
     pull = want[6]
     if pull > 0:                             # LINE: place, tail and speed along the road
-        q = want[20:].reshape((3, -1))
+        q = want[24:].reshape((3, -1))
         l = q[:, i] + t * (q[:, i + 1] - q[:, i])
         r[8], r[9], r[10] = pull * .3 * (lat - l[0]), pull * 1.0 * (beta - l[1]), pull * .06 * (v - l[2])
     else:
@@ -73,7 +78,7 @@ def one(z, was, s, u, car, road, slope, width, want, row, r):
     r[12] = (beta - had) * 120 if want[1] + EASE < s < want[2] or want[14] + EASE < s < want[15] else 0.
     r[13] = max(u[1], 0.) if s < want[7] else 0.
     r[14] = max(want[13] - beta * want[3], 0.) if want[11] < s < want[12] else 0.
-    r[11] = max(max(row[16], row[17]) - FRONT, 0.)
+    r[11] = max(max(row[16], row[17]) - want[20], 0.)
     return s
 
 
@@ -210,6 +215,7 @@ class Bend:
         self.set(0.)
 
     line, pull = np.zeros((3, 2)), 0.
+    front, front_least, still, end_mps = FRONT, 0., 1., 99.     # the front tires at most and at least, how dear moving the hands is, how fast at the end
     way_in = np.zeros(7)                 # no gas before; hand brake from, to, how hard; tail to the other side from, to, how far
 
     def follow(self, at, X, pull):
@@ -221,7 +227,7 @@ class Bend:
         begins, ends = begins or self.bends[0][0], self.bends[0][1]
         side = lambda a, b: np.sign(self.r.h[int((a + b) / 4) + 5] - self.r.h[int((a + b) / 4) - 5])
         two = (*self.bends[1], side(*self.bends[1])) if len(self.bends) > 1 else (0., 0., 0.)
-        self.want = np.array([least, begins, ends, side(begins, ends), *self.end, self.pull, *self.way_in, *two, *self.lever2, *self.line.ravel()])
+        self.want = np.array([least, begins, ends, side(begins, ends), *self.end, self.pull, *self.way_in, *two, *self.lever2, self.front, self.front_least, self.still, self.end_mps, *self.line.ravel()])
         self.on = self.F.car, self.F.road, self.r.slope, self.r.width, self.want
 
     def run(self, way, off=np.zeros(6)):
@@ -421,6 +427,7 @@ if __name__ == '__main__':
     T = len(b.U)
     old.setdefault('U', b.U)
     U = old['U']
+    b.front, b.front_least, b.still, b.end_mps = old.get('four', (FRONT, 0., 1., 99.))
     b.way_in, b.lever2 = np.array(old.get('way_in', np.zeros(7)), float), np.array(old.get('lever2', np.zeros(3)), float); b.set(old['least'], old.get('begins'))
     way = U, np.zeros((T + 1, N)), np.zeros((T, M, N))
     if len(args) > 2:
