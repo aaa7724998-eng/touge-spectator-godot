@@ -5,6 +5,16 @@ alone (hub button, AE86 down Irohazaka).
 The person who owns this project judges by eye from films. Their word is the approval. Show them the bad versions too, never
 fix something quietly, never call something learned that they have not seen. Answer in plain Traditional Chinese.
 
+
+## 第二台車：中里的 GT-R（使用者還沒認證）
+車在 `tools/gtr.py`，每個數字的出處在 `SOURCES.md`，跟實車測試比：`gtr_check.py`。
+整條伊呂波坂下山抓地：遊戲裡 251.80 秒（AE86 抓地 256.57 秒），不碰護欄。髮夾裡慢 2.4 秒，比較快的彎快 0.8 秒，直線快 5.8 秒（其中出髮夾後 50 m 內快 2.3 秒）。沒有任何規定叫它這樣。
+學到的：
+- 後輪一直用到 110 % 的筆記，AE86 的車手接得住，GT-R 的接不住：車重、渦輪慢半拍，收了油還在推。892～1500 m 和 4528 m 到終點改成前 80 %、後 100 %；其他路段跟 AE86 一樣是 85／110
+- 車頭推到極限時手再轉也沒用，要收油讓重量往前（`hands` 最後一個數字）。AE86 沒有這一條，因為它的車頭沒有推成這樣
+- 短直線撐在二檔拉到斷油，比升一檔又退回來快
+- `notes.py` 找不好的段落可以單獨重找：最後加 `FROM TO`
+
 ## What the owner taught (this is the target)
 - Slow in, fast out; or fast in, slow out. **Outside pass:** a better car, or fast in: get the nose in front before he turns in
   (a drift entry does it). The slow way out does not matter, because he is stuck behind or beside: beside him to the exit takes

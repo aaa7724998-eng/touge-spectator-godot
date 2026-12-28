@@ -67,6 +67,10 @@ The programs: `tire.py`, `car.py`, `body.py`, `test_car.py` (second by second), 
   bends between are grip. In the game 256.57 / 259.62 / 258.17 / 256.79 s, no barrier. Pairs of hairpins are one swing (`swing.py fresh`): begun from the grip drive
   with only the tail let out, which is faster than carrying another bend over; single ones `swing.py one`, then `early`. A technique that is slower needs a rule that keeps its look, or the search gives it away. 3110 m stays grip in `_way_four`. Another way: train, join, export as `way_NAME`, add it to
   `TEST_DRIVES`; `real_car_test` drives them all
+- **The second car, Nakazato's GT-R** (`tools/gtr.py`, every number in SOURCES.md, `fight_school/gtr_check.py` against road tests): in the test drive (fifth button), **not approved yet**.
+  `test_car.py` has a clutch to the front wheels and turbos for it, off for every car whose numbers do not ask for them: an AE86 must stay the same to the last digit.
+  What its driver does otherwise is in `hands` and `foot` of `gtr.py` (holds a gear to the limiter, lifts when the nose does not take what the hands want).
+  Made by `notes.py irohazaka_dh .8 1.0 .25 r32 FROM TO` on top of a lap at .85 / 1.1, then `export_notes.py ... - r32`. 251.80 s; loses 2.4 s to the AE86 in the hairpins, wins 5.8 s on the straights
 - Link 3, the best lap (`tools/best_lap.py`) and the real drive (`tools/drive.py`): in progress. Both written new on links 1 and 2,
   nothing taken over from the old laps; the driver has notes for every metre
   like a rally crew and drives them, correcting small differences; only an accident makes them find a way by themselves
