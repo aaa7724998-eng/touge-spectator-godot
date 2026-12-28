@@ -24,7 +24,7 @@ SLOPE = np.array([.001, .003])
 #                barrier, rule, hands, foot, place, direction, tail, turning; off a line to begin with: place, tail, speed;
 #                front tires pushed past where they hold best: then turning the wheel does nothing any more and the hands cannot save anything;
 #                the tail going to and fro in the middle of the bend: one bend, one slide; gas where the way in has to do without; the tail not yet out to the other side before the bend (flick)
-WEIGHT = np.array([6., .55, 8., 1., 0., 0., 0., 0., 1., 1., 1., .8, .8, 1.5, 8.])
+WEIGHT = np.array([6., .55, 8., 1., 0., 0., 0., 0., 1., 1., 1., .8, .1, 1.5, 8.])      # to and fro was .8: that kept every slide under 9 degrees
 FRONT = .88
 # what counts as far off (speed, tail, turning, place, direction) and how much wheel and pedal that is worth
 OFF5, HAND2 = np.array([.6, .015, .25, .15, .03]), np.array([.02, .12])
@@ -63,7 +63,7 @@ def one(z, was, s, u, car, road, slope, width, want, row, r):
     if pull > 0:                             # LINE: place, tail and speed along the road
         q = want[14:].reshape((3, -1))
         l = q[:, i] + t * (q[:, i + 1] - q[:, i])
-        r[8], r[9], r[10] = pull * .15 * (lat - l[0]), pull * 1.0 * (beta - l[1]), pull * .06 * (v - l[2])
+        r[8], r[9], r[10] = pull * .06 * (lat - l[0]), pull * 1.0 * (beta - l[1]), pull * .2 * (v - l[2])
     else:
         r[8:11] = 0.
     r[12] = (beta - had) * 120 if want[1] + EASE < s < want[2] else 0.

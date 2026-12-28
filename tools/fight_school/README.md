@@ -108,3 +108,22 @@ All of them driven in the game by the driver of the game, no barrier, notes `iro
   further up the road is slower. Still no proof that nothing quicker exists
 - The hand brake got the same treatment and gained nothing (256.63 s): the notes are the first ones
 - `way_in.py` gets from one way in to another in small steps; each start needs hands that hold on (`drift.firm()`), or the car is lost at once
+
+## Fast in and far out (the owner asked: did you tell them all how fast to go in?; waiting for the owner to look)
+Not told, but led there: all began at 130 km/h at 620 m, the search was often pulled towards the hand brake way, and a term against the tail going to and fro
+(weight .8, now .1) made every slide over 9 degrees dear. From there no search got to anything else. `rally.py search` does: a driver with a few habits
+(brake late, turn, hand brake, hands hold the front slip, foot holds the tail), some ten thousand tries, then `drift.py`. In the game:
+
+| | 660 to 810 m | in (620 to 716) | bend (to 745) | out (to 790) | at 700 m | tail | nudged 128 times |
+|---|---|---|---|---|---|---|---|
+| grip | 8.54 s | 4.15 | 2.09 | 2.65 | 56 km/h | | lost 0 |
+| `way_in_hand` | 8.60 s | 4.23 | 2.13 | 2.58 | 55 | 8 | lost 0, barrier 14 |
+| `way_in_fast` | 8.62 s | 4.17 | 2.18 | 2.62 | 55 | 17, gone by 725 m | lost 9, barrier 22 |
+| `way_in_steady` | 8.66 s | | | | | 13, gone by 725 m | lost 0, barrier 6 |
+| `way_in_big` | 9.08 s | **4.05** | 2.66 | 2.72 | 59 | 29, until 730 m | lost 21, barrier 21 |
+
+- Coming in sideways and fast is quicker than grip as far as the middle of the bend: all four tires brake, where a car that points forward has its front tires full and
+  the rear ones idle (680 to 700 m: only .62 to .75 g of the .85 to .9 there are). Staying sideways costs far more than that brought: 31 km/h instead of 37
+- So: out early, back early (`rally.py catch`: in like one, round like another): from 9.48 to 9.00 s (620 to 790 m; grip 8.94). It gives up the higher speed again
+- 42 degrees at the way in can be worked out, but the driver of the game spins: not kept
+- Three starts of four ended within .01 s of each other. That is a sign, not a proof
