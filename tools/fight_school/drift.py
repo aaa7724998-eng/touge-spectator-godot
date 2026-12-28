@@ -5,20 +5,27 @@ Along with it comes what to do when the car is a little off: K. Such a drift can
 The one rule: from A to B the loaded rear tire works past 100 % (least), and the front tires, which the hands need, just below it. No angle is asked for, and nothing holds better than it does.
 Where it starts matters: from the grip lap it does not find a drift by itself, the first one came from ten thousands of blind tries.
 drift.py hairpin_730                       the drift in data/drift: checked, nudged, and written into the notes of the whole road
-drift.py hairpin_730 1.1 100 better        goes on from it for 100 s, the rule at 110 %, and keeps it as data/drift/better.pkl"""
+drift.py hairpin_730 1.1 100 better        goes on from it for 100 s, the rule at 110 %, and keeps it as data/drift/better.pkl
+CAR=r32 in front of it: the GT-R"""
 import sys, os, time, pickle
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+CAR = os.environ.get('CAR', 'ae86')
+if CAR != 'ae86':                          # what numba keeps on the disk has the numbers of the car in it
+    os.environ['NUMBA_CACHE_DIR'] = os.path.expanduser('~/.cache/numba_' + CAR)
 import numba as nb, numpy as np, drive as dr, follow as fo, test_car as tc, body
 D = os.path.dirname(os.path.abspath(__file__)) + '/data/drift/'
-NOTES = os.path.dirname(os.path.abspath(__file__)) + '/data/notes/irohazaka_dh_0.85_1.1.pkl'
+NOTES = os.path.dirname(os.path.abspath(__file__)) + '/data/notes/' + ('irohazaka_dh_0.85_1.1.pkl' if CAR == 'ae86' else 'r32_irohazaka_dh_0.8_1.pkl')
 FROM, TO, SECONDS = 660.0, 810.0, 8.8      # metres: just before the brakes, on the straight after the hairpin
 A, B, EASE = 712.0, 746.0, 6.0             # the hairpin itself; the rule comes and goes over EASE metres
 KEEP, SOFT = .4, .15                       # metres to the barrier; the last ones hurt a little already
-FRONT_M, REAR_M, SIDE_M = 2.0, 2.1, .82
+FRONT_M, REAR_M, SIDE_M = (2.0, 2.1, .82) if CAR == 'ae86' else (1.9, 2.6, .88)
+DOWN_RPM, UP_RPM = (6500, 7600) if CAR == 'ae86' else (6900, 7900)
 # what of the car can be a little off, and by how much it is tried
 OFF = np.array(list(range(28)) + [31, 34, 35] + list(range(36, 48)))
 TRY = np.r_[np.full(3, 1e-3), np.full(3, 2e-3), np.full(4, 5e-3), np.full(18, 1e-4), 1., 1e-3, 1e-2, np.full(12, 1e-3)]
 TRY[10:18] = 1e-5
+if CAR != 'ae86':                          # how hard the front clutch is pressed, and the boost
+    OFF, TRY = np.r_[OFF, tc.FRONT_AXLE, tc.BOOST], np.r_[TRY, 1., 1e-3]
 N, M, R = len(OFF) + 2, 2, 16               # with where hands and foot were a tick ago
 SLOPE = np.array([.001, .003])
 #                barrier, rule, hands, foot, place, direction, tail, turning; off a line to begin with: place, tail, speed;
@@ -44,9 +51,9 @@ def one(z, was, s, u, car, road, slope, width, want, row, r):
     do = np.array([u[0], max(u[1], 0.), max(-u[1], 0.) * (1 - min(max((slow - fo.HOLDS) / fo.LETS_GO, 0.), 1.)), lever, 0., 2.])
     if z[29] <= 0:
         rpm, now = (z[8] + z[9]) / 2 * 60 / (2 * np.pi * p[29]) * p[26], int(z[28])
-        if now > 1 and rpm * g[now - 1] < 6500 and u[1] < .3:
+        if now > 1 and rpm * g[now - 1] < DOWN_RPM and u[1] < .3:
             z[28] = now - 1
-        elif now < 3 and rpm * g[now] > 7600 and u[1] > .3:
+        elif now < 3 and rpm * g[now] > UP_RPM and u[1] > .3:
             z[28], z[29] = now + 1, fo.SHIFT_S
     ones, up = np.ones(4), slope[i] + t * (slope[i + 1] - slope[i])
     for _ in range(fo.SUBSTEPS):
@@ -138,20 +145,20 @@ def ask(z0, was0, s0, U, car, road, slope, width, want):
     """what a little more of everything would have changed, tick by tick"""
     T = len(U)
     F, Q = np.zeros((T, N, N + M)), np.zeros((T, R, N + M))
-    zs, ws, ss = np.zeros((T + 1, 48)), np.zeros((T + 1, M)), np.zeros(T + 1)
+    zs, ws, ss = np.zeros((T + 1, tc.NZ)), np.zeros((T + 1, M)), np.zeros(T + 1)
     zs[0], ws[0], ss[0] = z0, was0, s0
     row, r, base = np.zeros(31), np.zeros(R), np.zeros((T, R))
     for k in range(T):
         zs[k + 1], ws[k + 1] = zs[k], U[k]
         ss[k + 1] = one(zs[k + 1], ws[k], ss[k], U[k], car, road, slope, width, want, row, base[k])
     # rubber and heat hardly change in a tick: they stay as they are
-    asked = np.array([j for j in range(N + M) if j >= N - 2 or OFF[j] < 36])
+    asked = np.array([j for j in range(N + M) if j >= N - 2 or OFF[j] < 36 or OFF[j] >= 48])
     for k in nb.prange(T):
         row, one_r, two_r = np.zeros(31), np.zeros(R), np.zeros(R)
         for j in range(N - 2):
             F[k, j, j] = 1.
         for j in asked:
-            got = np.zeros((2, 48))
+            got = np.zeros((2, tc.NZ))
             for d in range(2):
                 z, w, u = zs[k].copy(), ws[k].copy(), U[k].copy()
                 by = TRY[j] if j < N - 2 else SLOPE[(j - N + 2) % 2]
@@ -196,7 +203,7 @@ class Bend:
         self.lever2 = np.zeros(3)            # the hand brake for the second bend: from, to, how hard
         lap = pickle.load(open(NOTES, 'rb'))
         self.r = dr.Road('irohazaka_dh', 0., 1e6)
-        F = self.F = fo.Drive(lap, self.r, *dr.ae86()); F.learn()
+        F = self.F = fo.Drive(lap, self.r, *dr.who(CAR)); F.learn()
         j = int((start - 28) / 2) - 40        # the notes are followed up to here, so that everything about the car is as it really is
         z, s, row = F.begin(j), F.first + 2. * j, np.zeros(31)
         while s < start:
@@ -300,6 +307,8 @@ def into_notes(lap, b, way):
     place = np.array([fo.place(np.r_[Z[k, :6], np.zeros(42)], *b.F.road, at[k])[1:3] for k in range(len(at))])
     v = np.hypot(S[:, 3], S[:, 4])
     rows = np.c_[v, np.arctan2(S[:, 4], S[:, 3]), S[:, 5], place, S[:, 18:22], S[:, 28 + 7:28 + 15] / 40]
+    if len(X) > 17:
+        rows = np.c_[rows, S[:, 44], S[:, 43] / b.F.m['front_nm']]
     slips = np.c_[S[:, 6:10] / v[:, None] - 1, S[:, 22:24]]
     first, last = int(np.ceil((at[0] - lap['at'][0]) / 2)), int((min(at[-1], b.to) - lap['at'][0]) / 2)
     for i in range(first, last + 1):
@@ -407,7 +416,7 @@ def piece(lap, a, b):
 def nudged(b, lap, way, off=((1, 0, 0, 0, 0), (0, 0, 0, .3, 0), (0, .05, 0, 0, 0), (0, 0, .15, 0, 0))):
     """The driver of the game with the drift in his notes: undisturbed, then a little off (1 m/s, 0.3 m, 3 degrees, turning) every 10 m"""
     a, to = int(b.bends[0][0]), int(b.to)
-    D = fo.Drive(piece(into_notes(lap, b, way), a - 152, to + 190), b.r, *dr.ae86()); D.learn(); answers(b, way, D); practise(D, a=b.start, b=b.to)
+    D = fo.Drive(piece(into_notes(lap, b, way), a - 152, to + 190), b.r, *dr.who(CAR)); D.learn(); answers(b, way, D); practise(D, a=b.start, b=b.to)
     o = D.run(0, end=to + 150.)
     f = lambda s: np.interp(s, o[:, 1], o[:, 0])
     print('   as driven by the notes: %.2f s from %d to %d m, barrier %d ticks' % (f(to) - f(a - 52), a - 52, to, (o[:, 20] > 0).sum()))
@@ -442,7 +451,7 @@ if __name__ == '__main__':
     nudged(b, lap, (U, Z, way[2]))
     if args and len(args) == 1:
         new = into_notes(lap, b, (U, Z, way[2]))
-        G = fo.Drive(new, b.r, *dr.ae86()); G.learn(); answers(b, (U, Z, way[2]), G); practise(G, 60, a=b.start - 60, b=b.to, grid_start=True)
+        G = fo.Drive(new, b.r, *dr.who(CAR)); G.learn(); answers(b, (U, Z, way[2]), G); practise(G, 60, a=b.start - 60, b=b.to, grid_start=True)
         new['U'][0], new['U'][1], new['U'][2] = G.N[:, 5], G.N[:, 6], G.N[:, 7]
-        out = NOTES.replace('0.85_1.1', args[0])
+        out = os.path.join(os.path.dirname(NOTES), 'irohazaka_dh_' + args[0] + '.pkl' if CAR == 'ae86' else 'r32_irohazaka_dh_' + args[0].replace('r32_', '') + '.pkl')
         pickle.dump(dict(new, K=G.K), open(out, 'wb')); print(out)
