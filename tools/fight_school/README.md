@@ -161,4 +161,25 @@ Tried where it should fit, a wide and fast bend: Irohazaka, the left-hander at 4
   nose in by 6 to 8 degrees a second while the path runs wide by .5 to 1.1 degrees after 1 s. Less gas: the nose goes out, the path hardly tightens
 - With nothing asked for, front and rear both go to about 100 to 110 % in the second half of the bend by themselves
 - The deep one is lost when nudged before or early in the bend: nothing is left to save it with. Same time, so there is no reason to go that deep
-- Not tried in a hairpin. Reckoned only: at 14 m radius the rear would slide 19 degrees when the front is at 8
+
+### In a hairpin too, and there it is the fastest slide so far
+It was first said here that a hairpin does not suit it, reckoned and not tried. The owner said it should work everywhere: tried, and that was wrong.
+The hairpin at 712 m, everything trained again for about as long, in the game from the grid, notes `_grip_hairpin`, `_drift_fast`, `_four_hairpin`:
+
+| | 660 to 810 m | the whole road | tail | nudged 128 times |
+|---|---|---|---|---|
+| grip, the notes of the test drive | 8.54 s | 256.57 s | 2 | |
+| grip, trained again (`grip_712`) | 8.48 s | 256.50 s | 2 | lost 1 |
+| `way_in_fast`, the best slide before | 8.62 s | 256.70 s | 16 | lost 9 |
+| `four_712` | **8.45 s** | 256.48 s | 6 | lost 1 |
+
+- .03 s on grip is little, about what another round of training moves. Computed 8.19 against 8.23 s, and 8.21 s for a grip lap whose front may push past 100 %
+- What it does: a short hand brake (696 to 708 m) sets the tail out 6 degrees, all four past 100 % up to the middle of the bend, wheel 3 to 7 degrees in
+  (grip: 13), then the front recovers and the rear alone drives out. Front past 100 % all through the bend: 8.30 s computed, and the notes could not hold it
+- The foot steers less purely here: a fifth more gas turns the nose in by 5 to 14 degrees a second from the first third on, but letting the wheel go still opens the path
+- **Not in a bend that needs no more grip than there is.** The left-hander at 4668 m (radius 40 m) is taken with the foot nearly flat and the front at 50 %:
+  the engine is the limit. Grip 6.02 s, four wheels sliding 6.24 s
+- Why it cannot win much: the tire holds 99.6 % of its best at 88 %, 99.9 % at 105 % and 99.3 % at 120 %. Grip driving is at the top already
+- Two traps. The notes have a row every 2 m, a hand brake let go in between is let go elsewhere on the phone: `lever.py`. And the brakes need a reserve
+  (`braking`, front at most 88 % until the bend): without it .4 km/h too much grew to 4 km/h and the slide never began, though it was fine
+  from 50 m before the bend. Notes are now practised from the grid, and a time only counts driven from the grid

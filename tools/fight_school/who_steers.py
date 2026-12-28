@@ -9,15 +9,16 @@ WHAT = (('wheel 2 deg further in', 0, np.radians(2)), ('wheel 2 deg back', 0, -n
 
 for name in sys.argv[1:]:
     old = pickle.load(open(d.D + name + '.pkl', 'rb'))
-    b = f.bend(old['four']); b.set(old['least'])
+    A, B = old['bends'][0]
+    b = f.bend(next(k for k, w in f.WHERE.items() if w[1] == old['to']), old['four'], old['start'], old['seconds'], old.get('braking', 9.)); b.way_in = np.array(old['way_in'], float); b.set(old['least'])
     U, (_, K) = old['U'], f.none(b)
     _, Z, _, L, _, _ = b.run((U, *f.none(b)))
-    side = np.sign(np.interp(4186, 2. * np.arange(len(b.r.h)), b.r.h) - np.interp(4154, 2. * np.arange(len(b.r.h)), b.r.h))
+    side = np.sign(np.interp(B, 2. * np.arange(len(b.r.h)), b.r.h) - np.interp(A, 2. * np.arange(len(b.r.h)), b.r.h))
     go = lambda z: np.degrees(z[:, 2] + np.arctan2(z[:, 4], z[:, 3])) * side      # where it is going; + is further into the bend
     print(name)
     for what, i, much in WHAT:
         out = []
-        for at in (4158., 4164., 4170.):
+        for at in A + (B - A) * np.array([.12, .3, .5]):
             k = int((L[:, 1] < at).sum()); V = U.copy(); V[k:k + int(HOLD * 120), i] += much * (side if i == 0 else 1)
             Q = b.run((V, *f.none(b)))[1]
             out.append([go(Q)[k + int(s * 120)] - go(Z)[k + int(s * 120)] for s in LOOK] + [np.degrees(Q[k + int(LOOK[0] * 120), 5] - Z[k + int(LOOK[0] * 120), 5]) * side])

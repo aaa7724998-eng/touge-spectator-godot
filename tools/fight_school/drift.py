@@ -70,7 +70,7 @@ def one(z, was, s, u, car, road, slope, width, want, row, r):
     r[4], r[5], r[6], r[7] = lat - want[4], turned + beta - want[5], beta, z[5]
     pull = want[6]
     if pull > 0:                             # LINE: place, tail and speed along the road
-        q = want[24:].reshape((3, -1))
+        q = want[25:].reshape((3, -1))
         l = q[:, i] + t * (q[:, i + 1] - q[:, i])
         r[8], r[9], r[10] = pull * .3 * (lat - l[0]), pull * 1.0 * (beta - l[1]), pull * .06 * (v - l[2])
     else:
@@ -78,7 +78,7 @@ def one(z, was, s, u, car, road, slope, width, want, row, r):
     r[12] = (beta - had) * 120 if want[1] + EASE < s < want[2] or want[14] + EASE < s < want[15] else 0.
     r[13] = max(u[1], 0.) if s < want[7] else 0.
     r[14] = max(want[13] - beta * want[3], 0.) if want[11] < s < want[12] else 0.
-    r[11] = max(max(row[16], row[17]) - want[20], 0.)
+    r[11] = max(max(row[16], row[17]) - (want[24] if s < want[1] - EASE else want[20]), 0.)
     return s
 
 
@@ -215,6 +215,7 @@ class Bend:
         self.set(0.)
 
     line, pull = np.zeros((3, 2)), 0.
+    braking = 9.                         # the front tires at most on the way in: past 100 % there they stop turning, and .4 km/h too much become 4
     front, front_least, still, end_mps = FRONT, 0., 1., 99.     # the front tires at most and at least, how dear moving the hands is, how fast at the end
     way_in = np.zeros(7)                 # no gas before; hand brake from, to, how hard; tail to the other side from, to, how far
 
@@ -227,7 +228,7 @@ class Bend:
         begins, ends = begins or self.bends[0][0], self.bends[0][1]
         side = lambda a, b: np.sign(self.r.h[int((a + b) / 4) + 5] - self.r.h[int((a + b) / 4) - 5])
         two = (*self.bends[1], side(*self.bends[1])) if len(self.bends) > 1 else (0., 0., 0.)
-        self.want = np.array([least, begins, ends, side(begins, ends), *self.end, self.pull, *self.way_in, *two, *self.lever2, self.front, self.front_least, self.still, self.end_mps, *self.line.ravel()])
+        self.want = np.array([least, begins, ends, side(begins, ends), *self.end, self.pull, *self.way_in, *two, *self.lever2, self.front, self.front_least, self.still, self.end_mps, min(self.braking, self.front), *self.line.ravel()])
         self.on = self.F.car, self.F.road, self.r.slope, self.r.width, self.want
 
     def run(self, way, off=np.zeros(6)):
@@ -371,13 +372,13 @@ def answers(b, way, D):
     return out
 
 
-def practise(D, rounds=25, a=FROM, b=TO, much=.5):
+def practise(D, rounds=25, a=FROM, b=TO, much=.5, grid_start=False):
     """The notes say something every 2 m, the drift was found 120 times a second. What hands and foot have to add every time because of that
     is learned: drive it, and write a part of what was added into the notes. Keeps the drive that was closest to what was wanted."""
     best = 1e9, D.N.copy()
     rows = np.flatnonzero((D.first + 2. * np.arange(len(D.N)) > a) & (D.first + 2. * np.arange(len(D.N)) < b))
     for _ in range(rounds + 1):
-        o = D.run(max(rows[0] - 30, 0), end=b + 20)
+        o = D.run(end=b + 20, standing=True) if grid_start else D.run(max(rows[0] - 30, 0), end=b + 20)      # from the grid: they never arrive quite as the notes say
         q = (o[:, 1] > a) & (o[:, 1] < b)
         off = ((o[q, 2:7] - o[q, 11:16]) / OFF5).std(0).sum() + np.abs((o[q, 3] - o[q, 12]) / OFF5[1]).max() + (100 if o[-1, 1] < b else 0)
         if off < best[0]:
@@ -428,6 +429,7 @@ if __name__ == '__main__':
     old.setdefault('U', b.U)
     U = old['U']
     b.front, b.front_least, b.still, b.end_mps = old.get('four', (FRONT, 0., 1., 99.))
+    b.braking = old.get('braking', 9.)
     b.way_in, b.lever2 = np.array(old.get('way_in', np.zeros(7)), float), np.array(old.get('lever2', np.zeros(3)), float); b.set(old['least'], old.get('begins'))
     way = U, np.zeros((T + 1, N)), np.zeros((T, M, N))
     if len(args) > 2:
@@ -438,7 +440,7 @@ if __name__ == '__main__':
     nudged(b, lap, (U, Z, way[2]))
     if args and len(args) == 1:
         new = into_notes(lap, b, (U, Z, way[2]))
-        G = fo.Drive(new, b.r, *dr.ae86()); G.learn(); answers(b, (U, Z, way[2]), G); practise(G, a=b.start, b=b.to)
+        G = fo.Drive(new, b.r, *dr.ae86()); G.learn(); answers(b, (U, Z, way[2]), G); practise(G, 60, a=b.start - 60, b=b.to, grid_start=True)
         new['U'][0], new['U'][1], new['U'][2] = G.N[:, 5], G.N[:, 6], G.N[:, 7]
         out = NOTES.replace('0.85_1.1', args[0])
         pickle.dump(dict(new, K=G.K), open(out, 'wb')); print(out)
