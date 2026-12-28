@@ -9,10 +9,6 @@ const SUBSTEPS: int = 8
 const MOST_WHEEL: float = 0.12
 const MOST_PEDAL: float = 0.5
 const GRABS_RAD: float = 0.10              # between the front wheels and the way they go: there they hold best, further only makes them push
-const FRONT_M: float = 1.128               # they are this far ahead of the middle of the car
-const UP_FROM_RPM: float = 7000.0         # up when the notes say so and the engine turns this fast,
-const UP_AT_RPM: float = 7800.0           # or whatever they say: it gives nothing more
-const DOWN_TO_RPM: float = 7000.0         # down only when the lower gear does not turn faster than this
 const SHIFT_S: float = 0.2
 const LAUNCH_RPM: float = 4500.0
 const LAUNCH_SLIP: float = 1.0             # m/s the rear wheels may be too fast off the line
@@ -82,7 +78,7 @@ func tick(delta: float) -> void:
 		wheel_more -= off * lerpf(notes.answers[a], notes.answers[b], t)
 		pedal_more -= off * lerpf(notes.answers[a + 5], notes.answers[b + 5], t)
 	var steer_noted := lerpf(_get_row(i, 5), _get_row(next, 5), t)
-	var goes := atan2(z[RealCar.ACROSS] + FRONT_M * z[RealCar.TURNING], maxf(z[RealCar.AHEAD], 3.0))
+	var goes := atan2(z[RealCar.ACROSS] + car.front_m * z[RealCar.TURNING], maxf(z[RealCar.AHEAD], 3.0))
 	var steer := clampf(steer_noted + clampf(wheel_more, -MOST_WHEEL, MOST_WHEEL), minf(goes - GRABS_RAD, steer_noted), maxf(goes + GRABS_RAD, steer_noted))
 	pedal_more = clampf(pedal_more, -MOST_PEDAL, MOST_PEDAL)
 	# The feet: what the notes say for the next 2 m. More speed is first less brake, then more gas; less the other way round.
@@ -116,20 +112,21 @@ func tick(delta: float) -> void:
 		gas = 0.0
 		hand = 0.0
 		brake = STOPS_WITH
-	# Hands on the lever. The notes say which gear, the engine says whether it can already be done; once it is done it stays.
+	# Hands on the lever. The notes say which gear, the engine says whether it can already be done; once it is done it stays. Up when the
+	# notes say so and it turns fast enough, or when it gives nothing more; down only when the lower gear does not turn too fast.
 	if z[RealCar.SLIPS] == 0.0 and z[RealCar.NO_DRIVE] <= 0.0:
 		var now_in := int(z[RealCar.GEAR])
 		var turns := (z[RealCar.WHEEL + 2] + z[RealCar.WHEEL + 3]) / 2.0 * car.get_rpm_per_mps()
-		if now_in < car.gears.size() - 1 and gas > 0.3 and ((gear > now_in and turns * car.gears[now_in] > UP_FROM_RPM) or turns * car.gears[now_in] > UP_AT_RPM):
+		if now_in < car.gears.size() - 1 and gas > 0.3 and ((gear > now_in and turns * car.gears[now_in] > car.up_from_rpm) or turns * car.gears[now_in] > car.up_at_rpm):
 			z[RealCar.GEAR] = now_in + 1
 			z[RealCar.NO_DRIVE] = SHIFT_S
 			car.z = z
-		elif gear < now_in and launched and turns * car.gears[gear] < DOWN_TO_RPM:
+		elif gear < now_in and launched and turns * car.gears[gear] < car.down_to_rpm:
 			z[RealCar.GEAR] = gear
 			car.z = z
 	car.step(SUBSTEPS, delta / SUBSTEPS, steer, gas, brake, hand, 0.0, road.slope_at(at_m), road.heading_at(at_m))
 	wall_mps = 0.0
-	var reach := RealCar.HALF_WIDTH + 2.1 * absf(sin(direction_rad)) + 0.3
+	var reach := car.half_width + car.tail_m * absf(sin(direction_rad)) + 0.3
 	if absf(lat_m) + reach > road.width_at(at_m) / 2.0:
 		wall_mps = car.meet_wall(road, at_m)
 	var place := road.find(car.z[RealCar.X], car.z[RealCar.Y], car.z[RealCar.HEADING], at_m)

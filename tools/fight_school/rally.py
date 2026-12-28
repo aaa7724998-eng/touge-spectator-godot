@@ -19,7 +19,7 @@ def drive(q,z0,was0,s0,T,N,K,first,car,road,slope,width,want0):
     ks=np.array([712.,724.,738.,752.]); wasb=0.
     for k in range(T):
         s1,lat,xi=fo.place(z,road[0],road[1],road[2],s)[:3]
-        do=fo.hands(z,s1,lat,xi,N,K,first,two)[0]
+        do=fo.hands(z,s1,lat,xi,N,K,first,two,car[0])[0]
         beta=np.arctan2(z[4],z[3]); rate=(beta-wasb)*120; wasb=beta; tail=-beta
         if s1<q[2]:
             u0=do[0]; u1=(do[1] if s1<q[0] else -q[1])

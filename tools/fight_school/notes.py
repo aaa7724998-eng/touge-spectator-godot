@@ -1,5 +1,5 @@
 """The notes of one driver for a whole road, for the game: the fastest lap, and what hands and feet do when the car is a little off it.
-notes.py ROAD FRONT REAR [CLEAR]    -> data/notes/ROAD_FRONT_REAR.pkl. No hand brake: the quickest way holds it half on with the
+notes.py ROAD FRONT REAR [CLEAR [CAR]]    -> data/notes/ROAD_FRONT_REAR.pkl (CAR: ae86, r32). No hand brake: the quickest way holds it half on with the
 foot on the gas all through a bend, which no driver does. FRONT, REAR: how hard the tires may work at most, 1 is where they hold best.
 A lap that uses all of it cannot be followed: past 1 a wheel locks at once, and nothing is left to put a small mistake right. At .85
 a front tire still holds 98 %. CLEAR: metres kept to the barrier.
@@ -13,11 +13,12 @@ import numpy as np, drive as dr, best_lap as bl
 D = os.path.dirname(os.path.abspath(__file__)) + '/data/notes/'
 GRID, STEP, START = 28.0, 2.0, 3.0      # metres where the car stands, metres, m/s: the slowest the search can start with
 LONG, LAP = 800.0, 300.0
+CAR = sys.argv[5] if len(sys.argv) > 5 else 'ae86'
 
 
 def ask(name, s):
     r = dr.Road(name, 0.0, 1e6)
-    m, e = dr.ae86()
+    m, e = dr.who(CAR)
     return dict(model=m, engine=e, soften=False, **{k: r.get(k, s) for k in ('curv', 'slope', 'width')})
 
 
@@ -32,7 +33,7 @@ def pick(q, v, grid, short=1.5):
     e = q['engine']
     turns = v * e['final'] / q['model']['tire']['radius'] * 30 / np.pi
     for i in range(1, len(v)):      # and down only when the lower gear does not turn too fast, as in ../follow.py
-        while gear[i] < gear[i - 1] and turns[i] * e['gears'][gear[i]] > 6900:
+        while gear[i] < gear[i - 1] and turns[i] * e['gears'][gear[i]] > q['model'].get("hands", (0, 0, 0, 7000.))[3] - 100:
             gear[i] += 1
     end = [(e['red'] + 100) * np.pi / 30 / (g * e['final'] / q['model']['tire']['radius']) for g in e['gears']]
     i = 1
@@ -59,7 +60,7 @@ def misfits(q, lap, gear, grid):
     turns = v * e['final'] / q['model']['tire']['radius'] * 30 / np.pi
     after, at = np.append(np.flatnonzero(np.diff(gear)) + 1, len(gear)), np.append(0, np.cumsum(STEP / v))
     hasty = sum(j - i for i, j in zip(after, after[1:]) if gear[i] > gear[i - 1] and j < len(gear) and gear[j] < gear[i] and at[j] - at[i] < 1.0)
-    return int(hasty + (gas & ((turns * ratio[gear] > 7600) & (pick(q, v, grid)[0] > gear) | (gear > 1) & (turns * ratio[gear - 1] < 6800))).sum())
+    return int(hasty + (gas & ((turns * ratio[gear] > e['shift'] + 50) & (pick(q, v, grid)[0] > gear) | (gear > 1) & (turns * ratio[gear - 1] < q['model'].get('hands', (0, 0, 0, 7000.))[3] - 200))).sum())
 
 
 def piece(job):
@@ -70,8 +71,8 @@ def piece(job):
     v = np.minimum(np.sqrt(.3 * 9.81 / np.maximum(abs(k), 1e-3)), 60 / 3.6)
     first = START if a == GRID else 8.0
     v = np.minimum(v, np.sqrt(first ** 2 + 2 * 2.0 * STEP * np.arange(n)))
-    X, U = np.zeros((bl.NX, n)), np.zeros((bl.NU, n))
-    X[0], X[2], X[9:] = v, v * k, 1.
+    X, U = np.zeros((bl.NX + bl.more(q['model'], q['engine']), n)), np.zeros((bl.NU, n))
+    X[0], X[2], X[9:17] = v, v * k, 1.
     U[0], U[1], U[9] = q['model']['wheelbase'] * k, .3, v * v * k / 9.81
     slow = dict(X=X, U=U, step=STEP)
     # The gears of the first round belong to a fair guess of the real speed, not to the slow start of the search: a lap searched in
@@ -79,7 +80,7 @@ def piece(job):
     fast = np.minimum(np.sqrt(.8 * 9.81 / np.maximum(abs(k), 1e-3)), 60.)
     fast[0] = first
     for j in range(1, n):
-        fast[j] = min(fast[j], np.sqrt(fast[j - 1] ** 2 + 2 * STEP * min(5., 95. / fast[j - 1])))
+        fast[j] = min(fast[j], np.sqrt(fast[j - 1] ** 2 + 2 * STEP * min(5., (95. if CAR == 'ae86' else 170.) / fast[j - 1])))
     for j in range(n - 2, -1, -1):
         fast[j] = min(fast[j], np.sqrt(fast[j + 1] ** 2 + 2 * STEP * 6.5))
     gear, clutch = pick(q, fast, a == GRID)
@@ -128,5 +129,5 @@ if __name__ == '__main__':
         parts = pool.map(piece, [(name, full, clear, a, min(a + LONG, end // 2 * 2)) for a in starts], 1)
     os.makedirs(D, exist_ok=True)
     out = dict(join(parts, lambda s: dr.Road(name, 0.0, 1e6).get('curv', s)), road=name, full=full, clear=clear)
-    pickle.dump(out, open(D + '%s_%g_%g.pkl' % (name, *full), 'wb'))
+    pickle.dump(out, open(D + ('' if CAR == 'ae86' else CAR + '_') + '%s_%g_%g.pkl' % (name, *full), 'wb'))
     print('%.1f s, %.0f..%.0f km/h, angle most %.1f, all pieces ok: %s' % (out['t'][-1], out['X'][0, 30:].min() * 3.6, out['X'][0].max() * 3.6, np.degrees(abs(out['X'][1])).max(), all(p['ok'] for p in parts)))

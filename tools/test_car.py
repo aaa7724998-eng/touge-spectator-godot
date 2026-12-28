@@ -31,6 +31,12 @@ STEER_KGM2 = 1.6 + 0.060 * STEER_RATIO ** 2      # both front wheels, and the st
 STEER_RUB_NM, STEER_DAMP = 2.0 * STEER_RATIO, 40.0
 HANDS_NM = 15.0 * STEER_RATIO              # what two hands on the wheel can do
 MASTER_WHEEL = 6.0                         # rad/s at the road wheels, 5500 degrees a second at the steering wheel: no limit in practice
+# Only a car that has them (gtr.py): a clutch between the gearbox and the front wheels, and turbos. For all others nothing changes.
+FRONT_BITES_MPS = 0.8                      # how much faster than the front the rear has to turn for the plates to carry all they are pressed for
+FRONT_SLIP, FRONT_S = 0.08, 0.12           # rear wheels this much too fast: pressed three quarters; and how long the oil takes, s
+FRONT_SIDE = 1.5                           # in a bend less: at 1 g sideways 1 / (1 + this)
+SPOOL_S, SPOOL_RPM, SPOOL_DOWN_S = 0.35, 4500.0, 0.8     # the turbos: how long they take at so many revs (longer below), and to run down
+FRONT_AXLE, BOOST, NZ = 48, 49, 50         # where in z: Nm the front clutch is pressed for, share of the boost
 LOG_EVERY = 20                             # steps: a row every 10 ms
 
 
@@ -41,7 +47,8 @@ def numbers(m, engine):
             m["brake"], m["bias"], m["inertia"], m["lsd"],
             s["straight"], s["k_pitch"], s["c_pitch"], s["i_pitch"], s["k_roll"], s["c_roll"], s["i_roll"], s["arm"],
             s["front_share"], s["centre_f"], s["centre_r"], engine["torque"], engine["idle"], engine["red"], engine["final"], t["cap"], t["low"], t["radius"], t["tread"], m.get("air", 20.0),
-            engine.get("shift", 8150.0), engine.get("clutch", CLUTCH_NM)]
+            engine.get("shift", 8150.0), engine.get("clutch", CLUTCH_NM), m.get("drag", .42), engine.get("kgm2", ENGINE_KGM2),
+            m.get("front_nm", 0.0), engine.get("blown_from", 0.0), *m.get("box", (2.0, 2.1, .8)), *m.get("hands", (1.128, 7000., 7800., 7000.))]
     return np.array(keys, dtype=float), np.array(engine["gears"], dtype=float), np.array(engine["curve"], dtype=float)
 
 
@@ -55,7 +62,7 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0, dt=DT):
     wheel is held: 0 lets go, 1 holds, 2 is a master (hands and feet are where he wants them, however hard the tires pull at the wheel), less than 0 is the old way, the hands decide and the tires have no say. grip_at: how good the road is under each wheel."""
     (mass, cg, base, fore_w, track_f, track_r, roll, mu, brake_n, bias, inertia, lsd,
      straight, k_p, c_p, i_p, k_r, c_r, i_r, arm, front_share, centre_f, centre_r, torque, idle, red, final,
-     cap, low, radius, tread, air, shift_at, clutch_nm) = p
+     cap, low, radius, tread, air, shift_at, clutch_nm, drag, engine_kgm2, front_nm, blown_from) = p[:38]
     a, b, weight = base * (1 - fore_w), base * fore_w, mass * G
     if hands[5] >= 2:
         z[34] = min(max((hands[0] - z[24]) / .005, -MASTER_WHEEL), MASTER_WHEEL)
@@ -84,7 +91,7 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0, dt=DT):
     # the engine
     gear = int(z[28])
     per_mps = 60 / (2 * np.pi * radius) * gears[gear] * final
-    engine_kg = ENGINE_KGM2 / 2 * (gears[1] * final / radius) ** 2
+    engine_kg = engine_kgm2 / 2 * (gears[1] * final / radius) ** 2
     rpm = (z[8] + z[9]) / 2 * per_mps
     if rpm > shift_at and gear < len(gears) - 1 and gas > .3 and z[29] <= 0 and z[33] == 0:
         z[28], z[29] = gear + 1, .2
@@ -95,18 +102,35 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0, dt=DT):
         z[33], z[31] = 1.0, max(rpm, idle)
     if z[33] > 0:               # plates slip: the engine for itself, the wheels get what the plates carry
         turns, in_gear = z[31], False
-        own = np.interp(min(max((turns - idle) / (red - idle), .15), 1.05), curve[0], curve[1]) * (1 - np.tanh((turns - red) / 150)) / 2
+        own = np.interp(min(max((turns - idle) / (red - idle), .15), 1.05), curve[0], curve[1])
+        if blown_from > 0:
+            own = min(own, blown_from) + z[BOOST] * max(own - blown_from, 0.0)
+        own = own * (1 - np.tanh((turns - red) / 150)) / 2
         ratio = per_mps * 2 * np.pi / 60         # rad/s of the engine for a m/s at the wheels
         own = gas * own * torque - (1 - gas) * body.ENGINE_BRAKE_G * weight / ratio
         gap = turns - rpm
         carried = clutch_nm * (1 - z[32]) * np.sign(gap)
-        z[31] = max(turns + dt * (own - carried) / ENGINE_KGM2 * 30 / np.pi, idle)
+        z[31] = max(turns + dt * (own - carried) / engine_kgm2 * 30 / np.pi, idle)
         engine = carried * .90 * ratio
         if z[32] < .02 and (z[31] - rpm) * gap <= 0 or z[32] < .02 and abs(gap) < 30:
             z[33] = 0.0
     if in_gear:
-        full_gas = np.interp(min(max((rpm - idle) / (red - idle), .15), 1.05), curve[0], curve[1]) * (1 - np.tanh((rpm - red) / 150)) / 2
+        full_gas = np.interp(min(max((rpm - idle) / (red - idle), .15), 1.05), curve[0], curve[1])
+        if blown_from > 0:              # without the turbos it has this much, the rest comes with the boost
+            full_gas = min(full_gas, blown_from) + z[BOOST] * max(full_gas - blown_from, 0.0)
+        full_gas = full_gas * (1 - np.tanh((rpm - red) / 150)) / 2
         engine = gas * full_gas * torque * .90 * per_mps * 2 * np.pi / 60 - (1 - gas) * body.ENGINE_BRAKE_G * weight
+    if blown_from > 0:
+        turns = max(z[31] if z[33] > 0 else rpm, idle)
+        z[BOOST] += dt * (gas - z[BOOST]) / (SPOOL_S * (SPOOL_RPM / turns) ** 1.5 if gas > z[BOOST] else SPOOL_DOWN_S)
+    to_front = 0.0
+    if front_nm > 0:                    # it feels the rear wheels run away from the front ones, and presses the plates
+        away = (z[8] + z[9] - z[6] - z[7]) / 2
+        slips = away / max(vx, 3.0)
+        slips = (slips + np.sqrt(slips * slips + 1e-4)) / 2
+        z[FRONT_AXLE] += dt * (front_nm * np.tanh(slips / FRONT_SLIP) / (1 + FRONT_SIDE * z[23] ** 2) - z[FRONT_AXLE]) / FRONT_S
+        to_front = z[FRONT_AXLE] * final / radius * np.tanh(away / FRONT_BITES_MPS)
+        engine -= to_front
     over = np.tanh((z[9] - z[8]) / body.LSD_BITES_MPS) * (body.LSD_PRELOAD_N + lsd * np.sqrt(engine * engine + 1e4)) / 2
 
     fx, fy, spin, push_x, push_y, z[35] = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
@@ -149,7 +173,9 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0, dt=DT):
         # the wheel: what the engine and the road do to it, then the brake holds against that
         kg = body.WHEEL_KG
         works = 0.0
-        if not fore:
+        if fore:
+            works = to_front / 2        # an open differential
+        else:
             works = engine / 2 + (over if i == 2 else -over)
             if in_gear:
                 kg += engine_kg * (gears[gear] / gears[1]) ** 2
@@ -164,7 +190,7 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0, dt=DT):
         spin += (a if fore else -b) * py - right * wide / 2 * px
         log[12 + i], log[16 + i], log[20 + i] = load, rub, z[6 + i]
     speed = np.sqrt(vx * vx + vy * vy)
-    rolls = (body.ROLLING_G * weight * min(speed / .1, 1.0) + .42 * speed * speed) / max(speed, .1)
+    rolls = (body.ROLLING_G * weight * min(speed / .1, 1.0) + drag * speed * speed) / max(speed, .1)
     # up: how steep the road climbs along the heading uphill
     fx, fy = push_x - rolls * vx - weight * up * np.cos(psi - uphill), push_y - rolls * vy + weight * up * np.sin(psi - uphill)
     z[22] += (push_x / weight - z[22]) * dt / .01
@@ -193,7 +219,7 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0, dt=DT):
 class Car:
     def __init__(self, m, engine, kmh, gear=2, up=0.0):
         self.m, self.p, self.up = m, numbers(m, engine), up
-        self.z = np.zeros(48)
+        self.z = np.zeros(NZ)
         self.z[3] = self.z[6:10] = kmh / 3.6
         self.z[28] = gear - 1
         self.z[40:48] = tire.WARM

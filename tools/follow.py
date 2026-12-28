@@ -17,9 +17,9 @@ HOLDS, LETS_GO = .10, .08                     # a wheel this much slower (faster
 #                                               so much later it is up. A driver feels a wheel lock or spin
 HAND = np.array([.02, .04])                   # and how much wheel (rad at the front wheels) and pedal is worth it
 MOST = np.array([.12, .5])                    # more than this they never add
-GRABS, FRONT_M = .10, 1.128                    # rad between the front wheels and the way they go: there they hold best, and turning the wheel further
-#                                               only makes them push. How far they are ahead of the middle of the car
-UP_FROM, UP_AT, DOWN_TO, SHIFT_S = 7000., 7800., 7000., .2     # rpm: up when the notes say so and the engine turns this fast; up whatever
+GRABS = .10                                    # rad between the front wheels and the way they go: there they hold best, and turning the wheel further
+#                                               only makes them push
+SHIFT_S = .2     # the gears go by the car's own revs (test_car.numbers, 'hands': 7000 7800 7000 for an AE86): up when the notes say so and the engine turns this fast; up whatever
 #                                               they say, it gives nothing more; down only when the lower gear does not turn faster than this
 LAUNCH_RPM, LAUNCH_SLIP = 4500.0, 1.0         # off the line: revs, clutch, then the foot holds the rear wheels this much too fast (m/s)
 STOPS_WITH, RUN_OFF = .45, 45.0               # of the brake, after the finish line, so many metres before the road ends
@@ -43,7 +43,7 @@ def place(z, x, y, h, s):
 
 
 @nb.njit(cache=True)
-def hands(z, s, lat, xi, N, K, first, du):
+def hands(z, s, lat, xi, N, K, first, du, p):
     """What hands and feet do now. N: rows of the notes (speed angle turning place direction steer gas brake hand gear,
     the slowest front wheel, the slowest and the fastest rear wheel against the car), K: the corrections."""
     f = min(max((s - first) / 2, 0.0), len(N) - 1.001)
@@ -71,7 +71,7 @@ def hands(z, s, lat, xi, N, K, first, du):
     spins = max(w[2], w[3]) - max(n[12], HOLDS)
     brake *= 1 - min(max(locks / LETS_GO, 0.0), 1.0)
     gas *= 1 - min(max(spins / LETS_GO, 0.0), 1.0)
-    goes = np.arctan2(z[4] + FRONT_M * z[5], max(z[3], 3.0))
+    goes = np.arctan2(z[4] + p[41] * z[5], max(z[3], 3.0))
     steer = min(max(n[5] + more[0], min(goes - GRABS, n[5])), max(goes + GRABS, n[5])) + du[0]
     out = np.array([steer, gas, brake, N[j, 8], 0.0, 2.0])
     return out, int(N[j, 9]), n
@@ -82,7 +82,7 @@ def tick(z, car, road, slope, N, K, first, s, du, row, ones, launched=True, fini
     p, g, c = car
     x, y, h = road
     s, lat, xi, a, i, t = place(z, x, y, h, s)
-    do, gear, n = hands(z, s, lat, xi, N, K, first, du)
+    do, gear, n = hands(z, s, lat, xi, N, K, first, du, p)
     if not launched:       # the clutch comes up, the right foot holds the rear wheels just loose
         v = np.sqrt(z[3] ** 2 + z[4] ** 2)
         do[0] = min(max((n[3] - lat) * .1 - xi, -.2), .2)
@@ -94,9 +94,9 @@ def tick(z, car, road, slope, N, K, first, s, du, row, ones, launched=True, fini
     if z[33] == 0 and z[29] <= 0:
         rpm = (z[8] + z[9]) / 2 * 60 / (2 * np.pi * p[29]) * p[26]
         now = int(z[28])
-        if now < len(g) - 1 and do[1] > .3 and (gear > now and rpm * g[now] > UP_FROM or rpm * g[now] > UP_AT):
+        if now < len(g) - 1 and do[1] > .3 and (gear > now and rpm * g[now] > p[42] or rpm * g[now] > p[43]):
             z[28], z[29] = now + 1, SHIFT_S
-        elif gear < now and rpm * g[gear] < DOWN_TO and launched:
+        elif gear < now and rpm * g[gear] < p[44] and launched:
             z[28] = gear
     up = slope[i] + t * (slope[i + 1] - slope[i])
     for _ in range(SUBSTEPS):
@@ -124,12 +124,14 @@ class Drive:
             X[:5] += off
         s, m = self.first + 2 * i, self.m
         h = self.r.get('h', s)
-        z = np.zeros(48)
+        z = np.zeros(tc.NZ)
         z[0], z[1], z[2] = self.r.get('x', s) - np.sin(h) * X[3], self.r.get('y', s) + np.cos(h) * X[3], h + X[4]
         z[3:6] = X[0] * np.cos(X[1]), X[0] * np.sin(X[1]), X[2]
         z[6:10] = v0 * (1 + U[4:8]) + X[0] - v0
         z[18:22], z[22:24], z[24:28], z[28] = X[5:9], U[8:10], U[:4], self.lap['gear'][i]
         z[40:48] = X[9:17] * 40
+        if len(X) > 17:
+            z[tc.BOOST], z[tc.FRONT_AXLE] = X[17], X[18] * m['front_nm']
         a, b = m['wheelbase'] * (1 - m['front_weight']), m['wheelbase'] * m['front_weight']
         for j in range(4):              # rubber already stretched as it is on the way
             wide = (m['track_f'] if j < 2 else m['track_r']) / 2 * (1 if j % 2 else -1)
@@ -186,7 +188,7 @@ class Drive:
 
     def grid(self):
         """Standing on the grid, clutch down, revs up."""
-        z = np.zeros(48)
+        z = np.zeros(tc.NZ)
         s, lat, xi = self.first, self.N[0, 3], self.N[0, 4]
         h = self.r.get('h', s)
         z[0], z[1], z[2] = self.r.get('x', s) - np.sin(h) * lat, self.r.get('y', s) + np.cos(h) * lat, h + xi

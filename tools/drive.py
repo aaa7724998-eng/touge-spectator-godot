@@ -13,6 +13,7 @@ import numpy as np
 import best_lap as bl
 import body
 import car
+import gtr
 import test_car as tc
 
 STEP = 2.0
@@ -266,3 +267,9 @@ def drive(road, m, e, end, kmh=43.0, look=.1, rows=None, tell=None, slippery=(),
 
 def ae86():
     return car.put_on({}), car.engine()
+
+
+def who(name):
+    """model and engine of a car: ae86 or r32"""
+    k = dict(ae86=car, r32=gtr)[name]
+    return k.put_on({}), k.engine()

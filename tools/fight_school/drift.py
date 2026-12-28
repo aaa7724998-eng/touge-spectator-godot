@@ -207,7 +207,7 @@ class Bend:
         self.set(0.)
         for _ in range(int(seconds * 120)):  # hands and feet of the notes, the lever and the rest as here
             s, lat, xi = fo.place(z, *F.road, s)[:3]
-            do = fo.hands(z, s, lat, xi, F.N, F.K, F.first, np.zeros(2))[0]
+            do = fo.hands(z, s, lat, xi, F.N, F.K, F.first, np.zeros(2), F.car[0])[0]
             u = np.array([min(max(do[0], was[0] - body.WHEEL_RATE / 120), was[0] + body.WHEEL_RATE / 120), do[1] - do[2]])
             s = one(z, was, s, u, *self.on, row, r)
             U.append(u); was = u

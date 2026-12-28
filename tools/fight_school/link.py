@@ -40,7 +40,7 @@ def drive(q, z0, was0, s0, T, N, K, first, car, road, slope, width, want0):
         beta = np.arctan2(z[4], z[3]); rate = (beta - had) * 120; had = beta
         h = 1 if n > 1 and s1 >= FIRST[1] + q[1, 2] else 0                    # the bend the hands are at
         f = 1 if n > 1 and s1 >= FIRST[1] + q[1, 0] else 0                    # and the foot
-        do = fo.hands(z, s1, lat, xi, N, K, first, two)[0]
+        do = fo.hands(z, s1, lat, xi, N, K, first, two, car[0])[0]
         if h == 0 and s1 < FIRST[0] + q[0, 2]:
             u0 = do[0]
         else:

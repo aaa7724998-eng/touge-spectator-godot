@@ -48,6 +48,35 @@
 | 防傾桿硬度、前後分配 | 14000 Nm/rad、前 54 % | 只查到粗細：前 22、後 16 mm [Whiteline](https://whiteline.com.au/front-and-rear-sway-bar-vehicle-kit-to-suit-toyota-corolla-ae86-9986-btk001.html)（搜尋摘要） | 估的 |
 | 引擎飛輪和輪子要多少力才轉得動 | | 查不到 | 沒有根據 |
 
+## 車：中里的 GT-R（BNR32）
+`tools/gtr.py`，考題 `gtr_check.py`。**使用者還沒認證。** 跟 AE86 共用輪胎和整台車的算法；多出來的（中央離合器、渦輪）在 `test_car.py`，沒有這些的車一個位數都不會變。
+考試：原廠引擎跟當年實測比。0-60 2.2 秒、0-100 5.4 秒、0-160 13.8 秒、400 m 13.7 秒 160 km/h [Wheels 1991](https://whichcar.com.au/features/gt-r-retrospective-the-g-force---nissan-skyline-gt-r)；0-100 4.8 秒、400 m 13.1 秒 [Wheels 1990](https://www.whichcar.com.au/?p=565474)（都是搜尋摘要；哪台車哪一年沒有寫清楚）；最高約 250。
+我們（一個人／兩個人）：0-60 2.8／3.0、0-100 5.7／6.0、0-160 13.1／13.8、402 m 14.0 秒 166／14.3 秒 163。**起步慢半秒，後面偏快**，沒有為了考題調數字。中里的：0-100 5.0 秒、402 m 13.2 秒。
+另一題是 [CAR 1990](https://carmagazine.co.uk/car-reviews/magazine-reviews/the-worlds-most-advanced-road-car-nissan-skyline-gt-r-driven-car-1990)（讀原文）的描述：緊的彎基本上是推頭；油門踩到底，車尾先出來，前輪分到力以後自己拉直，油門不用放。同一個彎、同樣的手：AE86 甩到 35 度救不回來，GT-R 到 24 度就自己拉直。
+
+| 項目 | 我填的 | 資料 | 判定 |
+|---|---|---|---|
+| 軸距、輪距、車重 | 2.615、1.480／1.480 m、1430 kg ＋ 車手 60 | [日產](https://www.nissan-global.com/EN/HERITAGE/skyline_gt-r_1989.html)（搜尋摘要） | 對得上 |
+| 前後配重 | 前 59 % | 車主量四輪：415＋444／291＋309 kg，含車手和滿油＝58.9 % [SAU](https://sau.com.au/forums/topic/254119-r32-gtr-weights-splits)（搜尋摘要；同一篇裡另一組總和對不起來，算出來是 58 %）；規格網站寫 56 % [Motrs](https://motrs.au/nissan/skyline-r32-r34/specs/)（讀原文，同頁的終傳比是錯的） | 有根據，差 3 % |
+| 引擎（中里的） | 380 匹 | 官方網站：380 馬力 [頭文字D公式](https://bestcarweb.jp/initiald/533205)（讀原文） | 對得上 |
+| 引擎曲線 | 4608 轉到頂，約 4000 轉以下沒什麼力 | 同樣改法的實車：原廠引擎和渦輪、增壓 1.2 kg，386.7 匹／6238、48.95 kgm／4608 [Rise Up](https://www.do-blog.jp/riseup/article/5431/)（讀原圖，馬力和扭力兩張圖互相對過）；乘 380/386.7 | 對得上。7200 轉以後沒有量，往下畫的 |
+| 原廠引擎（只用來考試） | 280 匹／6800、353 Nm／4400 | [Wikipedia](https://en.wikipedia.org/wiki/Nissan_Skyline_GT-R)（讀原文） | 最大值對得上，形狀是我畫的 |
+| 沒有增壓時 | 205 Nm | 查不到，排氣量每公升 80 Nm 推的 | 估的 |
+| 渦輪多久轉起來 | 4500 轉時 0.35 秒，越低越久（2000 轉 1.2 秒） | 汽油渦輪引擎 2000 轉重踩，2.785 秒升到位 [Energies 2013](https://doi.org/10.3390/en6031746)（搜尋摘要）＝時間常數約 1.2 秒；隨轉速變化的方式是估的 | 只有參考，不是這顆引擎 |
+| 齒輪、終傳比 | 3.214 1.925 1.302 1.000 0.752、4.111 | [gtrusablog](https://www.gtrusablog.com/2020/05/gear-ratios-speeds-in-gears-when-to.html)（讀原文確認 4.111，齒輪是搜尋摘要） | 對得上 |
+| 重心高、轉動慣量 | 0.52 m；1.78、點頭 1.75、側傾 0.31 × 車重 | 1988 Mustang GT 後驅雙門 1469 kg、軸距 2.559：0.532 m（車高 1.37，GT-R 1.34）；2620、2568、453 kg·m² [NHTSA](https://eng.auburn.edu/~dmbevly/mech4420/vehicle_params.pdf)（讀原文，除法是我做的） | 拿最像的車代替 |
+| 輪胎 | 225/50R16 | [CAR 1990](https://carmagazine.co.uk/car-reviews/magazine-reviews/the-worlds-most-advanced-road-car-nissan-skyline-gt-r-driven-car-1990)（讀原文）；載重指數 92 是這個尺寸一般的值 | 對得上。胎面的膠跟 AE86 一樣 |
+| 前輪最多分到 | 中央離合器 600 Nm（二檔以上夠分到一半） | 0～50 %；一般乾地快開不超過 20 %（CAR 1990，日產工程師說的）；離合器多少 Nm 查不到 | 比例對得上，Nm 是估的 |
+| 什麼時候分 | 後輪比前輪快 8 % 時壓到四分之三；約 0.12 秒 | 後輪快 5 % 以上算打滑、每秒看 10 次 [Wikipedia](https://en.wikipedia.org/wiki/ATTESA)（搜尋摘要）；油壓可以是零，要先建壓 [DSPORT](https://dsportmag.com/the-tech/education/attesa-explained-understanding-nissans-electronic-torque-split-technology/2/)（讀原文） | 方向對，數字是估的 |
+| 彎中分得少 | 1 g 時剩 40 % | 橫向越大前輪分越少 [Modern Motor 1989](https://www.whichcar.com.au/features/modern-motor-first-look-1989-nissan-r32-skyline-gt-r)（搜尋摘要） | 方向對，多少是估的 |
+| 前差速器 | 沒有鎖定 | 原廠是開放式 [gtrusablog](https://www.gtrusablog.com/2019/09/nissan-skyline-gt-r-differential-front.html)（讀原文） | 對得上 |
+| 後差速器 | 鎖 50 % | 查不到 | 沒有根據 |
+| 煞車前後比 | 76 / 24 | 活塞和碟盤算出來 69/31 [SAU](https://www.sau.com.au/forums/topic/283417-skyline-brake-specs)（搜尋摘要）；後面還有比例閥，會再少，閥的數字查不到 | 估的 |
+| 彈簧、防傾桿、側傾中心 | 前 33、後 24 N/mm、22000 Nm/rad、0.06／0.10 m | 原廠數字查不到，照 AE86 的晃動快慢換算 | 沒有根據 |
+| 風阻 | 0.48 × 速度平方 | 照車身大小估的 | 估的 |
+| 引擎飛輪 | 0.25 kg·m² | 查不到 | 沒有根據 |
+| 沒有做 | | 後輪會跟著轉 1 度左右（Super HICAS）、ABS（車手的腳會自己放） | |
+
 ## 輪胎
 | 項目 | 我填的 | 資料 | 判定 |
 |---|---|---|---|

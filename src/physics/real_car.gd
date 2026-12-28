@@ -20,9 +20,15 @@ const ROLLING_G: float = 0.015
 const ENGINE_BRAKE_G: float = 0.07
 const LSD_PRELOAD_N: float = 150.0
 const LSD_BITES_MPS: float = 0.4
+# only a car that has them: a clutch to the front wheels, and turbos (tools/gtr.py)
+const FRONT_BITES_MPS: float = 0.8
+const FRONT_SLIP: float = 0.08
+const FRONT_S: float = 0.12
+const FRONT_SIDE: float = 1.5
+const SPOOL_S: float = 0.35
+const SPOOL_RPM: float = 4500.0
+const SPOOL_DOWN_S: float = 0.8
 const FULL_LOCK: float = 0.63
-const HALF_WIDTH: float = 0.82
-const HALF_LENGTH: float = 2.01
 const MASTER_WHEEL: float = 6.0
 # the tire
 const B: float = 1.5447
@@ -50,12 +56,14 @@ const ROLLING: float = 0.01
 # against a barrier (tools/knocks.py)
 const RUB: float = 0.9
 const WALL_BACK: float = 0.15
-const CORNERS: Array[Vector2] = [Vector2(2.0, 0.8), Vector2(2.0, -0.8), Vector2(-2.1, 0.8), Vector2(-2.1, -0.8)]
+
+## What the notes of the AE86 do not say: they were written before there was another car. Places 34 on in `p` of tools/test_car.py
+const OF_AE86: Array[float] = [0.42, ENGINE_KGM2, 0.0, 0.0, 2.0, 2.1, 0.8, 1.128, 7000.0, 7800.0, 7000.0]
 
 ## What is where in `z`, the same places as in test_car.py
 enum {
 	X, Y, HEADING, AHEAD, ACROSS, TURNING, WHEEL, STRETCH_ALONG = 10, STRETCH_ACROSS = 14, NOSE = 18, NOSE_SPEED, LEAN, LEAN_SPEED,
-	G_AHEAD, G_SIDE, STEER, GAS, BRAKE, HAND_BRAKE, GEAR, NO_DRIVE, TIME, REVS, CLUTCH, SLIPS, STEER_SPEED, SKIN = 40, BODY = 44,
+	G_AHEAD, G_SIDE, STEER, GAS, BRAKE, HAND_BRAKE, GEAR, NO_DRIVE, TIME, REVS, CLUTCH, SLIPS, STEER_SPEED, SKIN = 40, BODY = 44, FRONT_AXLE = 48, BOOST,
 }
 
 var z: PackedFloat64Array = PackedFloat64Array()
@@ -65,15 +73,29 @@ var rpm: float = 1000.0
 var gears: PackedFloat64Array
 var curve_x: PackedFloat64Array
 var curve_y: PackedFloat64Array
+var front_m: float                         # how far the front wheels are ahead of the middle of the car
+var half_width: float
+var tail_m: float                          # from the middle to the end of the car
+var up_from_rpm: float
+var up_at_rpm: float
+var down_to_rpm: float
 var _p: PackedFloat64Array
 
 
 func _init(p: PackedFloat64Array, p_gears: PackedFloat64Array, p_curve_x: PackedFloat64Array, p_curve_y: PackedFloat64Array) -> void:
-	_p = p
+	_p = p.duplicate()
+	for i in range(_p.size() - 34, OF_AE86.size()):
+		_p.append(OF_AE86[i])
+	front_m = _p[41]
+	half_width = _p[40] + 0.02
+	tail_m = _p[39]
+	up_from_rpm = _p[42]
+	up_at_rpm = _p[43]
+	down_to_rpm = _p[44]
 	gears = p_gears
 	curve_x = p_curve_x
 	curve_y = p_curve_y
-	z.resize(48)
+	z.resize(50)
 	stand()
 
 
@@ -149,10 +171,14 @@ func step(steps: int, dt: float, want_steer: float, want_gas: float, want_brake:
 	var air := _p[31]
 	var shift_at := _p[32]
 	var clutch_nm := _p[33]
+	var drag := _p[34]
+	var engine_kgm2 := _p[35]
+	var front_nm := _p[36]
+	var blown_from := _p[37]
 	var a := base * (1.0 - fore_w)
 	var b := base * fore_w
 	var weight := mass * G
-	var engine_kg := ENGINE_KGM2 / 2.0 * (gears[1] * final / radius) * (gears[1] * final / radius)
+	var engine_kg := engine_kgm2 / 2.0 * (gears[1] * final / radius) * (gears[1] * final / radius)
 	var top_gear := gears.size() - 1
 	for _n in range(steps):
 		s[34] = clampf((want_steer - s[24]) / 0.005, -MASTER_WHEEL, MASTER_WHEEL)
@@ -191,18 +217,35 @@ func step(steps: int, dt: float, want_steer: float, want_gas: float, want_brake:
 		if s[33] > 0.0:
 			var turns := s[31]
 			in_gear = false
-			var own := _torque_at(turns) * (1.0 - tanh((turns - red) / 150.0)) / 2.0
+			var own := _torque_at(turns)
+			if blown_from > 0.0:
+				own = minf(own, blown_from) + s[BOOST] * maxf(own - blown_from, 0.0)
+			own *= (1.0 - tanh((turns - red) / 150.0)) / 2.0
 			var ratio := per_mps * TAU / 60.0
 			own = gas * own * torque - (1.0 - gas) * ENGINE_BRAKE_G * weight / ratio
 			var gap := turns - rpm
 			var carried := clutch_nm * (1.0 - s[32]) * signf(gap)
-			s[31] = maxf(turns + dt * (own - carried) / ENGINE_KGM2 * 30.0 / PI, idle)
+			s[31] = maxf(turns + dt * (own - carried) / engine_kgm2 * 30.0 / PI, idle)
 			engine = carried * 0.90 * ratio
 			if s[32] < 0.02 and ((s[31] - rpm) * gap <= 0.0 or absf(gap) < 30.0):
 				s[33] = 0.0
 		if in_gear:
-			var full_gas := _torque_at(rpm) * (1.0 - tanh((rpm - red) / 150.0)) / 2.0
+			var full_gas := _torque_at(rpm)
+			if blown_from > 0.0:
+				full_gas = minf(full_gas, blown_from) + s[BOOST] * maxf(full_gas - blown_from, 0.0)
+			full_gas *= (1.0 - tanh((rpm - red) / 150.0)) / 2.0
 			engine = gas * full_gas * torque * 0.90 * per_mps * TAU / 60.0 - (1.0 - gas) * ENGINE_BRAKE_G * weight
+		if blown_from > 0.0:
+			var spun := maxf(s[31] if s[33] > 0.0 else rpm, idle)
+			s[BOOST] += dt * (gas - s[BOOST]) / (SPOOL_S * pow(SPOOL_RPM / spun, 1.5) if gas > s[BOOST] else SPOOL_DOWN_S)
+		var to_front := 0.0
+		if front_nm > 0.0:
+			var away := (s[8] + s[9] - s[6] - s[7]) / 2.0
+			var slips := away / maxf(vx, 3.0)
+			slips = (slips + sqrt(slips * slips + 1e-4)) / 2.0
+			s[FRONT_AXLE] += dt * (front_nm * tanh(slips / FRONT_SLIP) / (1.0 + FRONT_SIDE * s[23] * s[23]) - s[FRONT_AXLE]) / FRONT_S
+			to_front = s[FRONT_AXLE] * final / radius * tanh(away / FRONT_BITES_MPS)
+			engine -= to_front
 		var over := tanh((s[9] - s[8]) / LSD_BITES_MPS) * (LSD_PRELOAD_N + lsd * sqrt(engine * engine + 1e4)) / 2.0
 
 		var spin := 0.0
@@ -267,7 +310,7 @@ func step(steps: int, dt: float, want_steer: float, want_gas: float, want_brake:
 			s[40 + i] = skin + dt * (INTO * rubbed / tread - inward - COOL_W * (skin - air)) / SKIN_J
 			s[44 + i] = inner + dt * (ROLLING * load * absf(wheel) / tread + inward) / BODY_J
 			var kg := WHEEL_KG
-			var works := 0.0
+			var works := to_front / 2.0
 			var held := brake * brake_n * (bias if fore else 1.0 - bias) / 2.0
 			if not fore:
 				works = engine / 2.0 + (over if i == 2 else -over)
@@ -285,7 +328,7 @@ func step(steps: int, dt: float, want_steer: float, want_gas: float, want_brake:
 			load_n[i] = load
 			rub[i] = used
 		var speed := sqrt(vx * vx + vy * vy)
-		var rolls := (ROLLING_G * weight * minf(speed / 0.1, 1.0) + 0.42 * speed * speed) / maxf(speed, 0.1)
+		var rolls := (ROLLING_G * weight * minf(speed / 0.1, 1.0) + drag * speed * speed) / maxf(speed, 0.1)
 		var fx := push_x - rolls * vx - weight * up * cos(psi - uphill)
 		var fy := push_y - rolls * vy + weight * up * sin(psi - uphill)
 		s[22] += (push_x / weight - s[22]) * dt / 0.01
@@ -310,7 +353,7 @@ func step(steps: int, dt: float, want_steer: float, want_gas: float, want_brake:
 func meet_wall(road: NoteRoad, near_m: float) -> float:
 	var hit := 0.0
 	var inertia := _p[10]
-	for corner in CORNERS:
+	for corner: Vector2 in [Vector2(_p[38], _p[40]), Vector2(_p[38], -_p[40]), Vector2(-_p[39], _p[40]), Vector2(-_p[39], -_p[40])]:
 		var p := corner.rotated(z[HEADING])
 		var there := road.find(z[X] + p.x, z[Y] + p.y, 0.0, near_m)
 		var deep := absf(there.y) - road.width_at(there.x) / 2.0

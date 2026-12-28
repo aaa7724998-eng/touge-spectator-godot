@@ -8,7 +8,15 @@ const SUBSTEPS: int = 8
 
 
 func _ready() -> void:
-	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/real_car_case.json"))
+	var failed := _same_as_python("res://tests/real_car_case.json") + _same_as_python("res://tests/real_car_case_r32.json")
+	for way in RaceStage.TEST_DRIVES:
+		failed += 0 if _drive_down(way[0]) else 1
+	failed += 0 if await _look_at_the_picture() else 1
+	get_tree().quit(1 if failed > 0 else 0)
+
+
+func _same_as_python(path: String) -> int:
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
 	var failed := 0
 	var ticks := 0
 	var spent := 0
@@ -32,8 +40,8 @@ func _ready() -> void:
 			if (tick + 1) % int(data["keep"]) != 0:
 				continue
 			var want: Array = states[(tick + 1) / int(data["keep"]) - 1]
-			for i in range(57):
-				var got := car.z[i] if i < 48 else (car.load_n[i - 48] if i < 52 else (car.rub[i - 52] if i < 56 else car.rpm))
+			for i in range(59):
+				var got := car.z[i] if i < 48 else (car.load_n[i - 48] if i < 52 else (car.rub[i - 52] if i < 56 else (car.rpm if i == 56 else car.z[i - 9])))
 				if i == 34 or i == 35 or (i == 31 and car.z[RealCar.SLIPS] == 0.0):   # not used by hands that hold
 					continue
 				var off := absf(got - float(want[i])) / maxf(1.0, absf(float(want[i])))
@@ -43,11 +51,8 @@ func _ready() -> void:
 		var good := worst < 1e-5
 		failed += 0 if good else 1
 		print("%s case %d: at most %s apart (%s)" % ["PASS" if good else "FAIL", number, String.num_scientific(worst), where])
-	print("%.0f microseconds a tick for one car" % (float(spent) / ticks))
-	for way in RaceStage.TEST_DRIVES:
-		failed += 0 if _drive_down(way[0]) else 1
-	failed += 0 if await _look_at_the_picture() else 1
-	get_tree().quit(1 if failed > 0 else 0)
+	print("%s: %.0f microseconds a tick for one car" % [path.get_file(), float(spent) / ticks])
+	return failed
 
 
 func _hands(plan: Array, at: float) -> PackedFloat64Array:
@@ -69,7 +74,7 @@ func _drive_down(path: String) -> bool:
 	builder.build_track(WorldSim.get_track_by_id(notes.track_id))
 	builder.query_service.set_direction(notes.direction as RaceRule.Direction)
 	var driver := NoteDriver.new(notes, builder.query_service)
-	var file := FileAccess.open("res://tests/real_drive%s.txt" % path.get_file().get_basename().trim_prefix("irohazaka_dh_ae86"), FileAccess.READ)
+	var file := FileAccess.open("res://tests/real_drive%s.txt" % path.get_file().get_basename().trim_prefix("irohazaka_dh").trim_prefix("_ae86"), FileAccess.READ)
 	file.get_csv_line()
 	var worst := 0.0
 	var worst_side := 0.0
@@ -90,7 +95,7 @@ func _drive_down(path: String) -> bool:
 			regrets += 1 if is_in < gear and driver.car.z[RealCar.TIME] - shifted_s < 1.0 else 0
 			shifted_s = driver.car.z[RealCar.TIME]
 			gear = is_in
-		screams += 1 if driver.launched and driver.car.rpm > 7650.0 and driver.car.z[RealCar.GAS] > 0.9 else 0
+		screams += 1 if driver.launched and driver.car.rpm > driver.car.up_at_rpm - 150.0 and driver.car.z[RealCar.GAS] > 0.9 else 0
 		if line_s < 0.0 and driver.at_m >= driver.finish_m:
 			line_s = driver.car.z[RealCar.TIME]
 		if driver.is_over():

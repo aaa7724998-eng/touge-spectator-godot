@@ -60,7 +60,8 @@ def wall(z, m, road, s):
     """The barrier at the edge of the road (drive.Road), the car near metre s: it gives way to nobody, and it rubs.
     -> how much speed the hardest corner got from it, m/s"""
     hit, inertia = 0.0, m["inertia"]
-    for x, y in ((2.0, .8), (2.0, -.8), (-2.1, .8), (-2.1, -.8)):
+    nose, tail, side = m.get("box", (2.0, 2.1, .8))
+    for x, y in ((nose, side), (nose, -side), (-tail, side), (-tail, -side)):
         M = _turned(z[2])
         p = M @ np.array([x, y])
         at, lat, _ = road.place(*(z[:2] + p), 0.0, s)
