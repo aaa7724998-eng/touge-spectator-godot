@@ -58,6 +58,8 @@ The programs: `tire.py`, `car.py`, `body.py`, `test_car.py` (second by second), 
   Step 3, two hairpins in a row (4226 and 4306 m): `irohazaka_dh_ae86_link*.tres`, `link.py`. A stretch must end where the next bend begins, or they arrive too fast.
   Four-wheel drift, front and rear past 100 %, the foot steers (fast left-hander at 4148 m): `_four`, `_four_deep`; `four.py`, `who_steers.py`. As fast as grip, harder to save.
   Also in the hairpin at 712 m: `_four_hairpin`, 8.45 s against 8.48 s for grip trained as long (`_grip_hairpin`). Not where the engine is the limit.
+  **The owner keeps every technique** (grip, out early and back early, four-wheel drift, and more to come): Initial D has many ways to drive.
+  A slower one is not a failed one, never delete it for its time. Who drives which is not decided yet.
   A time counts only when driven from the grid in the game: from just before the bend a slide can look fine that never happens on the phone.
   Rear past 100 %, front at most 88 % so that the hands can still save it. Not approved yet; see the README there
 - Link 3, the best lap (`tools/best_lap.py`) and the real drive (`tools/drive.py`): in progress. Both written new on links 1 and 2,
