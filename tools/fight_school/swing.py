@@ -4,7 +4,8 @@ swing.py swing STYLE NEW TAIL TAIL FROM TO HARD HARD BRAKING SEED SECONDS    fro
   tail out in the first and the second, the sweep from and to (metres), the hand brake before the first and the second (x what it was), front tires at most while braking
 swing.py later OLD NEW BRAKING LEAST FRONT SEED SECONDS    goes on from it: brakes later
 swing.py fresh STYLE NEW METRE TAIL TAIL FROM TO PULL_AT LET_GO_AT HARD SEED SECONDS    from the grip drive
-swing.py one STYLE NEW METRE TAIL HARD SEED SECONDS    the same for a hairpin by itself"""
+swing.py one STYLE NEW METRE TAIL HARD SEED SECONDS    the same for a hairpin by itself
+swing.py early OLD NEW LIKE TAIL SEED SECONDS    out further on the way in and back soon"""
 import pickle, sys, time
 import numpy as np
 import drift as d, whole as w
@@ -128,6 +129,30 @@ def one(style, new, metre, tail, hard, seed, seconds):
     """fresh, for a hairpin by itself"""
     x, y = next(k for k in w.BENDS if k[0][0] == metre)[0]
     fresh(style, new, metre, tail, 0., y - 8, y + 12, x - 14, x, hard, seed, seconds)
+
+
+def early(old, new, like, tail, seed, seconds):
+    """from a drive that is out all through the bend (data/whole/OLD.pkl) to one that goes out further on the way in and is back soon, as at LIKE metres in
+    fast_LIKE.pkl. The tail at least so many degrees out for 9 m, or the search gives the angle away for a few hundredths"""
+    end, rng = time.time() + seconds, np.random.default_rng(int(seed))
+    b, way = open_(old); x, y = b.bends[0]; x, y = x - 2, y + 2
+    o, u = w.load('fast', next(k for k, z in enumerate(w.BENDS) if z[0][0] == like)); M = o.run(u)[3]; by = x - like
+    L = b.run(way)[3]; at = np.arange(b.start, L[-1, 1] - 3, 1.)
+    own = [np.interp(at, L[:, 1], L[:, c]) for c in (2, 3, 4)]
+    out = -o.want[3] * np.interp(at - by, M[:, 1], M[:, 3]); out *= max(1., np.radians(tail + 1) / out.max())
+    peak = at[np.argmax(out * (abs(at - x) < 20))]
+    e = ((at > x - 24) & (at < y + 8)) * 1.
+    was, then = b.way_in.copy(), np.r_[0., o.way_in[1:3] + by, o.way_in[3], peak - 3, peak + 6, -np.radians(tail)]
+    was[4:6], had = then[4:6], (b.want[0], b.front, b.braking)
+    lie = lambda n: was + n * (then - was)
+
+    def use(n):
+        w.lever(b, lie(n), np.zeros(3)); b.front = had[1] + n * (.95 - had[1]); b.set(had[0] + n * (1.5 - had[0]))
+    way, n = w.carry(b, way, at, own, [own[0], -b.want[3] * out, own[2]], e, use, end - seconds * .4)
+    use(1. if n > .9 else n); way = w.on_rows(b, way, b.want[0])
+    J, way = w.settle(b, way, 10); way = w.cut(b, way); J, way = w.settle(b, way, 5)
+    w.tell('%s early %.2f' % (new, n), b, way); show(b, way); keep(new, b, way, J, b.want[0])
+    shake(new, b, way, J, b.want[0], end, rng)
 
 
 if __name__ == '__main__':

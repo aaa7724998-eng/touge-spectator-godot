@@ -1,6 +1,6 @@
 """One way to drive for the whole of Irohazaka: what was learned at the hairpin at 710 m is carried to the other 27, in the mirror for the
 left-handers, a little at a time so that the car is not lost, and then every bend is trained by itself.
-whole.py STYLE train SECONDS METRE...    -> data/whole/STYLE_METRE.pkl, METRE: where the hairpin begins, see BENDS; STYLE: fast, four
+whole.py STYLE train SECONDS METRE...    -> data/whole/STYLE_METRE.pkl, METRE: where the hairpin begins, see BENDS; STYLE: fast, four, hold
                                          METRE:4 from the four-wheel drift of the same bend, METRE:OTHER[:SEED] from another bend that goes well
 whole.py STYLE again SECONDS METRE...    goes on from what there is
 whole.py STYLE join                      -> data/notes/irohazaka_dh_way_STYLE.pkl, the notes of the whole road, driven from the grid
@@ -15,7 +15,8 @@ BENDS = [((710, 748),), ((912, 948),), ((1282, 1320),), ((1404, 1438),), ((1618,
          ((2478, 2518),), ((2672, 2710),), ((2866, 2902),), ((3110, 3146),), ((3240, 3278),), ((3326, 3358),), ((3408, 3446), (3464, 3492)), ((3540, 3576),),
          ((3606, 3642),), ((3692, 3720), (3742, 3774)), ((4008, 4040), (4052, 4098)), ((4230, 4266),), ((4310, 4342),), ((4392, 4432),), ((4500, 4534),), ((4598, 4632),)]
 # what was learned at 710 m; rear at least, front at most in the bend and before it
-STYLES = {'fast': ('way_in_fast', 1.5, .88, .88), 'four': ('four_712', 1.0, 1.15, .88)}
+STYLES = {'fast': ('way_in_fast', 1.5, .88, .88), 'four': ('four_712', 1.0, 1.15, .88),
+          'hold': ('way_in_fast', 1.3, .88, 1.15)}       # out all through the bend; trained by swing.py one and fresh
 LAP = pickle.load(open(d.NOTES, 'rb'))
 learn_anew, LEARNED = fo.Drive.learn, {}
 

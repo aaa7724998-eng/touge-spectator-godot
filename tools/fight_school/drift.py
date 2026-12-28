@@ -78,6 +78,8 @@ def one(z, was, s, u, car, road, slope, width, want, row, r):
     r[12] = (beta - had) * 120 if want[1] + EASE < s < want[2] or want[14] + EASE < s < want[15] else 0.
     r[13] = max(u[1], 0.) if s < want[7] else 0.
     r[14] = max(want[13] - beta * want[3], 0.) if want[11] < s < want[12] else 0.
+    if want[13] < 0 and want[11] < s < want[12]:
+        r[14] = max(beta * want[3] - want[13], 0.)      # below 0: out at least this far, the way it goes in the bend
     r[11] = max(max(row[16], row[17]) - (want[24] if s < want[1] - EASE else want[20]), 0.)
     return s
 
