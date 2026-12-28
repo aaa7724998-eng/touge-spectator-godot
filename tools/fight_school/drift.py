@@ -15,6 +15,7 @@ if CAR != 'ae86':                          # what numba keeps on the disk has th
 import numba as nb, numpy as np, drive as dr, follow as fo, test_car as tc, body
 D = os.path.dirname(os.path.abspath(__file__)) + '/data/drift/'
 NOTES = os.path.dirname(os.path.abspath(__file__)) + '/data/notes/' + ('irohazaka_dh_0.85_1.1.pkl' if CAR == 'ae86' else 'r32_irohazaka_dh_0.8_1.pkl')
+notes_of = lambda name: os.path.join(os.path.dirname(NOTES), ('' if CAR == 'ae86' else CAR + '_') + 'irohazaka_dh_%s.pkl' % name)
 FROM, TO, SECONDS = 660.0, 810.0, 8.8      # metres: just before the brakes, on the straight after the hairpin
 A, B, EASE = 712.0, 746.0, 6.0             # the hairpin itself; the rule comes and goes over EASE metres
 KEEP, SOFT = .4, .15                       # metres to the barrier; the last ones hurt a little already
@@ -224,6 +225,7 @@ class Bend:
         self.set(0.)
 
     line, pull = np.zeros((3, 2)), 0.
+    turns = None                         # which way each bend goes (1 right), if the stretch with the rule does not show it
     braking = 9.                         # the front tires at most on the way in: past 100 % there they stop turning, and .4 km/h too much become 4
     front, front_least, still, end_mps = FRONT, 0., 1., 99.     # the front tires at most and at least, how dear moving the hands is, how fast at the end
     way_in = np.zeros(7)                 # no gas before; hand brake from, to, how hard; tail to the other side from, to, how far
@@ -237,7 +239,10 @@ class Bend:
         begins, ends = begins or self.bends[0][0], self.bends[0][1]
         side = lambda a, b: np.sign(self.r.h[int((a + b) / 4) + 5] - self.r.h[int((a + b) / 4) - 5])
         two = (*self.bends[1], side(*self.bends[1])) if len(self.bends) > 1 else (0., 0., 0.)
-        self.want = np.array([least, begins, ends, side(begins, ends), *self.end, self.pull, *self.way_in, *two, *self.lever2, self.front, self.front_least, self.still, self.end_mps, self.front if self.braking >= 9 else self.braking, *self.line.ravel()])
+        turns = self.turns or (side(begins, ends), 0)
+        if self.turns and len(self.bends) > 1:
+            two = (*self.bends[1], turns[1])
+        self.want = np.array([least, begins, ends, turns[0], *self.end, self.pull, *self.way_in, *two, *self.lever2, self.front, self.front_least, self.still, self.end_mps, self.front if self.braking >= 9 else self.braking, *self.line.ravel()])
         self.on = self.F.car, self.F.road, self.r.slope, self.r.width, self.want
 
     def run(self, way, off=np.zeros(6)):
@@ -453,5 +458,5 @@ if __name__ == '__main__':
         new = into_notes(lap, b, (U, Z, way[2]))
         G = fo.Drive(new, b.r, *dr.who(CAR)); G.learn(); answers(b, (U, Z, way[2]), G); practise(G, 60, a=b.start - 60, b=b.to, grid_start=True)
         new['U'][0], new['U'][1], new['U'][2] = G.N[:, 5], G.N[:, 6], G.N[:, 7]
-        out = os.path.join(os.path.dirname(NOTES), 'irohazaka_dh_' + args[0] + '.pkl' if CAR == 'ae86' else 'r32_irohazaka_dh_' + args[0].replace('r32_', '') + '.pkl')
+        out = notes_of(args[0].replace('r32_', ''))
         pickle.dump(dict(new, K=G.K), open(out, 'wb')); print(out)

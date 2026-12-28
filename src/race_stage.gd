@@ -1,13 +1,14 @@
 class_name RaceStage
 extends Node3D
 
-## The same car on the same road, driven in different ways: notes, name of the button. The owner keeps them all.
+## One car on the same road, driven in different ways: notes, name of the button, car. The owner keeps them all.
 const TEST_DRIVES: Array[Array] = [
-	["res://resources/notes/irohazaka_dh_ae86.tres", "TEST_DRIVE_WAY_GRIP"],
-	["res://resources/notes/irohazaka_dh_ae86_way_fast.tres", "TEST_DRIVE_WAY_DRIFT"],
-	["res://resources/notes/irohazaka_dh_ae86_way_hold.tres", "TEST_DRIVE_WAY_HOLD"],
-	["res://resources/notes/irohazaka_dh_ae86_way_four.tres", "TEST_DRIVE_WAY_FOUR"],
-	["res://resources/notes/irohazaka_dh_r32.tres", "TEST_DRIVE_GTR"],
+	["res://resources/notes/irohazaka_dh_ae86.tres", "TEST_DRIVE_WAY_GRIP", "AE86"],
+	["res://resources/notes/irohazaka_dh_ae86_way_fast.tres", "TEST_DRIVE_WAY_DRIFT", "AE86"],
+	["res://resources/notes/irohazaka_dh_ae86_way_hold.tres", "TEST_DRIVE_WAY_HOLD", "AE86"],
+	["res://resources/notes/irohazaka_dh_ae86_way_four.tres", "TEST_DRIVE_WAY_FOUR", "AE86"],
+	["res://resources/notes/irohazaka_dh_r32.tres", "TEST_DRIVE_WAY_GRIP", "GT-R"],
+	["res://resources/notes/irohazaka_dh_r32_way_power.tres", "TEST_DRIVE_WAY_POWER", "GT-R"],
 ]
 
 var track_builder: TougeTrackBuilder = null

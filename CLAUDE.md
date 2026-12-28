@@ -44,6 +44,7 @@ Tire, car, best lap, driver, wear, pressure, fights, then into the game: one lin
 owner taught about passing and defending, how to run everything, and what the old experiments showed. Read it before touching physics.
 The programs: `tire.py`, `car.py`, `body.py`, `test_car.py` (second by second), `best_lap.py`, `drive.py`, `knocks.py` (car on car, barrier).
 `export_roads.tscn` writes the roads of the game to `tools/roads` for them: run it after changing a road.
+- The order of everything that is left is in `tools/fight_school/README.md` (做到底的順序): two cars on one road through the whole chain first, then more cars and roads
 - Link 1, the tire (`tools/tire.py`: curve, width, size, heat): **approved by the owner on 2026-12-27. Do not change it without asking.**
 - Link 2, the car (`tools/car.py`, `tools/fight_school/car_check.py`: a factory AE86 against a road test of 1984): **approved by the owner on 2026-12-27. Do not change it without asking.**
 - The new car is in the game for one drive to judge by eye: hub button "TEST_DRIVE_BTN", AE86 alone down Irohazaka. No race uses it.

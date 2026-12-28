@@ -49,6 +49,7 @@ func _ready() -> void:
 	_where = TougeUIStyle.make_label("", 30, TougeUIStyle.PAPER, true)
 	name_box.add_child(_where)
 	_last = TougeUIStyle.make_label("", 30, TougeUIStyle.YELLOW, true)
+	_last.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_box.add_child(_last)
 	_time = TougeUIStyle.make_title("0.0", 84, TougeUIStyle.PAPER, 12)
 	top.add_child(_time)
@@ -76,10 +77,16 @@ func _ready() -> void:
 	_hands.custom_minimum_size = Vector2(0.0, 230.0)
 	column.add_child(_hands)
 
-	var ways := HBoxContainer.new()
-	ways.add_theme_constant_override("separation", 16)
-	column.add_child(ways)
+	var ways: HBoxContainer = null
 	for i in RaceStage.TEST_DRIVES.size():
+		if i == 0 or RaceStage.TEST_DRIVES[i][2] != RaceStage.TEST_DRIVES[i - 1][2]:      # a row for every car
+			ways = HBoxContainer.new()
+			ways.add_theme_constant_override("separation", 16)
+			column.add_child(ways)
+			var car_name := TougeUIStyle.make_label(RaceStage.TEST_DRIVES[i][2], 30, TougeUIStyle.YELLOW, true)
+			car_name.custom_minimum_size.x = 100.0
+			car_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			ways.add_child(car_name)
 		_ways.append(_add_button(ways, RaceStage.TEST_DRIVES[i][1], way_pressed.emit.bind(i)))
 
 	var buttons := HBoxContainer.new()
@@ -120,8 +127,8 @@ func _show_times() -> void:
 	var parts: PackedStringArray = []
 	for i in RaceStage.TEST_DRIVES.size():
 		if _times.has(i):
-			parts.append("%s %.2f" % [LocaleManager.tr_key(RaceStage.TEST_DRIVES[i][1]), _times[i]])
-	_last.text = "　".join(parts)
+			parts.append("%s %s %.2f" % [RaceStage.TEST_DRIVES[i][2], LocaleManager.tr_key(RaceStage.TEST_DRIVES[i][1]), _times[i]])
+	_last.text = "\n".join(parts)
 
 
 func _on_camera() -> void:

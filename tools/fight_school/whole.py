@@ -3,6 +3,8 @@ left-handers, a little at a time so that the car is not lost, and then every ben
 whole.py STYLE train SECONDS METRE...    -> data/whole/STYLE_METRE.pkl, METRE: where the hairpin begins, see BENDS; STYLE: fast, four, hold
                                          METRE:4 from the four-wheel drift of the same bend, METRE:OTHER[:SEED] from another bend that goes well
 whole.py STYLE again SECONDS METRE...    goes on from what there is
+CAR=r32 whole.py power train SECONDS METRE...    the GT-R: foot down early; from its own grip drive, the rule holds for the way out of the bend;
+                                         METRE:LATER so many metres later, where the bend goes on for long
 whole.py STYLE join                      -> data/notes/irohazaka_dh_way_STYLE.pkl, the notes of the whole road, driven from the grid
 whole.py STYLE patch METRE...            some of them again in the joined road, -METRE back to grip"""
 import os, pickle, sys, time
@@ -16,7 +18,8 @@ BENDS = [((710, 748),), ((912, 948),), ((1282, 1320),), ((1404, 1438),), ((1618,
          ((3606, 3642),), ((3692, 3720), (3742, 3774)), ((4008, 4040), (4052, 4098)), ((4230, 4266),), ((4310, 4342),), ((4392, 4432),), ((4500, 4534),), ((4598, 4632),)]
 # what was learned at 710 m; rear at least, front at most in the bend and before it
 STYLES = {'fast': ('way_in_fast', 1.5, .88, .88), 'four': ('four_712', 1.0, 1.15, .88),
-          'hold': ('way_in_fast', 1.3, .88, 1.15)}       # out all through the bend; trained by swing.py one and fresh
+          'hold': ('way_in_fast', 1.3, .88, 1.15),
+          'power': ('', 2.0, 1.0, .88)}       # out all through the bend; trained by swing.py one and fresh
 LAP = pickle.load(open(d.NOTES, 'rb'))
 learn_anew, LEARNED = fo.Drive.learn, {}
 
@@ -36,6 +39,7 @@ lap = lambda s, i: np.interp(s, LAP['at'], LAP['X'][i])
 
 # a faster bend comes before the next hairpin: over before the grip lap slows down for it
 FROM = {710: 620, 3110: 3080}        # at 3048 m a bend is still going on where the brakes begin
+ON = {3326: 10, 3408: 10, 3606: 10, 4310: 10}        # so many metres further, for the GT-R
 SOON = {912: 960, 4008: 4134, 4598: 4660}
 
 
@@ -214,6 +218,24 @@ def train(style, k, seconds, teacher=None, seed=0):
     finish(style, k, b, way, n, least, end, rng)
 
 
+def power(style, k, seconds, later=0):
+    """slower in, foot down long before the bend is over, all four wheels past the limit: the front ones pull it straight"""
+    end = time.time() + seconds
+    b, least = make(style, k)
+    b.turns = tuple(float(np.sign(b.r.h[int((x + y) / 4) + 5] - b.r.h[int((x + y) / 4) - 5])) for x, y in BENDS[k])
+    limit = [BENDS[k][1][0] - 8 if len(BENDS[k]) > 1 else b.to - 10, b.to - 10]
+    b.bends = tuple((x + 16. + later, float(min(y + 16 + later, z))) for (x, y), z in zip(BENDS[k], limit)); b.set(0.)
+    way = b.U, b.run((b.U, *none(b.U)))[1], none(b.U)[1]
+    tell('%s %d grip' % (style, BENDS[k][0][0]), b, way)
+    n = 0.
+    for part in (0., .5, .75, 1.):
+        b.set(least * part); new = b.better(d.firm(b, way), seconds / 10); r = b.run(new)
+        if r[5]:
+            break
+        way, n = (r[2], r[1], new[2]), part
+    finish(style, k, b, way, n, least * n, end, np.random.default_rng(k))
+
+
 def on_rows(b, way, least):
     """The notes have a row every 2 m: the hand brake has to be pulled and let go on one of them (lever.py)"""
     was = b.way_in.copy(), b.lever2.copy()
@@ -242,7 +264,7 @@ def finish(style, k, b, way, n, least, end, rng):
     tell('%s %d copied %.2f' % (style, BENDS[k][0][0], n), b, way)
 
     def keep():
-        pickle.dump(dict(J=J, U=way[0], least=least, begins=b.bends[0][0], way_in=b.way_in, lever2=b.lever2, start=b.start, seconds=len(way[0]) / 120, bends=b.bends, to=b.to, braking=b.braking,
+        pickle.dump(dict(J=J, U=way[0], least=least, begins=b.bends[0][0], way_in=b.way_in, lever2=b.lever2, start=b.start, seconds=len(way[0]) / 120, bends=b.bends, turns=b.turns, to=b.to, braking=b.braking,
                          four=(b.front, b.front_least, b.still, b.end_mps), copied=n), open(HERE + '%s_%d.pkl' % (style, BENDS[k][0][0]), 'wb'))
     keep()
     while time.time() < end:
@@ -273,8 +295,15 @@ def load(style, k):
         return None
     o = pickle.load(open(f, 'rb'))
     b = d.Bend(o['start'], o['seconds'], o['bends'], o['to'])
-    b.front, b.front_least, b.still, b.end_mps = o['four']; b.braking, b.end = o['braking'], (lap(b.to, 3), lap(b.to, 4))
+    b.front, b.front_least, b.still, b.end_mps = o['four']; b.braking, b.end = o['braking'], (lap(b.to, 3), lap(b.to, 4)); b.turns = o.get('turns')
+    if d.CAR != 'ae86' and abs(b.end[0]) > 2:        # its grip lap goes past the barrier closely there: a hand more room where one drive hands over to the next
+        b.end = b.end[0] - .2 * np.sign(b.end[0]), b.end[1]
     lever(b, np.array(o['way_in'], float), np.array(o['lever2'], float)); b.set(o['least'])
+    if d.CAR != 'ae86' and BENDS[k][0][0] in ON:     # past the barrier too, not only up to where the next one takes over
+        b.to += ON[BENDS[k][0][0]]; b.end = lap(b.to, 3) * .95, lap(b.to, 4); b.set(o['least'])
+        o['U'] = np.vstack([o['U'], np.repeat(o['U'][-1:], int(ON[BENDS[k][0][0]] / lap(b.to, 0) * 120) + 6, 0)])
+        J, way = settle(b, (o['U'], b.run((o['U'], *none(o['U'])))[1], none(o['U'])[1]), 20)
+        o['U'] = cut(b, way)[0]
     _, Z, U, _, _, lost = b.run((o['U'], *none(o['U'])))
     return None if lost else (b, (U, Z, none(U)[1]))
 
@@ -298,12 +327,28 @@ def fit(G, new, g, k, b, way, last, agains=(False, True)):
     for again in agains:                 # if it does not fit how the car really arrives: trained for some seconds from there
         if again:
             hold = d.firm(b, way)
-            o = G.run(end=b.start, state=last); b.z0, b.s0, b.was = G.left[0], G.left[1], np.array([o[-1, 7], o[-1, 8] - o[-1, 9]])
-            r_ = b.run(hold)
-            if r_[5]:
-                break
-            J, way = settle(b, (r_[2], r_[1], hold[2]), 15)
-        H = fo.Drive(d.into_notes(new, b, way), r, *dr.ae86()); i, j = int(np.ceil((b.start - H.first) / 2)), int((b.to - H.first) / 2) + 1
+            o = G.run(end=b.start, state=last); then = G.left[0], G.left[1], np.array([o[-1, 7], o[-1, 8] - o[-1, 9]])
+            if d.CAR == 'ae86':
+                b.z0, b.s0, b.was = then
+                r_ = b.run(hold)
+                if r_[5]:
+                    break
+                J, way = settle(b, (r_[2], r_[1], hold[2]), 15)
+            else:                        # a little at a time: from where it was trained to how the car arrives
+                was, n, step = (b.z0, b.s0, b.was), 0., .34
+                while n < 1 and step > .02:
+                    q = min(1., n + step); b.z0, b.s0, b.was = [x + q * (y - x) for x, y in zip(was, then)]
+                    b.z0[28:30] = then[0][28:30]
+                    hold = d.firm(b, way) if n else hold
+                    r_ = b.run(hold)
+                    if r_[5]:
+                        step /= 2; continue
+                    n, way = q, b.better((r_[2], r_[1], hold[2]), 4)
+                    way = b.run(way)[2], b.run(way)[1], way[2]
+                if n < 1:
+                    b.z0, b.s0, b.was = was; break
+                J, way = settle(b, way, 12)
+        H = fo.Drive(d.into_notes(new, b, way), r, *dr.who(d.CAR)); i, j = int(np.ceil((b.start - H.first) / 2)), int((b.to - H.first) / 2) + 1
         there = H.N[i:j].copy(); H.N, H.K = G.N.copy(), G.K.copy(); H.N[i:j] = there      # all else stays as practised
         d.answers(b, way, H); first = H.N.copy()
         for much in (.5, .25, .1):
@@ -315,9 +360,11 @@ def fit(G, new, g, k, b, way, last, agains=(False, True)):
         if best[0] < 4:
             break
     off, N_, K_, H, merged = best; H.N, H.K = N_, K_
-    o = H.run(end=b.to + 60, state=last)
+    soon = k + 1 < len(BENDS) and stretch(k + 1)[0] <= b.to + 12 and d.CAR != 'ae86'      # the next one is made to fit how this one arrives
+    far = b.to + (2 if name in ON else 8 if soon else 60)
+    o = H.run(end=far, state=last)
     q = (o[:, 1] > b.start) & (o[:, 1] < b.to)
-    ok = o[-1, 1] > b.to + 59 and not o[:, 20].any() and off < 12
+    ok = o[-1, 1] > far - 1 and not o[:, 20].any() and off < 12
     tails = [np.degrees(np.abs(o[(o[:, 1] > x - 14) & (o[:, 1] < y), 3])).max() if ((o[:, 1] > x - 14) & (o[:, 1] < y)).any() else 0 for x, y in BENDS[k]]
     print('%d: %s off the notes %.1f, %+.2f s to grip, tail at most %s' % (name, 'good' if ok else 'STAYS GRIP', off, t(o, a + 1, b.to) - t(g, a + 1, b.to) if o[-1, 1] > b.to else 99, ' '.join('%.0f' % x for x in tails)), flush=True)
     return merged, H, ok
@@ -328,7 +375,7 @@ def join(style):
     driven by the notes stays as it is in the grip lap, and is named."""
     new, good, r = dict(LAP), [], dr.Road('irohazaka_dh', 0., 1e6)
     ways = [load(style, k) for k in range(len(BENDS))]
-    grip = fo.Drive(LAP, r, *dr.ae86()); grip.learn(); g = grip.run(standing=True)
+    grip = fo.Drive(LAP, r, *dr.who(d.CAR)); grip.learn(); g = grip.run(standing=True)
     G, last = grip, None
     t = lambda X, a, z: np.interp(z, X[:, 1], X[:, 0]) - np.interp(a, X[:, 1], X[:, 0])
     for k, w in enumerate(ways):
@@ -379,16 +426,16 @@ def write(style, G, new, g):
     new['gear'] = G.N[:, 9].copy(); new['U'] = new['U'].copy(); new['U'][0], new['U'][1], new['U'][2] = G.N[:, 5], G.N[:, 6], G.N[:, 7]
     o = G.run(standing=True)
     print('%s: whole road %.2f s, grip %.2f s, ticks at the barrier %d' % (style, np.interp(5116., o[:, 1], o[:, 0]), np.interp(5116., g[:, 1], g[:, 0]), (o[:, 20] > 0).sum()))
-    out = d.NOTES.replace('0.85_1.1', 'way_' + style)
+    out = d.notes_of('way_' + style)
     pickle.dump(dict(new, K=G.K), open(out, 'wb')); print(out)
 
 
 def patch(style, metres):
     """some stretches of a joined road again; -METRE: back to grip there"""
     r = dr.Road('irohazaka_dh', 0., 1e6)
-    grip = fo.Drive(LAP, r, *dr.ae86()); grip.learn(); g = grip.run(standing=True)
-    new = pickle.load(open(d.NOTES.replace('0.85_1.1', 'way_' + style), 'rb'))
-    G = fo.Drive(new, r, *dr.ae86()); G.K = new['K'].copy()
+    grip = fo.Drive(LAP, r, *dr.who(d.CAR)); grip.learn(); g = grip.run(standing=True)
+    new = pickle.load(open(d.notes_of('way_' + style), 'rb'))
+    G = fo.Drive(new, r, *dr.who(d.CAR)); G.K = new['K'].copy()
     for x in sorted(metres):
         k = next(k for k, w in enumerate(BENDS) if w[0][0] == abs(x)); b, way = load(style, k)
         if x < 0:
@@ -412,7 +459,9 @@ if __name__ == '__main__':
         for x in sys.argv[4:]:               # METRE or METRE:TEACHER:SEED
             x, teacher, seed = ([int(i) for i in x.split(':')] + [0, 0])[:3]
             k = next(k for k, w in enumerate(BENDS) if w[0][0] == x)
-            if teacher == 4:                 # METRE:4 from the four-wheel drift of the same bend
+            if style == 'power':
+                power(style, k, float(sys.argv[3]), teacher)
+            elif teacher == 4:                 # METRE:4 from the four-wheel drift of the same bend
                 deepen(style, k, float(sys.argv[3]), seed)
             else:
                 train(style, k, float(sys.argv[3]), teacher, seed)

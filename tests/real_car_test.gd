@@ -143,7 +143,7 @@ func _look_at_the_picture() -> bool:
 	var seen := car.track_progress_m
 	# the other ways to drive, one after the other on the same screen
 	var ways := true
-	for way: int in [1, 2, 3, 4, 0]:
+	for way: int in [1, 2, 3, 4, 5, 0]:
 		stage.test_hud.way_pressed.emit(way)
 		for tick in range(240):
 			await get_tree().physics_frame
