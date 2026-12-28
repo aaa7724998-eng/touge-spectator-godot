@@ -8,6 +8,7 @@ signal again_pressed
 signal back_pressed
 signal way_pressed(way: int)
 
+const WAY_KEYS: Dictionary = {"grip": "TEST_DRIVE_WAY_GRIP", "fast": "TEST_DRIVE_WAY_DRIFT", "hold": "TEST_DRIVE_WAY_HOLD", "four": "TEST_DRIVE_WAY_FOUR", "power": "TEST_DRIVE_WAY_POWER"}
 const CAMERAS: Array[BroadcastDirector.CameraMode] = [
 	BroadcastDirector.CameraMode.AUTO, BroadcastDirector.CameraMode.CHASE, BroadcastDirector.CameraMode.HELICOPTER,
 	BroadcastDirector.CameraMode.TRACKSIDE, BroadcastDirector.CameraMode.BUMPER_WHEEL,
@@ -20,6 +21,8 @@ var _where: Label
 var _speed: Label
 var _gear: Label
 var _tail: Label
+var _does: Label                 # somebody who chooses: what they do in this bend
+var _wrong_till_s: float = -1.0
 var _hands: TestDriveGauges
 var _camera_btn: Button
 var _at_line_s: float = -1.0
@@ -67,6 +70,9 @@ func _ready() -> void:
 	beside.add_child(_gear)
 	_tail = TougeUIStyle.make_label("", 38, TougeUIStyle.YELLOW, true)
 	beside.add_child(_tail)
+
+	_does = TougeUIStyle.make_label("", 38, TougeUIStyle.PAPER, true)
+	column.add_child(_does)
 
 	var air := Control.new()
 	air.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -141,6 +147,29 @@ func _show_camera() -> void:
 	_camera_btn.text = LocaleManager.tr_key(keys[maxi(CAMERAS.find(_director.mode), 0)])
 
 
+func _show_person(driver: NoteDriver, now_s: float) -> void:
+	_does.visible = driver.person != null
+	if driver.person == null:
+		return
+	var bend := driver.person.get_bend_at(driver.at_m)
+	if now_s < 1.0:
+		_wrong_till_s = -1.0
+	var color := TougeUIStyle.PAPER
+	var key := "TEST_DRIVE_CHOOSES"
+	if driver.is_on_their_own:
+		key = "TEST_DRIVE_SAVES"
+		_wrong_till_s = now_s + 1.0
+	elif bend != null:
+		key = WAY_KEYS[driver.person.known.names[bend.way]]
+		if bend.is_wrong and driver.brake_is_late():
+			key = "TEST_DRIVE_TOO_LATE"
+			_wrong_till_s = now_s + 1.0
+	if now_s < _wrong_till_s:
+		color = TougeUIStyle.YELLOW
+	_does.text = LocaleManager.tr_key(key)
+	_does.add_theme_color_override("font_color", color)
+
+
 func _process(_delta: float) -> void:
 	if not visible or _car == null or _car.note_driver == null:
 		return
@@ -157,5 +186,6 @@ func _process(_delta: float) -> void:
 	_speed.text = "%d" % roundi(_car.speed_kmh)
 	_gear.text = LocaleManager.tr_key("TEST_DRIVE_GEAR_FMT") % [_car.drivetrain.current_gear, roundi(_car.drivetrain.current_rpm / 100.0) * 100]
 	_tail.text = LocaleManager.tr_key("TEST_DRIVE_TAIL_FMT") % roundi(absf(_car.slip_angle_deg))
+	_show_person(driver, took)
 	_hands.car = _car
 	_hands.queue_redraw()

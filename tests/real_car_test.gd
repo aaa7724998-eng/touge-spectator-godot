@@ -10,7 +10,12 @@ const SUBSTEPS: int = 8
 func _ready() -> void:
 	var failed := _same_as_python("res://tests/real_car_case.json") + _same_as_python("res://tests/real_car_case_r32.json")
 	for way in RaceStage.TEST_DRIVES:
-		failed += 0 if _drive_down(way[0]) else 1
+		if way.size() < 4:
+			failed += 0 if _drive_down(way[0]) else 1
+	for car: String in ["ae86", "r32"]:
+		failed += 0 if _person_drives(car) else 1
+	failed += 0 if _spins_and_goes_on() else 1
+	failed += 0 if _everybody_is_different() else 1
 	failed += 0 if await _look_at_the_picture() else 1
 	get_tree().quit(1 if failed > 0 else 0)
 
@@ -115,6 +120,115 @@ func _drive_down(path: String) -> bool:
 	return good
 
 
+## Somebody who chooses, misjudges and saves the car: one plan of tools/export_person.py, does it go the same way here?
+func _person_drives(car: String) -> bool:
+	var known := load("res://resources/notes/irohazaka_dh_%s_ways.tres" % car) as PractisedWays
+	var builder := TougeTrackBuilder.new()
+	add_child(builder)
+	builder.build_track(WorldSim.get_track_by_id(known.notes[0].track_id))
+	builder.query_service.set_direction(known.notes[0].direction as RaceRule.Direction)
+	var person := RoadPerson.new(known)
+	var file := FileAccess.open("res://tests/real_person_%s.txt" % car, FileAccess.READ)
+	for k in range(known.cuts.size()):
+		var row := file.get_csv_line()
+		var bend := RoadPerson.Bend.new()
+		bend.way = int(row[0])
+		bend.late_m = float(row[1])
+		bend.fast_mps = float(row[2])
+		bend.right_m = float(row[3])
+		person.plan.append(bend)
+	person.lay_out()
+	var driver := NoteDriver.new(known.notes[0], builder.query_service, person)
+	var worst := 0.0
+	var worst_side := 0.0
+	var alone := 0
+	var alone_python := 0
+	var from := Time.get_ticks_usec()
+	var tick := 0
+	var line_s := -1.0
+	while driver.car.z[RealCar.TIME] < 900.0 and not driver.is_over():
+		driver.tick(TICK)
+		tick += 1
+		alone += 1 if driver.is_on_their_own else 0
+		if line_s < 0.0 and driver.at_m >= driver.finish_m:
+			line_s = driver.car.z[RealCar.TIME]
+		if tick % 60 == 0 and not file.eof_reached():
+			var row := file.get_csv_line()
+			if row.size() >= 5:
+				worst = maxf(worst, absf(driver.at_m - float(row[1])))
+				worst_side = maxf(worst_side, absf(driver.lat_m - float(row[3])))
+				alone_python += 60 * int(row[4])
+	var each := float(Time.get_ticks_usec() - from) / tick
+	builder.queue_free()
+	var good := line_s > 0.0 and worst < 4.0 and absf(alone - alone_python) < 120 and alone > 0
+	print("%s somebody drives the %s: line after %.2f s, at most %.2f m along and %.2f m across from Python, %.1f s without the notes (Python %.1f), %.0f microseconds a tick" % ["PASS" if good else "FAIL", car, line_s, worst, worst_side, alone * TICK, alone_python * TICK, each])
+	return good
+
+
+## Brakes far too late, into the barrier, nose the wrong way: does the car stand, turn and go on to the end?
+func _spins_and_goes_on() -> bool:
+	var known := load("res://resources/notes/irohazaka_dh_ae86_ways.tres") as PractisedWays
+	var builder := TougeTrackBuilder.new()
+	add_child(builder)
+	builder.build_track(WorldSim.get_track_by_id(known.notes[0].track_id))
+	builder.query_service.set_direction(known.notes[0].direction as RaceRule.Direction)
+	var person := RoadPerson.new(known)
+	for k in range(known.cuts.size()):
+		person.plan.append(RoadPerson.Bend.new())
+	person.plan[1].late_m = 11.0
+	person.lay_out()
+	var driver := NoteDriver.new(known.notes[0], builder.query_service, person)
+	var stood := 0
+	var furthest := 0.0            # metres it jumps in one tick while it is turned round
+	var was := driver.road.point_at(driver.at_m, driver.lat_m)
+	while driver.car.z[RealCar.TIME] < 400.0 and not driver.is_over():
+		driver.tick(TICK)
+		stood += 1 if driver._stands_s > 0.0 else 0
+		var now := driver.road.point_at(driver.at_m, driver.lat_m)
+		if stood > 0 and driver._stands_s > 0.0:
+			furthest = maxf(furthest, now.distance_to(was))
+		was = now
+	builder.queue_free()
+	var good := stood > 0 and driver.at_m > driver.finish_m and driver.car.z[RealCar.TIME] < 280.0 and furthest < 0.1
+	print("%s a car that has spun goes on: stood %.1f s, at the end after %.1f s, moved at most %.3f m in a tick meanwhile" % ["PASS" if good else "FAIL", stood * TICK, driver.car.z[RealCar.TIME], furthest])
+	return good
+
+
+## Two drivers, a hundred plans each: habits show, no plan has two ways that do not go together, and none is like the one before.
+func _everybody_is_different() -> bool:
+	var good := true
+	for each: Array in [[&"fujiwara", "ae86", "four"], [&"nakazato", "r32", "grip"]]:
+		var known := load("res://resources/notes/irohazaka_dh_%s_ways.tres" % each[1]) as PractisedWays
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5
+		var person := RoadPerson.new(known)
+		var often := PackedInt32Array()
+		often.resize(known.names.size())
+		var wrong := 0
+		var before := ""
+		for turn in range(100):
+			person.make_plan(each[0], rng)
+			var now := ""
+			var last := 0
+			for k in range(person.plan.size()):
+				var way := person.plan[k].way
+				often[way] += 1
+				now += str(way)
+				wrong += 1 if person.plan[k].is_wrong else 0
+				for i in range(0, known.unfit.size(), 3):
+					good = good and not (known.unfit[i] == k and known.unfit[i + 1] == last and known.unfit[i + 2] == way)
+				last = way
+			good = good and now != before
+			before = now
+		var most := 0
+		for way in range(often.size()):
+			most = way if often[way] > often[most] else most
+			good = good and often[way] > 0
+		good = good and known.names[most] == each[2] and wrong > 10
+		print("%s %s chooses %s %s in 2500 bends, %d of them wrong" % ["PASS" if good else "FAIL", each[0], known.names, often, wrong])
+	return good
+
+
 ## The app itself, from the button on: does the car that is drawn go as fast, and hang out as far, as the one that is worked out?
 ## And is everything as before when the viewer goes back?
 func _look_at_the_picture() -> bool:
@@ -143,11 +257,11 @@ func _look_at_the_picture() -> bool:
 	var seen := car.track_progress_m
 	# the other ways to drive, one after the other on the same screen
 	var ways := true
-	for way: int in [1, 2, 3, 4, 5, 0]:
+	for way: int in [1, 2, 3, 4, 5, 6, 7, 0]:
 		stage.test_hud.way_pressed.emit(way)
 		for tick in range(240):
 			await get_tree().physics_frame
-		ways = ways and car.note_driver.notes.resource_path == RaceStage.TEST_DRIVES[way][0] and car.note_driver.launched and car.track_progress_m < 80.0 and stage.test_hud.visible
+		ways = ways and (car.note_driver.person.known if car.note_driver.person != null else car.note_driver.notes).resource_path == RaceStage.TEST_DRIVES[way][0] and car.note_driver.launched and car.track_progress_m < 80.0 and stage.test_hud.visible
 	stage.test_hud.back_pressed.emit()
 	await get_tree().physics_frame
 	var back := car.note_driver == null and car.wheel_rub.is_empty() and stage.vehicle_b.visible and stage.vehicle_b.can_process() and not stage.test_hud.visible and stage.game_flow.state == GameFlowController.FlowState.HUB_FEED

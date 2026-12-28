@@ -26,6 +26,19 @@ STOPS_WITH, RUN_OFF = .45, 45.0               # of the brake, after the finish l
 NOTES_FROM = 6.0                              # m/s: from here on the notes hold; slower than that it is a launch
 
 
+MACHINE = np.zeros(3)                         # mind[0]: 1 = can also drive without notes; [1]: 1 = is doing so; [2]: s they have been back on the line
+NOBODY = np.array([[0., 0., 0., 1.]])         # misjudges nothing
+# Too far from the notes the small corrections are no help (those of a slide even turn the wheel the wrong way once the car has stopped sliding).
+# Then a person looks at the road and drives by themselves, until they are back on their line (own_way):
+GIVES_UP = np.array([4., .16, .7, 1.8, .22])  # off by this much in anything: m/s, rad of tail, rad/s, m, rad of direction
+SPUN = 1.2                                    # rad between nose and way: nothing to steer any more, all brakes until it stands
+GETS_GOING_S = 2.0                            # then so long until the car points down the road again and sets off
+BACK, BACK_S = .45, .25                       # and back to the notes when nothing is off by more than this share of it, for so long
+LOOKS_S, LOOKS_M = .75, 7.                    # how far ahead they look: so many seconds, at least so many metres
+SURE = 7.4                                    # m/s2 they ask of the tires sideways on a line made up on the spot
+FOOT = .15                                    # least share (squared) of the tires for the brake, however much the bend asks
+
+
 @nb.njit(cache=True)
 def place(z, x, y, h, s):
     """metres along, metres right of the middle, direction against the road (drive.Road.place, on a grid of 2 m)"""
@@ -43,15 +56,24 @@ def place(z, x, y, h, s):
 
 
 @nb.njit(cache=True)
-def hands(z, s, lat, xi, N, K, first, du, p):
+def hands(z, s, lat, xi, N, K, first, du, p, J=NOBODY):
     """What hands and feet do now. N: rows of the notes (speed angle turning place direction steer gas brake hand gear,
-    the slowest front wheel, the slowest and the fastest rear wheel against the car), K: the corrections."""
+    the slowest front wheel, the slowest and the fastest rear wheel against the car), K: the corrections.
+    J: what this driver misjudges here (person.py), a row like the notes: metres too late with the feet, m/s and metres right they take themselves for,
+    and how patient they are with the notes when something is wrong (tick)"""
     f = min(max((s - first) / 2, 0.0), len(N) - 1.001)
     i = int(f)
     t = f - i
     n, k = N[i] + t * (N[i + 1] - N[i]), K[i] + t * (K[i + 1] - K[i])
     v = np.sqrt(z[3] ** 2 + z[4] ** 2)
-    e = np.array([v - n[0], np.arctan2(z[4], z[3]) - n[1], z[5] - n[2], lat - n[3], xi - n[4]])
+    j = min(i + 1, len(N) - 1)
+    wrong = J[min(i, len(J) - 1)]
+    if wrong[0] != 0:                      # the feet and the speed they want are those of some metres ago
+        late = max(f - wrong[0] / 2, 0.0)
+        i = int(late)
+        n[0] = N[i, 0] + (late - i) * (N[i + 1, 0] - N[i, 0])
+        j = min(i + 1, len(N) - 1)
+    e = np.array([v + wrong[1] - n[0], np.arctan2(z[4], z[3]) - n[1], z[5] - n[2], lat + wrong[2] - n[3], xi - n[4]])
     more = np.zeros(2)
     for a in range(2):
         for b in range(5):
@@ -62,7 +84,6 @@ def hands(z, s, lat, xi, N, K, first, du, p):
     want = n[5] + more[0]
     steer = min(max(want, min(goes - p[45], n[5])), max(goes + p[45], n[5]))
     # the feet: what the notes say for the next 2 m. More speed is first less brake, then more gas; less the other way round
-    j = min(i + 1, len(N) - 1)
     gas, brake, d = N[j, 6], N[j, 7], more[1] + du[1]
     if (want - steer) * z[5] > 0:          # the nose does not take what the hands want: lift, the weight goes forward
         d -= p[46] * abs(want - steer)
@@ -82,14 +103,65 @@ def hands(z, s, lat, xi, N, K, first, du, p):
 
 
 @nb.njit(cache=True)
-def tick(z, car, road, slope, N, K, first, s, du, row, ones, launched=True, finish=1e9):
+def own_way(z, s, lat, xi, road, N, first, p):
+    """No notes for what is happening: look at the point where the own line goes on, let the front wheels take what they can hold, slow down
+    until it fits. The line and the speeds of the notes are only what to come back to."""
+    x, y, h = road
+    v = max(np.sqrt(z[3] ** 2 + z[4] ** 2), 1.0)
+    far = max(LOOKS_S * v, LOOKS_M)
+    f = min(max((s + far - first) / 2, 0.0), len(N) - 1.001)
+    i = int(f)
+    right = N[i, 3] + (f - i) * (N[i + 1, 3] - N[i, 3])
+    q = min(max((s + far) / 2, 0.0), len(h) - 1.001)
+    k = int(q)
+    u, a = q - k, h[k] + (q - k) * (h[k + 1] - h[k])
+    dx, dy = x[k] + u * (x[k + 1] - x[k]) - np.sin(a) * right - z[0], y[k] + u * (y[k + 1] - y[k]) + np.cos(a) * right - z[1]
+    goes = np.arctan2(z[4], z[3])
+    off = np.arctan2(dy, dx) - (z[2] + goes)
+    off = np.arctan2(np.sin(off), np.cos(off))
+    bend = 2 * np.sin(off) / max(np.hypot(dx, dy), 1.0)                  # of the way there, + = right
+    asks = bend * v * v / SURE                                          # of what the tires can hold
+    nose = np.arctan2(z[4] + p[41] * z[5], max(z[3], 1.0))
+    steer = nose + min(max(.8 * asks * p[45] + .25 * (bend * v - z[5]), -p[45]), p[45])
+    # the foot: what the notes go here, no faster than the way there bends
+    now = min(max((s - first) / 2, 0.0), len(N) - 1.001)
+    j = int(now)
+    fast = min(N[j, 0] + (now - j) * (N[j + 1, 0] - N[j, 0]), np.sqrt(SURE / max(abs(bend), 1e-3)))
+    for m in range(1, 16):                                              # and what comes: the brakes take 6 m/s2 from a car that also has to turn
+        fast = min(fast, np.sqrt(N[min(j + m, len(N) - 1), 0] ** 2 + 2 * 6. * 2 * m))
+    left = np.sqrt(max(1 - min(abs(asks), 1.0) ** 2, FOOT))               # of the tires for the feet
+    more = .35 * (fast - v)
+    slides = min(max((abs(goes) - .14) / .15, 0.0), 1.0)
+    gas, brake = min(max(more, 0.0), left) * (1 - .8 * slides), min(max(-more, 0.0), .7 * left) * (1 - slides)
+    w = z[6:10] / v - 1
+    brake *= 1 - min(max((-min(w[0], w[1], w[2], w[3]) - HOLDS) / LETS_GO, 0.0), 1.0)
+    gas *= 1 - min(max((max(w[2], w[3]) - HOLDS) / LETS_GO, 0.0), 1.0)
+    return min(max(steer, -body.FULL_LOCK), body.FULL_LOCK), gas, brake
+
+
+@nb.njit(cache=True)
+def tick(z, car, road, slope, N, K, first, s, du, row, ones, launched=True, finish=1e9, J=NOBODY, mind=MACHINE):
     p, g, c = car
     x, y, h = road
     s, lat, xi, a, i, t = place(z, x, y, h, s)
-    do, gear, n = hands(z, s, lat, xi, N, K, first, du, p)
+    do, gear, n = hands(z, s, lat, xi, N, K, first, du, p, J)
+    if mind[0] > 0 and launched and s < finish:
+        v = np.sqrt(z[3] ** 2 + z[4] ** 2)
+        far = max(abs(v - n[0]) / GIVES_UP[0], abs(np.arctan2(z[4], z[3]) - n[1]) / GIVES_UP[1], abs(z[5] - n[2]) / GIVES_UP[2], abs(lat - n[3]) / GIVES_UP[3], abs(xi - n[4]) / GIVES_UP[4])
+        if far > J[min(max(int((s - first) / 2), 0), len(J) - 1), 3]:
+            mind[1], mind[2] = 1.0, 0.0
+        elif far < BACK and mind[1] > 0:
+            mind[2] += 1 / TICK_HZ
+            if mind[2] > BACK_S:
+                mind[1] = 0.0
+        if mind[1] > 0:
+            do[0], do[1], do[2] = own_way(z, s, lat, xi, road, N, first, p)
+            do[3] = 0.0
+            if abs(np.arctan2(z[4], z[3])) > SPUN:
+                do[0], do[1], do[2] = 0.0, 0.0, 1.0
     if not launched:       # the clutch comes up, the right foot holds the rear wheels just loose
         v = np.sqrt(z[3] ** 2 + z[4] ** 2)
-        do[0] = min(max((n[3] - lat) * .1 - xi, -.2), .2)
+        do[0] = own_way(z, s, lat, xi, road, N, first, p)[0] if mind[1] > 0 else min(max((n[3] - lat) * .1 - xi, -.2), .2)
         do[1] = min(max(1 - (max(z[8], z[9]) - v - LAUNCH_SLIP) * .4, .25), 1.0)
         do[2], do[3] = 0.0, 0.0
     elif s > finish:
@@ -118,6 +190,7 @@ class Drive:
         self.lap, self.r, self.m, self.e = lap, road, m, e
         self.N, self.first = rows(lap), float(lap['at'][0])
         self.car, self.road = tc.numbers(m, dict(e, shift=1e5)), (road.x, road.y, road.h)
+        self.J, self.mind = NOBODY, MACHINE.copy()
         self.ones, self.K = np.ones(4), np.zeros((len(self.N), 2, 5))
 
     def begin(self, i, off=None):
@@ -200,6 +273,16 @@ class Drive:
         z[31], z[32], z[33], z[40:48] = LAUNCH_RPM, 1.0, 1.0, 40.0
         return z
 
+    def set_off_again(self, z, s, lat):
+        """The car stands somewhere, perhaps the wrong way round: turned (nobody watches that), clutch down, and off"""
+        new = self.grid()
+        lat = min(max(lat, -2.), 2.)
+        h = self.r.get('h', s)
+        new[0], new[1], new[2] = self.r.get('x', s) - np.sin(h) * lat, self.r.get('y', s) + np.cos(h) * lat, h
+        new[30], new[40:48] = z[30] + GETS_GOING_S, z[40:48]
+        self.mind[1], self.mind[2] = 1.0, 0.0
+        return new
+
     def run(self, i=0, end=None, off=None, standing=False, state=None):
         """-> a row per tick: time, metres, speed, angle, turning, place, direction, hands, notes' first five, rubs, wall"""
         z, s = self.grid() if standing else self.begin(i, off), self.first + 2. * i
@@ -209,12 +292,14 @@ class Drive:
         end = end or self.first + 2 * (len(self.N) - 3)
         row, out, none = np.zeros(31), [], np.zeros(2)
         while s < end:
-            s, lat, xi, do, n = tick(z, self.car, self.road, self.r.slope, self.N, self.K, self.first, s, none, row, self.ones, launched, finish)
+            s, lat, xi, do, n = tick(z, self.car, self.road, self.r.slope, self.N, self.K, self.first, s, none, row, self.ones, launched, finish, self.J, self.mind)
             hit = knocks.wall(z, self.m, self.r, s)
             v = np.hypot(z[3], z[4])
-            out.append(np.r_[z[30], s, v, np.arctan2(z[4], z[3]), z[5], lat, xi, do[:4], n[:5], row[16:20], hit, z[40:44], row[28], z[28]])
+            out.append(np.r_[z[30], s, v, np.arctan2(z[4], z[3]), z[5], lat, xi, do[:4], n[:5], row[16:20], hit, z[40:44], row[28], z[28], self.mind[1]])
             launched = launched or v >= NOTES_FROM
-            if (v < 1.5 and launched) or abs(np.arctan2(z[4], z[3])) > 1.6 or z[30] > 900:
+            if self.mind[0] > 0 and v < 1.5 and launched and s < finish:
+                z, launched = self.set_off_again(z, s, lat), False
+            elif (v < 1.5 and launched) or (abs(np.arctan2(z[4], z[3])) > 1.6 and self.mind[0] == 0) or z[30] > 900:
                 break
         self.left = z.copy(), s, launched
         return np.array(out)

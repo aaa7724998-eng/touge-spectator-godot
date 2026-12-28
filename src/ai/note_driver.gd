@@ -15,6 +15,18 @@ const HOLDS: float = 0.10                  # a wheel this much slower (faster) t
 const LETS_GO: float = 0.08                # foot comes up, and so much later it is up. A driver feels a wheel lock or spin
 const NOTES_FROM_MPS: float = 6.0
 const STOPS_WITH: float = 0.45             # of the brake, after the finish line
+# Too far from the notes the small corrections are no help (those of a slide even turn the wheel the wrong way once the car has stopped sliding).
+# Then a person looks at the road and drives by themselves until they are back on their line. All numbers as in tools/follow.py
+const GIVES_UP: Array[float] = [4.0, 0.16, 0.7, 1.8, 0.22]
+const BACK: float = 0.45
+const BACK_S: float = 0.25
+const LOOKS_S: float = 0.75
+const LOOKS_M: float = 7.0
+const SURE: float = 7.4
+const FULL_LOCK: float = 0.63               # rad at the front wheels (body.py)
+const LEAST_FOOT: float = 0.15
+const SPUN: float = 1.2
+const GETS_GOING_S: float = 2.0
 
 var car: RealCar
 var road: NoteRoad
@@ -26,10 +38,18 @@ var direction_rad: float = 0.0             # against the road, + = nose to the r
 var launched: bool = false
 var wall_mps: float = 0.0                  # speed the barrier gave back in this tick
 var planned_mps: float = 0.0
+var person: RoadPerson = null              # null: a machine that follows the notes
+var is_on_their_own: bool = false          # off the notes, finding the way back
+var _back_s: float = 0.0
+var _rows: PackedFloat32Array
+var _answers: PackedFloat32Array
+var _stands_s: float = 0.0                 # still to go until a car that has spun sets off again
+var _stood: Vector3 = Vector3.ZERO         # where it stood and how it pointed: metres along, right, direction
 
 
-func _init(p_notes: RoadNotes, query: TrackQueryService) -> void:
+func _init(p_notes: RoadNotes, query: TrackQueryService, p_person: RoadPerson = null) -> void:
 	notes = p_notes
+	person = p_person
 	road = NoteRoad.new(query)
 	car = RealCar.new(notes.car, notes.gears, notes.curve_x, notes.curve_y)
 	finish_m = query.total_length_m - TrackQueryService.FINISH_RUN_OFF_M
@@ -37,9 +57,14 @@ func _init(p_notes: RoadNotes, query: TrackQueryService) -> void:
 
 
 func stand() -> void:
+	_rows = person.rows if person != null else notes.rows
+	_answers = person.answers if person != null else notes.answers
+	is_on_their_own = false
+	_back_s = 0.0
+	_stands_s = 0.0
 	at_m = notes.first_m
-	lat_m = notes.rows[3]
-	direction_rad = notes.rows[4]
+	lat_m = _rows[3]
+	direction_rad = _rows[4]
 	car.stand(road.point_at(at_m, lat_m), road.heading_at(at_m) + direction_rad)
 	car.z[RealCar.CLUTCH] = 1.0
 	car.z[RealCar.SLIPS] = 1.0
@@ -51,16 +76,24 @@ func stand() -> void:
 
 ## Nobody can stop from full speed in the 45 m behind the finish line: there the drive is over.
 func is_over() -> bool:
-	return at_m > road.length_m - 4.0 or (launched and car.get_speed() < 0.5)
+	return at_m > road.length_m - 4.0 or (launched and car.get_speed() < 0.5 and (person == null or at_m > finish_m))
+
+
+## A person with the brakes later than they should be, right now.
+func brake_is_late() -> bool:
+	return person != null and person.misjudged[clampi(int((at_m - notes.first_m) / RoadNotes.STEP_M), 0, person.misjudged.size() / RoadPerson.COLUMNS - 1) * RoadPerson.COLUMNS + RoadPerson.LATE] > 1.0
 
 
 func _get_row(i: int, column: int) -> float:
-	return notes.rows[i * RoadNotes.ROW + column]
+	return _rows[i * RoadNotes.ROW + column]
 
 
 func tick(delta: float) -> void:
+	if _stands_s > 0.0:
+		_turn_round(delta)
+		return
 	var z := car.z
-	var count := notes.rows.size() / RoadNotes.ROW
+	var count := _rows.size() / RoadNotes.ROW
 	var f := clampf((at_m - notes.first_m) / RoadNotes.STEP_M, 0.0, count - 1.001)
 	var i := int(f)
 	var t := f - i
@@ -70,12 +103,24 @@ func tick(delta: float) -> void:
 	var wheel_more := 0.0
 	var pedal_more := 0.0
 	planned_mps = lerpf(_get_row(i, 0), _get_row(next, 0), t)
+	var wanted_mps := planned_mps
+	var feet := next                       # the row the feet are at
+	var patience := 0.0
+	if person != null:                     # what they misjudge here: the feet and the speed they want are those of some metres ago
+		var wrong := i * RoadPerson.COLUMNS
+		patience = person.misjudged[wrong + RoadPerson.PATIENT]
+		if person.misjudged[wrong + RoadPerson.LATE] != 0.0:
+			var late := maxf(f - person.misjudged[wrong + RoadPerson.LATE] / RoadNotes.STEP_M, 0.0)
+			feet = mini(int(late) + 1, count - 1)
+			wanted_mps = lerpf(_get_row(feet - 1, 0), _get_row(feet, 0), late - int(late))
+		now[0] += person.misjudged[wrong + RoadPerson.FAST]
+		now[3] += person.misjudged[wrong + RoadPerson.RIGHT]
 	for j in range(5):
-		var off := now[j] - lerpf(_get_row(i, j), _get_row(next, j), t)
+		var off := now[j] - (wanted_mps if j == 0 else lerpf(_get_row(i, j), _get_row(next, j), t))
 		var a := i * RoadNotes.ANSWERS + j
 		var b := next * RoadNotes.ANSWERS + j
-		wheel_more -= off * lerpf(notes.answers[a], notes.answers[b], t)
-		pedal_more -= off * lerpf(notes.answers[a + 5], notes.answers[b + 5], t)
+		wheel_more -= off * lerpf(_answers[a], _answers[b], t)
+		pedal_more -= off * lerpf(_answers[a + 5], _answers[b + 5], t)
 	var steer_noted := lerpf(_get_row(i, 5), _get_row(next, 5), t)
 	var goes := atan2(z[RealCar.ACROSS] + car.front_m * z[RealCar.TURNING], maxf(z[RealCar.AHEAD], 3.0))
 	var want := steer_noted + clampf(wheel_more, -MOST_WHEEL, MOST_WHEEL)
@@ -84,10 +129,10 @@ func tick(delta: float) -> void:
 	if (want - steer) * z[RealCar.TURNING] > 0.0:      # the nose does not take what the hands want: lift, the weight goes forward
 		pedal_more -= car.nose_lift * absf(want - steer)
 	# The feet: what the notes say for the next 2 m. More speed is first less brake, then more gas; less the other way round.
-	var gas := _get_row(next, 6)
-	var brake := _get_row(next, 7)
-	var hand := _get_row(next, 8)
-	var gear := int(_get_row(next, 9))
+	var gas := _get_row(feet, 6)
+	var brake := _get_row(feet, 7)
+	var hand := _get_row(feet, 8)
+	var gear := int(_get_row(feet, 9))
 	if pedal_more > 0.0:
 		var left := maxf(pedal_more - brake, 0.0)
 		brake = maxf(brake - pedal_more, 0.0)
@@ -105,8 +150,29 @@ func tick(delta: float) -> void:
 	brake *= 1.0 - clampf(locks / LETS_GO, 0.0, 1.0)
 	gas *= 1.0 - clampf(spins / LETS_GO, 0.0, 1.0)
 	launched = launched or speed >= NOTES_FROM_MPS
+	if person != null and launched and at_m < finish_m:
+		var far := absf(speed - wanted_mps) / GIVES_UP[0]
+		var real: Array[float] = [speed, car.get_angle(), z[RealCar.TURNING], lat_m, direction_rad]
+		for j in range(1, 5):
+			far = maxf(far, absf(real[j] - lerpf(_get_row(i, j), _get_row(next, j), t)) / GIVES_UP[j])
+		if far > patience:
+			is_on_their_own = true
+			_back_s = 0.0
+		elif far < BACK and is_on_their_own:
+			_back_s += delta
+			is_on_their_own = _back_s <= BACK_S
+		if is_on_their_own:
+			var own := _find_own_way()
+			steer = own.x
+			gas = own.y
+			brake = own.z
+			hand = 0.0
+			if absf(car.get_angle()) > SPUN:
+				steer = 0.0
+				gas = 0.0
+				brake = 1.0
 	if not launched:       # off the line: the clutch comes up, the right foot holds the rear wheels just loose
-		steer = clampf((lerpf(_get_row(i, 3), _get_row(next, 3), t) - lat_m) * 0.1 - direction_rad, -0.2, 0.2)
+		steer = _find_own_way().x if is_on_their_own else clampf((lerpf(_get_row(i, 3), _get_row(next, 3), t) - lat_m) * 0.1 - direction_rad, -0.2, 0.2)
 		gas = clampf(1.0 - (maxf(z[RealCar.WHEEL + 2], z[RealCar.WHEEL + 3]) - speed - LAUNCH_SLIP) * 0.4, 0.25, 1.0)
 		brake = 0.0
 		hand = 0.0
@@ -135,3 +201,67 @@ func tick(delta: float) -> void:
 	at_m = place.x
 	lat_m = place.y
 	direction_rad = place.z
+	if person != null and launched and at_m < finish_m and car.get_speed() < 1.5:
+		_stands_s = GETS_GOING_S
+		_stood = place
+
+
+## No notes for what is happening: look at the point where the own line goes on, let the front wheels take what they can hold, slow down until it
+## fits. x: wheel, y: gas, z: brake
+func _find_own_way() -> Vector3:
+	var z := car.z
+	var count := _rows.size() / RoadNotes.ROW
+	var v := maxf(car.get_speed(), 1.0)
+	var far := maxf(LOOKS_S * v, LOOKS_M)
+	var f := clampf((at_m + far - notes.first_m) / RoadNotes.STEP_M, 0.0, count - 1.001)
+	var right := lerpf(_get_row(int(f), 3), _get_row(int(f) + 1, 3), f - int(f))
+	var q := clampf((at_m + far) / NoteRoad.STEP_M, 0.0, road.headings.size() - 1.001)
+	var k := int(q)
+	var h := lerpf(road.headings[k], road.headings[k + 1], q - k)
+	var dx := lerpf(road.xs[k], road.xs[k + 1], q - k) - sin(h) * right - z[RealCar.X]
+	var dy := lerpf(road.ys[k], road.ys[k + 1], q - k) + cos(h) * right - z[RealCar.Y]
+	var goes := atan2(z[RealCar.ACROSS], z[RealCar.AHEAD])
+	var off := atan2(dy, dx) - (z[RealCar.HEADING] + goes)
+	off = atan2(sin(off), cos(off))
+	var bend := 2.0 * sin(off) / maxf(sqrt(dx * dx + dy * dy), 1.0)
+	var asks := bend * v * v / SURE
+	var nose := atan2(z[RealCar.ACROSS] + car.front_m * z[RealCar.TURNING], maxf(z[RealCar.AHEAD], 1.0))
+	var steer := nose + clampf(0.8 * asks * car.grabs_rad + 0.25 * (bend * v - z[RealCar.TURNING]), -car.grabs_rad, car.grabs_rad)
+	var now := clampf((at_m - notes.first_m) / RoadNotes.STEP_M, 0.0, count - 1.001)
+	var j := int(now)
+	var fast := minf(lerpf(_get_row(j, 0), _get_row(j + 1, 0), now - j), sqrt(SURE / maxf(absf(bend), 1e-3)))
+	for m in range(1, 16):
+		var then := _get_row(mini(j + m, count - 1), 0)
+		fast = minf(fast, sqrt(then * then + 24.0 * m))
+	var left := sqrt(maxf(1.0 - pow(minf(absf(asks), 1.0), 2.0), LEAST_FOOT))
+	var more := 0.35 * (fast - v)
+	var slides := clampf((absf(goes) - 0.14) / 0.15, 0.0, 1.0)
+	var gas := clampf(more, 0.0, left) * (1.0 - 0.8 * slides)
+	var brake := clampf(-more, 0.0, 0.7 * left) * (1.0 - slides)
+	var slowest := minf(minf(z[RealCar.WHEEL], z[RealCar.WHEEL + 1]), minf(z[RealCar.WHEEL + 2], z[RealCar.WHEEL + 3])) / v - 1.0
+	var fastest := maxf(z[RealCar.WHEEL + 2], z[RealCar.WHEEL + 3]) / v - 1.0
+	brake *= 1.0 - clampf((-slowest - HOLDS) / LETS_GO, 0.0, 1.0)
+	gas *= 1.0 - clampf((fastest - HOLDS) / LETS_GO, 0.0, 1.0)
+	return Vector3(clampf(steer, -FULL_LOCK, FULL_LOCK), gas, brake)
+
+
+## The car stands, perhaps the wrong way round. Python only counts the time; here it is seen: turned round slowly on the spot, then off again.
+func _turn_round(delta: float) -> void:
+	_stands_s -= delta
+	wall_mps = 0.0
+	var time := car.z[RealCar.TIME] + delta
+	var warm := car.z.slice(RealCar.SKIN, RealCar.SKIN + 8)
+	var t := smoothstep(0.0, 1.0, 1.0 - maxf(_stands_s, 0.0) / GETS_GOING_S)
+	lat_m = lerpf(_stood.y, clampf(_stood.y, -2.0, 2.0), t)
+	direction_rad = lerpf(_stood.z, 0.0, t)
+	car.stand(road.point_at(at_m, lat_m), road.heading_at(at_m) + direction_rad)
+	car.z[RealCar.CLUTCH] = 1.0
+	car.z[RealCar.SLIPS] = 1.0
+	car.z[RealCar.REVS] = LAUNCH_RPM
+	car.rpm = LAUNCH_RPM
+	car.z[RealCar.TIME] = time
+	for i in range(8):
+		car.z[RealCar.SKIN + i] = warm[i]
+	launched = false
+	is_on_their_own = true
+	_back_s = 0.0

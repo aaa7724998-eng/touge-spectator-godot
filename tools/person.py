@@ -1,0 +1,133 @@
+"""Somebody drives, not a machine: for every bend they choose one of the ways they have practised, judge it a little differently each time,
+and now and then get it wrong. Their notes are put together from those of the ways (follow.py drives them)."""
+import os, pickle
+import numpy as np
+import drive as dr, follow as fo
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+NOTES = HERE + '/fight_school/data/notes/'
+WAYS = {'ae86': dict(grip='irohazaka_dh_0.85_1.1', fast='irohazaka_dh_way_fast', hold='irohazaka_dh_way_hold', four='irohazaka_dh_way_four'),
+        'r32': dict(grip='r32_irohazaka_dh_0.8_1', power='r32_irohazaka_dh_way_power')}
+
+
+class Practised:
+    """All that was practised with one car on one road: a drive for every way, and where one can go over to another"""
+    def __init__(self, who, road='irohazaka_dh'):
+        self.who, self.road, self.drives = who, dr.Road(road, 0., 1e6), {}
+        for way, name in WAYS[who].items():
+            lap = pickle.load(open(NOTES + name + '.pkl', 'rb'))
+            D = fo.Drive(lap, self.road, *dr.who(who))
+            if 'K' in lap:
+                D.K = lap['K'].copy()
+            else:                                    # the answers of the grip lap take a minute: kept
+                f = '%s%s_answers.npy' % (NOTES, name)
+                if os.path.exists(f):
+                    D.K = np.load(f)
+                else:
+                    D.learn(); np.save(f, D.K)
+            self.drives[way] = D
+        self.first = self.drives['grip'].first
+
+    def drive(self, cuts, ways):
+        """from metre cuts[i] on, ways[i]; grip before"""
+        g = self.drives['grip']
+        D = fo.Drive(g.lap, self.road, *dr.who(self.who)); D.N, D.K = g.N.copy(), g.K.copy()
+        for c, z, w in zip(cuts, list(cuts[1:]) + [1e9], ways):
+            i, j = self.row(c), int(min(self.row(z), len(D.N)))
+            D.N[i:j], D.K[i:j] = self.drives[w].N[i:j], self.drives[w].K[i:j]
+        return D
+
+    def row(self, s):
+        return int(max(np.ceil((s - self.first) / 2), 0)) if s < 1e8 else 10 ** 9
+
+
+# How the ways are left: grip drives save themselves by their notes when the car runs wide, a slide does not
+PATIENCE = dict(grip=2.0, power=1.0, fast=1.5, hold=1.0, four=1.4)
+EVERYDAY, TRIES = (.35, .12, .10), 16          # errors to try a way with: metres late, m/s, metres beside
+UNFIT = .5             # m: two ways do not go together in a bend when the second begins further off than this
+# Habits: how much they like a way, and how much a tenth of a second matters to them. The rest is judging: how far off a normal bend is (metres with
+# the feet, m/s, metres beside), how often a bend goes wrong and by how many metres then
+PEOPLE = {
+    # Takumi knows this kind of road from every night: seldom wrong. Slides, by feeling, never the same twice; the four-wheel drift is his
+    'fujiwara': dict(who='ae86', likes=dict(four=1.0, fast=.55, hold=.2, grip=.3), tenth=.25, care=8., feet=.35, speed=.12, place=.10, wrong=.018, by=(2.5, 5.)),
+    # Nakazato counts: grip, and the foot down early only where a straight pays for it. Hot-headed: brakes too late, and more often
+    'nakazato': dict(who='r32', likes=dict(grip=1.0, power=1.6), tenth=.8, care=2., feet=.6, speed=.2, place=.08, wrong=.05, by=(3., 7.)),
+}
+
+
+def plan(person, facts, rng):
+    """what they will do in every bend: way, metres late with the feet, m/s and metres they are wrong about themselves"""
+    p, out, last = PEOPLE[person], [], 'grip'
+    for k in range(len(facts['cuts'])):
+        ways = [w for w in p['likes'] if (k, last, w) not in facts['unfit']]
+        worth = [p['likes'][w] * np.exp(-p['tenth'] * 10 * facts['costs'][w][k] - p['care'] * facts['risk'][w][k]) for w in ways]
+        way = ways[int(np.searchsorted(np.cumsum(worth) / sum(worth), rng.random()))]
+        late, fast, right = rng.normal(0, p['feet']), rng.normal(0, p['speed']), rng.normal(0, p['place'])
+        if rng.random() < p['wrong']:
+            late = rng.uniform(*p['by'])
+        out.append((way, late, fast, right)); last = way
+    return out
+
+
+def lay_out(D, facts, todo, mistakes=True):
+    """the plan as rows beside the notes"""
+    s = D.first + 2 * np.arange(len(D.N))
+    J = np.zeros((len(s), 4)); J[:, 3] = PATIENCE['grip']
+    for (way, late, fast, right), a, bend, z in zip(todo, facts['cuts'], facts['bends'], list(facts['cuts'][1:]) + [1e9]):
+        here, to = (s >= a) & (s < z), min(z, bend + 120)
+        J[here, 3] = PATIENCE[way]
+        J[here, 0] = (late * np.clip((s - a) / 10, 0, 1) * np.clip((bend + 4 - s) / 10, 0, 1))[here]      # in the bend they see it
+        for c, x in ((1, fast), (2, right)):
+            J[here, c] = (x * np.clip((s - a) / 20, 0, 1) * np.clip((to - s) / 20, 0, 1))[here]
+    return J
+
+
+def drive(P, facts, todo, **k):
+    D = P.drive(facts['cuts'], [x[0] for x in todo])
+    D.J, D.mind = lay_out(D, facts, todo), np.array([1., 0, 0])
+    return D, D.run(standing=True, **k)
+
+
+def find_facts(P):
+    """where the ways change, what each costs against the fastest there, and which do not go together. Takes a minute"""
+    import sys
+    os.environ['CAR'] = P.who; sys.path.insert(0, HERE + '/fight_school')
+    import whole as w
+    cuts, bends = [float(w.stretch(k)[0]) for k in range(len(w.BENDS))], [float(x[0][0]) for x in w.BENDS]
+    ends, unfit = cuts[1:] + [bends[-1] + 150], []
+    own = {n: D.run(standing=True) for n, D in P.drives.items()}
+    took = lambda o, a, b: np.interp(b, o[:, 1], o[:, 0]) - np.interp(a, o[:, 1], o[:, 0])
+    costs = {n: [took(o, a, b) for a, b in zip(cuts, ends)] for n, o in own.items()}
+    best = np.min(list(costs.values()), 0)
+    costs = {n: [float(x) for x in np.array(c) - best] for n, c in costs.items()}
+    for a, D in P.drives.items():
+        state = None
+        for k in range(1, len(cuts)):
+            D.run(end=cuts[k] - 20, standing=state is None, state=state); state = D.left
+            for b in P.drives:
+                if a == b:
+                    continue
+                z = ends[k] + 30
+                o = P.drive([28, cuts[k]], [a, b]).run(end=z, state=state)
+                at = np.arange(cuts[k], z - 2); y = lambda q: np.interp(at, q[:, 1], q[:, 5])
+                if o[-1, 1] < z - 2 or o[:, 20].any() or abs(y(o) - y(own[b])).max() > UNFIT:
+                    unfit.append((k, a, b))
+    facts = dict(cuts=cuts, bends=bends, costs=costs, unfit=unfit)
+    # how often each way goes wrong in each bend by small everyday errors alone: a driver knows such places
+    facts['risk'], rng = {}, np.random.default_rng(0)
+    for way in P.drives:
+        wrong = np.zeros(len(cuts))
+        for _ in range(TRIES):
+            o = drive(P, facts, [(way, *rng.normal(0, EVERYDAY)) for _ in cuts])[1]
+            for k, (a, z) in enumerate(zip(cuts, ends)):
+                q = o[(o[:, 1] >= a) & (o[:, 1] < z)]
+                wrong[k] += len(q) < 2 or (np.diff(q[:, 27]) > 0).any() or (q[:, 20] > .5).any()
+        facts['risk'][way] = [float(x) for x in wrong / TRIES]
+    return facts
+
+
+def facts_of(P):
+    f = '%s/fight_school/data/person_%s.pkl' % (HERE, P.who)
+    if not os.path.exists(f):
+        pickle.dump(find_facts(P), open(f, 'wb'))
+    return pickle.load(open(f, 'rb'))

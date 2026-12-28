@@ -129,6 +129,8 @@ var last_wall_impact_mps: float = 0.0
 var is_touching_wall: bool = false
 var _wall_cooldown: float = 0.0
 var _spark_particles: GPUParticles3D = null
+var _person_rng: RandomNumberGenerator = null
+var _person_id: StringName = &""
 var note_driver: NoteDriver = null          # set: this car is the new one (RealCar), and everything below that pushes it is asleep
 var _real_spin: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 var wheel_rub: PackedFloat32Array = PackedFloat32Array()   # for CarSenses, only the new car knows it
@@ -656,8 +658,14 @@ func _physics_process(delta: float) -> void:
 
 
 ## From now on the new physics drives this car, by these notes. Until setup() is called again.
-func become_real(notes: RoadNotes) -> void:
-	note_driver = NoteDriver.new(notes, track_query)
+## With `ways` it is somebody who chooses among them, bend by bend, and never drives twice the same.
+func become_real(notes: RoadNotes, ways: PractisedWays = null, person_id: StringName = &"") -> void:
+	var person: RoadPerson = null
+	if ways != null:
+		person = RoadPerson.new(ways)
+		person.make_plan(person_id, _get_person_rng())
+	_person_id = person_id
+	note_driver = NoteDriver.new(notes, track_query, person)
 	place_on_track(note_driver.at_m, note_driver.lat_m)
 	gravity_scale = 0.0
 	collision_layer = 0          # its barrier is NoteDriver's, and there is nobody else on the road
@@ -668,7 +676,19 @@ func become_real(notes: RoadNotes) -> void:
 	restart_real()
 
 
+func _get_person_rng() -> RandomNumberGenerator:
+	if _person_rng == null:
+		_person_rng = RandomNumberGenerator.new()
+		if WorldSim.persistence_enabled:       # tests and films always see the same drive
+			_person_rng.randomize()
+		else:
+			_person_rng.seed = 11
+	return _person_rng
+
+
 func restart_real() -> void:
+	if note_driver.person != null and note_driver.launched:     # another drive, other choices
+		note_driver.person.make_plan(_person_id, _get_person_rng())
 	note_driver.stand()
 	place_on_track(note_driver.at_m, note_driver.lat_m)
 	global_transform = _get_real_place()

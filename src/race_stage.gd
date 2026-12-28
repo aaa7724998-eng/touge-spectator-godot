@@ -7,8 +7,10 @@ const TEST_DRIVES: Array[Array] = [
 	["res://resources/notes/irohazaka_dh_ae86_way_fast.tres", "TEST_DRIVE_WAY_DRIFT", "AE86"],
 	["res://resources/notes/irohazaka_dh_ae86_way_hold.tres", "TEST_DRIVE_WAY_HOLD", "AE86"],
 	["res://resources/notes/irohazaka_dh_ae86_way_four.tres", "TEST_DRIVE_WAY_FOUR", "AE86"],
+	["res://resources/notes/irohazaka_dh_ae86_ways.tres", "TEST_DRIVE_WAY_FUJIWARA", "AE86", &"fujiwara"],
 	["res://resources/notes/irohazaka_dh_r32.tres", "TEST_DRIVE_WAY_GRIP", "GT-R"],
 	["res://resources/notes/irohazaka_dh_r32_way_power.tres", "TEST_DRIVE_WAY_POWER", "GT-R"],
+	["res://resources/notes/irohazaka_dh_r32_ways.tres", "TEST_DRIVE_WAY_NAKAZATO", "GT-R", &"nakazato"],
 ]
 
 var track_builder: TougeTrackBuilder = null
@@ -285,8 +287,9 @@ func start_race(
 
 
 ## The new physics, one car alone: Takumi's AE86 by the notes of this road. No race, no rules, nothing is remembered.
-func start_test_drive(notes_path: String) -> void:
-	var notes := load(notes_path) as RoadNotes
+func start_test_drive(notes_path: String, person_id: StringName = &"") -> void:
+	var ways := load(notes_path) as PractisedWays       # a person who chooses among them, or the notes of one way
+	var notes := ways.notes[0] if ways != null else load(notes_path) as RoadNotes
 	var driver := WorldSim.drivers[0]
 	for each in WorldSim.drivers:
 		if each.default_vehicle_id == notes.vehicle_id:
@@ -298,7 +301,7 @@ func start_test_drive(notes_path: String) -> void:
 	var spec := WorldSim.get_vehicle_by_id(notes.vehicle_id)
 	vehicle_a.setup(0, driver, spec, track_query)
 	vehicle_b.setup(1, driver, spec, track_query)
-	vehicle_a.become_real(notes)
+	vehicle_a.become_real(notes, ways, person_id)
 	vehicle_a.race_frozen = false
 	# The other one is needed by nobody here: out of sight and hearing, asleep.
 	vehicle_b.visible = false
@@ -320,7 +323,7 @@ func start_test_drive(notes_path: String) -> void:
 
 func _drive_way(way: int) -> void:
 	_test_way = way
-	start_test_drive(TEST_DRIVES[way][0])
+	start_test_drive(TEST_DRIVES[way][0], TEST_DRIVES[way][3] if TEST_DRIVES[way].size() > 3 else &"")
 	test_hud.show_way(way)
 
 
