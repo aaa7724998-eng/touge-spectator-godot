@@ -28,7 +28,7 @@ WEIGHT = np.array([6., .55, 8., 1., 0., 0., 0., 0., 1., 1., 1., .8, .1, 1.5, 8.]
 FRONT = .88
 # what counts as far off (speed, tail, turning, place, direction) and how much wheel and pedal that is worth
 OFF5, HAND2 = np.array([.6, .015, .25, .15, .03]), np.array([.02, .12])
-LAST = np.array([6., 0., 0., 0., .5, 6., 6., 2., 0., 0., 0., 0., 0., 0., 0.])
+LAST = np.array([6., 0., 0., 0., 1.5, 6., 6., 2., 0., 0., 0., 0., 0., 0., 0.])
 
 
 @nb.njit(cache=True)
@@ -38,9 +38,10 @@ def one(z, was, s, u, car, road, slope, width, want, row, r):
     x, y, h = road
     s, lat, xi, a, i, t = fo.place(z, x, y, h, s)
     v, had = np.sqrt(z[3] ** 2 + z[4] ** 2), np.arctan2(z[4], z[3])
-    pulls = want[8] < s <= want[9]           # the hand brake: from here to there, this hard. The foot then only listens to the front wheels
+    lever = want[10] if want[8] < s <= want[9] else want[19] if want[17] < s <= want[18] else 0.
+    pulls = lever > 0                        # the hand brake: from here to there, this hard. The foot then only listens to the front wheels
     slow = 1 - (min(z[6], z[7]) if pulls else min(z[6], z[7], z[8], z[9])) / max(v, 1.)          # a foot feels a wheel stop and comes up. Not when the rear spins: that is wanted
-    do = np.array([u[0], max(u[1], 0.), max(-u[1], 0.) * (1 - min(max((slow - fo.HOLDS) / fo.LETS_GO, 0.), 1.)), want[10] if pulls else 0., 0., 2.])
+    do = np.array([u[0], max(u[1], 0.), max(-u[1], 0.) * (1 - min(max((slow - fo.HOLDS) / fo.LETS_GO, 0.), 1.)), lever, 0., 2.])
     if z[29] <= 0:
         rpm, now = (z[8] + z[9]) / 2 * 60 / (2 * np.pi * p[29]) * p[26], int(z[28])
         if now > 1 and rpm * g[now - 1] < 6500 and u[1] < .3:
@@ -56,17 +57,20 @@ def one(z, was, s, u, car, road, slope, width, want, row, r):
     r[0] = max(max(abs(f), abs(b)) - room, 0.)
     ruled = min(max((s - want[1] + EASE) / EASE, 0.), max((want[2] + EASE - s) / EASE, 0.), 1.)
     r[1] = ruled * max(want[0] - row[18 if want[3] > 0 else 19], 0.) / max(want[0], 1.)
+    if want[16] != 0:                        # the next hairpin, the other way round
+        ruled = min(max((s - want[14] + EASE) / EASE, 0.), max((want[15] + EASE - s) / EASE, 0.), 1.)
+        r[1] += ruled * max(want[0] - row[18 if want[16] > 0 else 19], 0.) / max(want[0], 1.)
     r[2], r[3] = u[0] - was[0], u[1] - was[1]
     beta = np.arctan2(z[4], z[3])
     r[4], r[5], r[6], r[7] = lat - want[4], turned + beta - want[5], beta, z[5]
     pull = want[6]
     if pull > 0:                             # LINE: place, tail and speed along the road
-        q = want[14:].reshape((3, -1))
+        q = want[20:].reshape((3, -1))
         l = q[:, i] + t * (q[:, i + 1] - q[:, i])
-        r[8], r[9], r[10] = pull * .06 * (lat - l[0]), pull * 1.0 * (beta - l[1]), pull * .2 * (v - l[2])
+        r[8], r[9], r[10] = pull * .3 * (lat - l[0]), pull * 1.0 * (beta - l[1]), pull * .06 * (v - l[2])
     else:
         r[8:11] = 0.
-    r[12] = (beta - had) * 120 if want[1] + EASE < s < want[2] else 0.
+    r[12] = (beta - had) * 120 if want[1] + EASE < s < want[2] or want[14] + EASE < s < want[15] else 0.
     r[13] = max(u[1], 0.) if s < want[7] else 0.
     r[14] = max(want[13] - beta * want[3], 0.) if want[11] < s < want[12] else 0.
     r[11] = max(max(row[16], row[17]) - FRONT, 0.)
@@ -105,7 +109,7 @@ def go(z0, was0, s0, U, Z, K, dU, far, car, road, slope, width, want, off, last)
         beta = np.arctan2(z[4], z[3])
         if not lost and (abs(beta) > 1.4 or z[3] < 3 or r[0] > 1.0 or J != J):
             lost = True
-            J += 100 + (T - k)
+            J += 1e5 + (T - k)               # never worth it, however hard something pulls (it once was: 100)
         was = u
         log[k] = np.array([z[30], s, np.sqrt(z[3] ** 2 + z[4] ** 2), beta, r[4] + want[4], z[24], u[1], z[28], max(row[16], row[17]), row[18], row[19], r[0] - SOFT if r[0] > 0 else -9.])
     at[T, :N - 2], at[T, N - 2:] = z[OFF], was
@@ -180,8 +184,9 @@ def back(F, Q, base, end, U, mu, car):
 
 
 class Bend:
-    def __init__(self, start=FROM, seconds=SECONDS):
-        self.start = start
+    def __init__(self, start=FROM, seconds=SECONDS, bends=((A, B),), to=TO):
+        self.start, self.bends, self.to = start, bends, to
+        self.lever2 = np.zeros(3)            # the hand brake for the second bend: from, to, how hard
         lap = pickle.load(open(NOTES, 'rb'))
         self.r = dr.Road('irohazaka_dh', 0., 1e6)
         F = self.F = fo.Drive(lap, self.r, *dr.ae86()); F.learn()
@@ -212,9 +217,11 @@ class Bend:
         s = 2. * np.arange(len(self.r.h))
         self.line, self.pull = np.array([np.interp(s, at, X[j]) for j in (3, 1, 0)]), pull
 
-    def set(self, least, begins=A, ends=B):
-        i = int((begins + ends) / 4)
-        self.want = np.array([least, begins, ends, np.sign(self.r.h[i + 5] - self.r.h[i - 5]), *self.end, self.pull, *self.way_in, *self.line.ravel()])
+    def set(self, least, begins=None):
+        begins, ends = begins or self.bends[0][0], self.bends[0][1]
+        side = lambda a, b: np.sign(self.r.h[int((a + b) / 4) + 5] - self.r.h[int((a + b) / 4) - 5])
+        two = (*self.bends[1], side(*self.bends[1])) if len(self.bends) > 1 else (0., 0., 0.)
+        self.want = np.array([least, begins, ends, side(begins, ends), *self.end, self.pull, *self.way_in, *two, *self.lever2, *self.line.ravel()])
         self.on = self.F.car, self.F.road, self.r.slope, self.r.width, self.want
 
     def run(self, way, off=np.zeros(6)):
@@ -261,11 +268,17 @@ class Bend:
         return H[:N, :N], g[:N]
 
 
-def tell(name, L):
-    L = L[L[:, 1] < TO] if L[-1, 1] > TO else L
-    q = (L[:, 1] > A) & (L[:, 1] < B)
-    print('%-22s %.2f s to %.0f m, there %.1f km/h | slowest %.1f km/h | tail out %.0f deg at most, %.0f in the middle | outer rear past 100 %%: %.0f %% of the bend | countersteer %.0f deg | room %.2f m' % (
-        name, L[-1, 0] - L[0, 0], L[-1, 1], L[-1, 2] * 3.6, L[:, 2].min() * 3.6, np.degrees(-L[:, 3].min()), np.degrees(-np.median(L[q, 3])), 100 * (L[q, 9] > 1).mean(), np.degrees(-L[q, 5].min()), KEEP - max(L[:, 11].max(), 0)), flush=True)
+def tell(name, L, b=None):
+    bends, to = (b.bends, b.to) if b else (((A, B),), TO)
+    L = L[L[:, 1] < to] if L[-1, 1] > to else L
+    print('%-22s %.2f s to %.0f m, there %.1f km/h | slowest %.1f km/h | room %.2f m' % (name, L[-1, 0] - L[0, 0], L[-1, 1], L[-1, 2] * 3.6, L[:, 2].min() * 3.6, KEEP - max(L[:, 11].max(), 0)), end='')
+    for a, e in bends:
+        q = (L[:, 1] > a) & (L[:, 1] < e)
+        if q.any():
+            side = -1 if b is None or b.r.h[int((a + e) / 4) + 5] > b.r.h[int((a + e) / 4) - 5] else 1      # tail out is minus in a right-hander
+            print(' | tail out %.0f deg at most, %.0f in the middle, outer rear past 100 %%: %.0f %% of the bend, countersteer %.0f' % (
+                np.degrees((side * L[q, 3]).max()), np.degrees(np.median(side * L[q, 3])), 100 * (L[q, 9 if side < 0 else 10] > 1).mean(), np.degrees((side * L[q, 5]).max())), end='')
+    print(flush=True)
 
 
 def into_notes(lap, b, way):
@@ -279,7 +292,7 @@ def into_notes(lap, b, way):
     v = np.hypot(S[:, 3], S[:, 4])
     rows = np.c_[v, np.arctan2(S[:, 4], S[:, 3]), S[:, 5], place, S[:, 18:22], S[:, 28 + 7:28 + 15] / 40]
     slips = np.c_[S[:, 6:10] / v[:, None] - 1, S[:, 22:24]]
-    first, last = int(np.ceil((at[0] - lap['at'][0]) / 2)), int((min(at[-1], TO) - lap['at'][0]) / 2)
+    first, last = int(np.ceil((at[0] - lap['at'][0]) / 2)), int((min(at[-1], b.to) - lap['at'][0]) / 2)
     for i in range(first, last + 1):
         s = lap['at'][0] + 2 * i
         X[:, i] = [np.interp(s, at, rows[:, j]) for j in range(rows.shape[1])]
@@ -288,7 +301,7 @@ def into_notes(lap, b, way):
         q = (at > s - 2) & (at <= s)         # the feet: what they did on the way here, as the driver reads it
         foot = U[q, 1].mean() if q.any() else np.interp(s, at, U[:, 1])
         W[1:4, i] = max(foot, 0.), max(-foot, 0.), 0.
-        W[3, i] = b.way_in[3] if b.way_in[1] < s <= b.way_in[2] else 0.
+        W[3, i] = b.way_in[3] if b.way_in[1] < s <= b.way_in[2] else b.lever2[2] if b.lever2[0] < s <= b.lever2[1] else 0.
         gear[i] = L[np.argmin(abs(at - s)), 7]
     t[first:last + 1] = t[first] + np.interp(lap['at'][0] + 2. * np.arange(first, last + 1), at, L[:, 0]) - np.interp(lap['at'][0] + 2. * first, at, L[:, 0])
     t[last + 1:] += t[last] - lap['t'][last]
@@ -346,7 +359,7 @@ def answers(b, way, D):
         S[3, 1], S[4, 1] = -z[4], z[3]
         S[5, 2], S[0, 3], S[1, 3], S[2, 4] = 1, -np.sin(h), np.cos(h), 1
         out[k] = K @ S
-    for i in np.flatnonzero((grid >= at[0] + 1) & (grid <= min(at[-1], TO) - 4)):
+    for i in np.flatnonzero((grid >= at[0] + 1) & (grid <= min(at[-1], b.to) - 4)):
         q = abs(at - grid[i]) <= 2
         D.K[i] = out[q].mean(0)
     return out
@@ -384,38 +397,41 @@ def piece(lap, a, b):
 
 def nudged(b, lap, way, off=((1, 0, 0, 0, 0), (0, 0, 0, .3, 0), (0, .05, 0, 0, 0), (0, 0, .15, 0, 0))):
     """The driver of the game with the drift in his notes: undisturbed, then a little off (1 m/s, 0.3 m, 3 degrees, turning) every 10 m"""
-    D = fo.Drive(piece(into_notes(lap, b, way), 560, 1000), b.r, *dr.ae86()); D.learn(); answers(b, way, D); practise(D, a=b.start)
-    o = D.run(0, end=960.)
-    q, f = (o[:, 1] > A) & (o[:, 1] < B), lambda s: np.interp(s, o[:, 1], o[:, 0])
-    print('   as driven by the notes: %.2f s from %d to %d m, outer rear past 100 %%: %.0f %% of the bend, tail out %.0f deg at most, barrier %d ticks' % (
-        f(TO) - f(FROM), FROM, TO, 100 * (o[q, 18] > 1).mean(), np.degrees(-o[:, 3].min()), (o[:, 20] > 0).sum()))
+    a, to = int(b.bends[0][0]), int(b.to)
+    D = fo.Drive(piece(into_notes(lap, b, way), a - 152, to + 190), b.r, *dr.ae86()); D.learn(); answers(b, way, D); practise(D, a=b.start, b=b.to)
+    o = D.run(0, end=to + 150.)
+    f = lambda s: np.interp(s, o[:, 1], o[:, 0])
+    print('   as driven by the notes: %.2f s from %d to %d m, barrier %d ticks' % (f(to) - f(a - 52), a - 52, to, (o[:, 20] > 0).sum()))
+    for A_, B_ in b.bends:
+        q = (o[:, 1] > A_) & (o[:, 1] < B_); right = b.r.h[int((A_ + B_) / 4) + 5] > b.r.h[int((A_ + B_) / 4) - 5]
+        print('   the bend at %d m: outer rear past 100 %%: %.0f %% of it, tail out %.0f deg at most' % (A_, 100 * (o[q, 18 if right else 19] > 1).mean(), np.degrees(((-1 if right else 1) * o[q, 3]).max())))
     lost = wall = n = 0
-    for s in range(640, 800, 10):
+    for s in range(a - 72, to - 10, 10):
         for p in off:
             for sign in (1, -1):
-                k = D.run((s - 560) // 2, end=950., off=np.array(p, float) * sign)
-                n += 1; wall += (k[:, 20] > 0).any(); lost += k[-1, 1] < 948 or np.degrees(abs(k[:, 3]).max()) > 45
+                k = D.run((s - a + 152) // 2, end=to + 140., off=np.array(p, float) * sign)
+                n += 1; wall += (k[:, 20] > 0).any(); lost += k[-1, 1] < to + 138 or np.degrees(abs(k[:, 3]).max()) > 45
     print('   nudged %d times: lost %d, at the barrier %d' % (n, lost, wall), flush=True)
 
 
 if __name__ == '__main__':
     args = sys.argv[1:]
     old = pickle.load(open(D + args[0] + '.pkl', 'rb')) if args else dict(least=0.)
-    b, lap = Bend(old.get('start', FROM), old.get('seconds', SECONDS)), pickle.load(open(NOTES, 'rb'))
+    b, lap = Bend(old.get('start', FROM), old.get('seconds', SECONDS), old.get('bends', ((A, B),)), old.get('to', TO)), pickle.load(open(NOTES, 'rb'))
     T = len(b.U)
     old.setdefault('U', b.U)
     U = old['U']
-    b.way_in = np.array(old.get('way_in', np.zeros(7)), float); b.set(old['least'], old.get('begins', A))
+    b.way_in, b.lever2 = np.array(old.get('way_in', np.zeros(7)), float), np.array(old.get('lever2', np.zeros(3)), float); b.set(old['least'], old.get('begins'))
     way = U, np.zeros((T + 1, N)), np.zeros((T, M, N))
     if len(args) > 2:
         way = U, b.run(way)[1], way[2]
-        way = firm(b, way); b.set(float(args[1]), old.get('begins', A)); way = b.better(way, float(args[2]), True)
-        pickle.dump(dict(U=b.run(way)[2], least=float(args[1]), begins=b.want[1], way_in=b.way_in, start=b.start, seconds=len(b.U) / 120), open(D + args[3] + '.pkl', 'wb'))
-    J, Z, U, L, _, _ = b.run(way); tell(args[0] if args else 'notes', L)
+        way = firm(b, way); b.set(float(args[1]), old.get('begins')); way = b.better(way, float(args[2]), True)
+        pickle.dump(dict(U=b.run(way)[2], least=float(args[1]), begins=b.want[1], way_in=b.way_in, start=b.start, seconds=len(b.U) / 120, bends=b.bends, to=b.to, lever2=b.lever2), open(D + args[3] + '.pkl', 'wb'))
+    J, Z, U, L, _, _ = b.run(way); tell(args[0] if args else 'notes', L, b)
     nudged(b, lap, (U, Z, way[2]))
     if args and len(args) == 1:
         new = into_notes(lap, b, (U, Z, way[2]))
-        G = fo.Drive(new, b.r, *dr.ae86()); G.learn(); answers(b, (U, Z, way[2]), G); practise(G, a=b.start)
+        G = fo.Drive(new, b.r, *dr.ae86()); G.learn(); answers(b, (U, Z, way[2]), G); practise(G, a=b.start, b=b.to)
         new['U'][0], new['U'][1], new['U'][2] = G.N[:, 5], G.N[:, 6], G.N[:, 7]
         out = NOTES.replace('0.85_1.1', args[0])
         pickle.dump(dict(new, K=G.K), open(out, 'wb')); print(out)

@@ -127,3 +127,20 @@ Not told, but led there: all began at 130 km/h at 620 m, the search was often pu
 - So: out early, back early (`rally.py catch`: in like one, round like another): from 9.48 to 9.00 s (620 to 790 m; grip 8.94). It gives up the higher speed again
 - 42 degrees at the way in can be worked out, but the driver of the game spins: not kept
 - Three starts of four ended within .01 s of each other. That is a sign, not a proof
+
+## Two hairpins, one after the other (step 3 of 4, `link.py`; waiting for the owner to look)
+The owner chose `way_in_fast` (out early, back early) to build on. Irohazaka: right-hander at 4226 m, 34 m, left-hander at 4306 m, and the grip lap brakes for the next
+one at 4366 m. In the game, notes `irohazaka_dh_ae86_link*.tres`:
+
+| | 4150 to 4360 m | first bend (from 4236) | between (from 4264) | second (from 4316) | the whole road | tail | nudged 160 times |
+|---|---|---|---|---|---|---|---|
+| grip | 13.25 s | 2.20 | 3.53 | 3.08 | 256.57 s | | |
+| `link_4226` | 13.43 s | 2.29 | 3.60 | 3.03 | 256.79 s | 10, then 10 | lost 0, barrier 6 |
+| `link_4226_wide` | 13.89 s | 2.48 | 3.89 | 3.08 | 257.23 s | 15, then 22 | lost 4, barrier 4 |
+
+- The swing out of the first bend is NOT the way into the second here: the tail comes back to 0 for some 15 m, gas, brake, hand brake, out again. 34 m are
+  enough for that and nobody told them to do otherwise. For a swing straight across look at 4004 / 4050 m, where only 6 m lie between
+- What made it quick: the known bend copied into both (`copy`), good halves joined (`join`), then shaken (`on`). Blind shaking alone was stuck at 13.8 s
+- A pull towards a line could cost more than losing the car (100), so spinning was the cheaper way out and many tries were thrown away. Now 1e5
+- The end has to be where the next bend begins, at its place and heading: with a straight behind it they left 15 km/h too fast and lost .6 s in the next hairpin
+- Three starts ended at 13.33 to 13.39 s (computed)
