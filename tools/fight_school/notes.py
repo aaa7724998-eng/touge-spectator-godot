@@ -1,5 +1,5 @@
 """The notes of one driver for a whole road, for the game: the fastest lap, and what hands and feet do when the car is a little off it.
-notes.py ROAD FRONT REAR [CLEAR [CAR]]    -> data/notes/ROAD_FRONT_REAR.pkl (CAR: ae86, r32). No hand brake: the quickest way holds it half on with the
+notes.py ROAD FRONT REAR [CLEAR [CAR [FROM TO ...]]]    -> data/notes/ROAD_FRONT_REAR.pkl (CAR: ae86, r32; FROM TO: only these pieces, joined into the lap that is there). No hand brake: the quickest way holds it half on with the
 foot on the gas all through a bend, which no driver does. FRONT, REAR: how hard the tires may work at most, 1 is where they hold best.
 A lap that uses all of it cannot be followed: past 1 a wheel locks at once, and nothing is left to put a small mistake right. At .85
 a front tire still holds 98 %. CLEAR: metres kept to the barrier.
@@ -14,6 +14,7 @@ D = os.path.dirname(os.path.abspath(__file__)) + '/data/notes/'
 GRID, STEP, START = 28.0, 2.0, 3.0      # metres where the car stands, metres, m/s: the slowest the search can start with
 LONG, LAP = 800.0, 300.0
 CAR = sys.argv[5] if len(sys.argv) > 5 else 'ae86'
+TRIES = 500 if CAR == 'ae86' else 1000        # turbos and a second driven axle take longer to find
 
 
 def ask(name, s):
@@ -86,7 +87,7 @@ def piece(job):
     gear, clutch = pick(q, fast, a == GRID)
     out, best = slow, None
     for i in range(6):
-        new = bl.solve(q, (out['X'], out['U']), gear, clutch, step=STEP, clear=clear, start=first, tries=500, calm=1e-3, hand_brake=False, full=full)
+        new = bl.solve(q, (out['X'], out['U']), gear, clutch, step=STEP, clear=clear, start=first, tries=TRIES, calm=1e-3, hand_brake=False, full=full)
         wrong = misfits(q, new, gear, a == GRID)
         print('%s %s, %4.0f to %4.0f m, round %d: %s, %.2f s, %d m in the wrong gear | %d tries, %.0f s' % (name, full, a, b, i, 'ok' if new['ok'] else new['why'], new['t'][-1], wrong * STEP, new['tries'], time.time() - t0), flush=True)
         if new['ok'] and (best is None or wrong < best['wrong']):
@@ -102,14 +103,16 @@ def piece(job):
             gear, clutch = pick(q, fast, a == GRID)
     out = best or dict(new, wrong=wrong)
     out['ok'] = out['ok'] and out['wrong'] <= 5
+    if os.environ.get('PIECES'):
+        pickle.dump(dict(out, at=s), open('%s/%s_%d_%d.pkl' % (os.environ['PIECES'], CAR, a, b), 'wb'))
     return dict(out, at=s)
 
 
-def join(parts, curv):
+def join(parts, curv, after=100, before=60):
     """from piece to piece where they agree best, 100 m after one begins and 60 before the other ends at least"""
     out = {k: parts[0][k] for k in ('X', 'U', 'gear', 'clutch', 'at')}
     for p in parts[1:]:
-        both = np.arange(p['at'][0] + 100, min(out['at'][-1], p['at'][-1]) - 60, STEP)
+        both = np.arange(p['at'][0] + (0 if 'old' in p else after), min(out['at'][-1] - before, p['at'][-1]) + 1, STEP)
         i, j = np.searchsorted(out['at'], both), np.searchsorted(p['at'], both)
         unit = np.array([.5, .02, .05, .2, .02])[:, None]
         far = (((out['X'][:5, i] - p['X'][:5, j]) / unit) ** 2).sum(0) + (np.abs(out['U'][:1, i] - p['U'][:1, j]) / .02).sum(0) + 100 * (out['gear'][i] != p['gear'][j])
@@ -125,9 +128,22 @@ if __name__ == '__main__':
     name, full, clear = sys.argv[1], (float(sys.argv[2]), float(sys.argv[3])), float(sys.argv[4]) if len(sys.argv) > 4 else .2
     end = dr.Road(name, 0.0, 1e6).length
     starts = np.arange(GRID, end - LAP - 60, LONG - LAP)
+    again, name_of = [float(x) for x in sys.argv[6:]], D + ('' if CAR == 'ae86' else CAR + '_') + '%s_%g_%g.pkl' % (name, *full)
+    pairs = list(zip(again[::2], again[1::2])) or [(a, min(a + LONG, end // 2 * 2)) for a in starts]
     with Pool(int(os.environ.get('JOBS', '4'))) as pool:
-        parts = pool.map(piece, [(name, full, clear, a, min(a + LONG, end // 2 * 2)) for a in starts], 1)
+        parts = pool.map(piece, [(name, full, clear, a, b) for a, b in pairs], 1)
     os.makedirs(D, exist_ok=True)
+    if again:                       # what lies between them comes from the lap that is there
+        old, mixed = pickle.load(open(name_of, 'rb')), []
+        cut = lambda a, b: dict({k: old[k][..., (old['at'] >= a) & (old['at'] <= b)] for k in ('X', 'U', 'gear', 'clutch', 'at')}, old=1)
+        for i, p in enumerate(parts):
+            if mixed and p['at'][0] > mixed[-1]['at'][-1] - LAP / 3:
+                mixed.append(cut(mixed[-1]['at'][-1] - LAP / 2, p['at'][0] + LAP / 3 + 60))
+            elif not mixed and p['at'][0] > GRID:
+                mixed.append(cut(GRID, p['at'][0] + LAP / 3 + 60))
+            mixed.append(p)
+        mixed.append(cut(mixed[-1]['at'][-1] - LAP / 2, 1e9))
+        parts, good = mixed, parts
     out = dict(join(parts, lambda s: dr.Road(name, 0.0, 1e6).get('curv', s)), road=name, full=full, clear=clear)
-    pickle.dump(out, open(D + ('' if CAR == 'ae86' else CAR + '_') + '%s_%g_%g.pkl' % (name, *full), 'wb'))
-    print('%.1f s, %.0f..%.0f km/h, angle most %.1f, all pieces ok: %s' % (out['t'][-1], out['X'][0, 30:].min() * 3.6, out['X'][0].max() * 3.6, np.degrees(abs(out['X'][1])).max(), all(p['ok'] for p in parts)))
+    pickle.dump(out, open(name_of, 'wb'))
+    print('%.1f s, %.0f..%.0f km/h, angle most %.1f, all pieces ok: %s' % (out['t'][-1], out['X'][0, 30:].min() * 3.6, out['X'][0].max() * 3.6, np.degrees(abs(out['X'][1])).max(), all(p['ok'] for p in (good if again else parts))))

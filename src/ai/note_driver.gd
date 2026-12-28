@@ -8,7 +8,6 @@ extends RefCounted
 const SUBSTEPS: int = 8
 const MOST_WHEEL: float = 0.12
 const MOST_PEDAL: float = 0.5
-const GRABS_RAD: float = 0.10              # between the front wheels and the way they go: there they hold best, further only makes them push
 const SHIFT_S: float = 0.2
 const LAUNCH_RPM: float = 4500.0
 const LAUNCH_SLIP: float = 1.0             # m/s the rear wheels may be too fast off the line
@@ -79,8 +78,11 @@ func tick(delta: float) -> void:
 		pedal_more -= off * lerpf(notes.answers[a + 5], notes.answers[b + 5], t)
 	var steer_noted := lerpf(_get_row(i, 5), _get_row(next, 5), t)
 	var goes := atan2(z[RealCar.ACROSS] + car.front_m * z[RealCar.TURNING], maxf(z[RealCar.AHEAD], 3.0))
-	var steer := clampf(steer_noted + clampf(wheel_more, -MOST_WHEEL, MOST_WHEEL), minf(goes - GRABS_RAD, steer_noted), maxf(goes + GRABS_RAD, steer_noted))
+	var want := steer_noted + clampf(wheel_more, -MOST_WHEEL, MOST_WHEEL)
+	var steer := clampf(want, minf(goes - car.grabs_rad, steer_noted), maxf(goes + car.grabs_rad, steer_noted))
 	pedal_more = clampf(pedal_more, -MOST_PEDAL, MOST_PEDAL)
+	if (want - steer) * z[RealCar.TURNING] > 0.0:      # the nose does not take what the hands want: lift, the weight goes forward
+		pedal_more -= car.nose_lift * absf(want - steer)
 	# The feet: what the notes say for the next 2 m. More speed is first less brake, then more gas; less the other way round.
 	var gas := _get_row(next, 6)
 	var brake := _get_row(next, 7)

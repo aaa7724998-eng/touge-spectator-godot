@@ -48,7 +48,7 @@ def numbers(m, engine):
             s["straight"], s["k_pitch"], s["c_pitch"], s["i_pitch"], s["k_roll"], s["c_roll"], s["i_roll"], s["arm"],
             s["front_share"], s["centre_f"], s["centre_r"], engine["torque"], engine["idle"], engine["red"], engine["final"], t["cap"], t["low"], t["radius"], t["tread"], m.get("air", 20.0),
             engine.get("shift", 8150.0), engine.get("clutch", CLUTCH_NM), m.get("drag", .42), engine.get("kgm2", ENGINE_KGM2),
-            m.get("front_nm", 0.0), engine.get("blown_from", 0.0), *m.get("box", (2.0, 2.1, .8)), *m.get("hands", (1.128, 7000., 7800., 7000.))]
+            m.get("front_nm", 0.0), engine.get("blown_from", 0.0), *m.get("box", (2.0, 2.1, .8)), *m.get("hands", (1.128, 7000., 7800., 7000., .10, 0.))]
     return np.array(keys, dtype=float), np.array(engine["gears"], dtype=float), np.array(engine["curve"], dtype=float)
 
 

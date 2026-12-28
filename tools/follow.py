@@ -17,7 +17,7 @@ HOLDS, LETS_GO = .10, .08                     # a wheel this much slower (faster
 #                                               so much later it is up. A driver feels a wheel lock or spin
 HAND = np.array([.02, .04])                   # and how much wheel (rad at the front wheels) and pedal is worth it
 MOST = np.array([.12, .5])                    # more than this they never add
-GRABS = .10                                    # rad between the front wheels and the way they go: there they hold best, and turning the wheel further
+# 'hands' of a car, last but one (test_car.numbers; .10 for an AE86): rad between the front wheels and the way they go: there they hold best, and turning the wheel further
 #                                               only makes them push
 SHIFT_S = .2     # the gears go by the car's own revs (test_car.numbers, 'hands': 7000 7800 7000 for an AE86): up when the notes say so and the engine turns this fast; up whatever
 #                                               they say, it gives nothing more; down only when the lower gear does not turn faster than this
@@ -57,9 +57,15 @@ def hands(z, s, lat, xi, N, K, first, du, p):
         for b in range(5):
             more[a] -= k[a, b] * e[b]
         more[a] = min(max(more[a], -MOST[a]), MOST[a])
+    # The wheel first. Further than where the front wheels hold best it only makes them push
+    goes = np.arctan2(z[4] + p[41] * z[5], max(z[3], 3.0))
+    want = n[5] + more[0]
+    steer = min(max(want, min(goes - p[45], n[5])), max(goes + p[45], n[5]))
     # the feet: what the notes say for the next 2 m. More speed is first less brake, then more gas; less the other way round
     j = min(i + 1, len(N) - 1)
     gas, brake, d = N[j, 6], N[j, 7], more[1] + du[1]
+    if (want - steer) * z[5] > 0:          # the nose does not take what the hands want: lift, the weight goes forward
+        d -= p[46] * abs(want - steer)
     if d > 0:
         brake, d = max(brake - d, 0.0), max(d - brake, 0.0)
         gas = min(gas + d, 1.0)
@@ -71,9 +77,7 @@ def hands(z, s, lat, xi, N, K, first, du, p):
     spins = max(w[2], w[3]) - max(n[12], HOLDS)
     brake *= 1 - min(max(locks / LETS_GO, 0.0), 1.0)
     gas *= 1 - min(max(spins / LETS_GO, 0.0), 1.0)
-    goes = np.arctan2(z[4] + p[41] * z[5], max(z[3], 3.0))
-    steer = min(max(n[5] + more[0], min(goes - GRABS, n[5])), max(goes + GRABS, n[5])) + du[0]
-    out = np.array([steer, gas, brake, N[j, 8], 0.0, 2.0])
+    out = np.array([steer + du[0], gas, brake, N[j, 8], 0.0, 2.0])
     return out, int(N[j, 9]), n
 
 
@@ -175,7 +179,8 @@ class Drive:
 
     def answer(self):
         A, B, n = self.A, self.B, len(self.N)
-        Q, R = np.diag(1 / OFF ** 2), np.diag(1 / HAND ** 2)
+        own = self.m.get('foot', (OFF[0], HAND[1]))            # a heavy car with turbos needs a foot that does more
+        Q, R = np.diag(1 / np.r_[own[0], OFF[1:]] ** 2), np.diag(1 / np.r_[HAND[0], own[1]] ** 2)
         P, K = Q * 5, self.K * 0
         for i in range(n - 3, -1, -1):
             K[i] = np.linalg.solve(R + B[i].T @ P @ B[i], B[i].T @ P @ A[i])

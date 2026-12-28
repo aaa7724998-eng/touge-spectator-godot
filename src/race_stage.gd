@@ -7,6 +7,7 @@ const TEST_DRIVES: Array[Array] = [
 	["res://resources/notes/irohazaka_dh_ae86_way_fast.tres", "TEST_DRIVE_WAY_DRIFT"],
 	["res://resources/notes/irohazaka_dh_ae86_way_hold.tres", "TEST_DRIVE_WAY_HOLD"],
 	["res://resources/notes/irohazaka_dh_ae86_way_four.tres", "TEST_DRIVE_WAY_FOUR"],
+	["res://resources/notes/irohazaka_dh_r32.tres", "TEST_DRIVE_GTR"],
 ]
 
 var track_builder: TougeTrackBuilder = null

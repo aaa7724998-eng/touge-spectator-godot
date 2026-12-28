@@ -31,6 +31,6 @@ def engine(factory=False):
 def put_on(m, people_kg=60.0):
     m.update(mass=1430.0 + people_kg, wheelbase=2.615, track_f=1.480, track_r=1.480, front_weight=0.59, cg=0.52, front_drive=0.0, downforce=0.0,
              inertia=1.78, roll=0.57, lsd=0.50, brake=17700.0, bias=0.76, drag=.48, front_nm=600.0,
-             half=(0.88, 2.27), box=(1.90, 2.60, .86), hands=(1.072, 6900., 7600., 6900.))
+             half=(0.88, 2.27), box=(1.90, 2.60, .86), hands=(1.072, 6900., 8100., 6900., .115, 12.), foot=(.6, .18))
     m["springs"] = dict(front=33000.0, rear=24000.0, bars=22000.0, centre_f=0.06, centre_r=0.10, nod_inertia=1.75, lean_inertia=0.31)
     return tire.put_on(m, "225/50R16", 92)

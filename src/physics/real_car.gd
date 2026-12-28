@@ -58,7 +58,7 @@ const RUB: float = 0.9
 const WALL_BACK: float = 0.15
 
 ## What the notes of the AE86 do not say: they were written before there was another car. Places 34 on in `p` of tools/test_car.py
-const OF_AE86: Array[float] = [0.42, ENGINE_KGM2, 0.0, 0.0, 2.0, 2.1, 0.8, 1.128, 7000.0, 7800.0, 7000.0]
+const OF_AE86: Array[float] = [0.42, ENGINE_KGM2, 0.0, 0.0, 2.0, 2.1, 0.8, 1.128, 7000.0, 7800.0, 7000.0, 0.10, 0.0]
 
 ## What is where in `z`, the same places as in test_car.py
 enum {
@@ -74,6 +74,8 @@ var gears: PackedFloat64Array
 var curve_x: PackedFloat64Array
 var curve_y: PackedFloat64Array
 var front_m: float                         # how far the front wheels are ahead of the middle of the car
+var grabs_rad: float                       # between the front wheels and the way they go: there they hold best, further only makes them push
+var nose_lift: float                       # so much less gas for every rad the hands want and the nose does not take
 var half_width: float
 var tail_m: float                          # from the middle to the end of the car
 var up_from_rpm: float
@@ -87,6 +89,8 @@ func _init(p: PackedFloat64Array, p_gears: PackedFloat64Array, p_curve_x: Packed
 	for i in range(_p.size() - 34, OF_AE86.size()):
 		_p.append(OF_AE86[i])
 	front_m = _p[41]
+	grabs_rad = _p[45]
+	nose_lift = _p[46]
 	half_width = _p[40] + 0.02
 	tail_m = _p[39]
 	up_from_rpm = _p[42]
