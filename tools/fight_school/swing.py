@@ -3,7 +3,8 @@ second in one go, thrown by the weight of the car, without the hand brake; and t
 swing.py swing STYLE NEW TAIL TAIL FROM TO HARD HARD BRAKING SEED SECONDS    from data/whole/STYLE_4008.pkl to data/whole/NEW.pkl
   tail out in the first and the second, the sweep from and to (metres), the hand brake before the first and the second (x what it was), front tires at most while braking
 swing.py later OLD NEW BRAKING LEAST FRONT SEED SECONDS    goes on from it: brakes later
-swing.py fresh STYLE NEW METRE TAIL TAIL FROM TO PULL_AT LET_GO_AT HARD SEED SECONDS    from the grip drive"""
+swing.py fresh STYLE NEW METRE TAIL TAIL FROM TO PULL_AT LET_GO_AT HARD SEED SECONDS    from the grip drive
+swing.py one STYLE NEW METRE TAIL HARD SEED SECONDS    the same for a hairpin by itself"""
 import pickle, sys, time
 import numpy as np
 import drift as d, whole as w
@@ -91,15 +92,19 @@ def later(old, new, braking, least, front, seed, seconds):
 def fresh(style, new, metre, tail1, tail2, a, z, pull_at, let_at, hard, seed, seconds):
     """from the grip drive, its line and its late brakes; only the tail is let out, a little at a time"""
     end, rng = time.time() + seconds, np.random.default_rng(int(seed))
-    K = next(k for k, x in enumerate(w.BENDS) if x[0][0] == metre); (x1, y1), (x2, y2) = w.BENDS[K]
+    K = next(k for k, x in enumerate(w.BENDS) if x[0][0] == metre); (x1, y1), (x2, y2) = w.BENDS[K][0], w.BENDS[K][-1]
+    two = len(w.BENDS[K]) > 1
     b, least = w.make(style, K); least = min(least, 1.3) if style == 'fast' else least
     front = b.front; b.front, b.braking = 1.15, 1.15; b.set(0.)
     way = b.U, b.run((b.U, *w.none(b.U)))[1], w.none(b.U)[1]
     w.tell('grip', b, way); show(b, way)
     L = b.run(way)[3]; at = np.arange(b.start, L[-1, 1] - 3, 1.)
     own = [np.interp(at, L[:, 1], L[:, c]) for c in (2, 3, 4)]
-    want = -b.want[3] * np.interp(at, [x1 - 10, x1 + 4, a, z, y2 - 20, y2], np.radians([0, tail1, tail1 * .8, -tail2, -tail2 * .7, -2.]))
-    e = ((at > x1 - 10) & (at < y2)) * 1.
+    if two:
+        want = -b.want[3] * np.interp(at, [x1 - 10, x1 + 4, a, z, y2 - 20, y2], np.radians([0, tail1, tail1 * .8, -tail2, -tail2 * .7, -2.]))
+    else:                                    # one bend: out until A, back at Z
+        want = -b.want[3] * np.interp(at, [x1 - 10, x1 + 4, a, z], np.radians([0, tail1, tail1 * .6, 1.]))
+    e = ((at > x1 - 10) & (at < (y2 if two else z))) * 1.
 
     def use(n):
         w.lever(b, np.array([0., pull_at, let_at, hard * n, 0., 0., 0.]), np.zeros(3)); b.front = 1.15 + n * (front - 1.15); b.set(least * min(1., .3 + .7 * n))
@@ -117,6 +122,12 @@ def open_(name):
     b.front, b.front_least, b.still, b.end_mps = o['four']; b.braking, b.end = o['braking'], (w.lap(b.to, 3), w.lap(b.to, 4))
     w.lever(b, np.array(o['way_in'], float), np.array(o['lever2'], float)); b.set(o['least'])
     return b, (o['U'], b.run((o['U'], *w.none(o['U'])))[1], w.none(o['U'])[1])
+
+
+def one(style, new, metre, tail, hard, seed, seconds):
+    """fresh, for a hairpin by itself"""
+    x, y = next(k for k in w.BENDS if k[0][0] == metre)[0]
+    fresh(style, new, metre, tail, 0., y - 8, y + 12, x - 14, x, hard, seed, seconds)
 
 
 if __name__ == '__main__':
