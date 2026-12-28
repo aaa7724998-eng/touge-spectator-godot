@@ -228,7 +228,7 @@ class Bend:
         begins, ends = begins or self.bends[0][0], self.bends[0][1]
         side = lambda a, b: np.sign(self.r.h[int((a + b) / 4) + 5] - self.r.h[int((a + b) / 4) - 5])
         two = (*self.bends[1], side(*self.bends[1])) if len(self.bends) > 1 else (0., 0., 0.)
-        self.want = np.array([least, begins, ends, side(begins, ends), *self.end, self.pull, *self.way_in, *two, *self.lever2, self.front, self.front_least, self.still, self.end_mps, min(self.braking, self.front), *self.line.ravel()])
+        self.want = np.array([least, begins, ends, side(begins, ends), *self.end, self.pull, *self.way_in, *two, *self.lever2, self.front, self.front_least, self.still, self.end_mps, self.front if self.braking >= 9 else self.braking, *self.line.ravel()])
         self.on = self.F.car, self.F.road, self.r.slope, self.r.width, self.want
 
     def run(self, way, off=np.zeros(6)):

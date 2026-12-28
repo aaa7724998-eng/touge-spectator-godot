@@ -200,5 +200,22 @@ The owner: "three ways to the phone first". The same car, the same Irohazaka, 28
 - `join` puts them into one drive. A bend that does not fit how the car really arrives is trained for some seconds from there, then the notes are practised
 - `tender()`: the notes reckoned with an error in the fifth digit. If that alone makes another drive of it, the phone will drive something else than Python
 - `one_shift()`: up and down again within a second before a bend; the gear is held, or taken sooner
-- Slowest against grip: 4008 and 4052 m, two hairpins 6 m apart (+.6 s for `way_fast`, +.35 for `way_four`), then 912 m. Swinging from one straight into
-  the other has not been tried there
+- Slowest against grip was 4008 and 4052 m, two hairpins 12 m apart (+.6 s for `way_fast`, +.35 for `way_four`): see the swing below. Then 912 m
+
+### One swing through two hairpins (`swing.py`)
+Before: the tail came back half, went out again, changed sides, and the hand brake was pulled a second time. Now it stays out until the first is over and
+sweeps across in one go, thrown by the weight of the car: no hand brake for the second.
+
+| seconds to grip, driven in one go from the grid | before | now | tail |
+|---|---|---|---|
+| `way_fast` 4008 + 4052 m | +.60 | +.25 | 10, then 12 the other way |
+| `way_fast` 3692 + 3742 m | +.34 | +.02 | 10, 7 |
+| `way_fast` 3408 + 3464 m | +.33 | +.18 | 8, 5 |
+| `way_four` 4008 + 4052 m | +.34 | +.21 | 6, 6 |
+
+The whole road in the game: `way_fast` 260.88 s (was 261.63), `way_four` 256.79 s (was 256.98), grip 256.57 s.
+- **The swing itself won nothing** (`swing`): most was lost before the first bend, by braking early, and going on from the old drive (`later`) stayed near it.
+  What won was where it began: `fresh` starts **from the grip drive**, keeps its line and its late brakes, and only lets the tail out, a little at a time.
+  Carried over from another bend (`whole.py train`) comes the line of the other bend too. The single hairpins of `way_fast` are still made that way
+- `way_four` in the other two pairs was as fast as grip already and stays as it was
+- The tail can be asked for further out (16 degrees), it comes back to 8 to 12 when nothing pulls at it any more
