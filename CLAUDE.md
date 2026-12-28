@@ -62,6 +62,10 @@ The programs: `tire.py`, `car.py`, `body.py`, `test_car.py` (second by second), 
   A slower one is not a failed one, never delete it for its time. Who drives which is not decided yet.
   A time counts only when driven from the grid in the game: from just before the bend a slide can look fine that never happens on the phone.
   Rear past 100 %, front at most 88 % so that the hands can still save it. Not approved yet; see the README there
+- **Three ways to drive the whole road** in the test drive (`RaceStage.TEST_DRIVES`, buttons of `TestDriveHud`): grip, `_way_fast`, `_way_four`. Made by
+  `fight_school/whole.py STYLE train|again|join|patch` (28 hairpins one by one, then into one drive, each practised from how the car really arrives); the
+  bends between are grip. In the game 256.57 / 261.63 / 256.98 s, no barrier. 3110 m stays grip in both. Another way: train, join, export as `way_NAME`, add it to
+  `TEST_DRIVES`; `real_car_test` drives them all
 - Link 3, the best lap (`tools/best_lap.py`) and the real drive (`tools/drive.py`): in progress. Both written new on links 1 and 2,
   nothing taken over from the old laps; the driver has notes for every metre
   like a rally crew and drives them, correcting small differences; only an accident makes them find a way by themselves

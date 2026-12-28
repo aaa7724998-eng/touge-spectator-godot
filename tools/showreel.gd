@@ -4,7 +4,7 @@ extends Node
 ## Args: --out=DIR --pair=fujiwara,nakazato --track=akina --seconds=12
 ##   --screens: hub, versus, tape. Otherwise a race: --from=1500 waits (drawing nothing) until the leader is there.
 ##   --drive: the test drive of the new car, from the hub's button on. --mode=2 one camera (BroadcastDirector.CameraMode).
-##     --notes=irohazaka_dh_ae86_drift: other notes than the button's.
+##     --way=1: the way to drive (RaceStage.TEST_DRIVES). --notes=irohazaka_dh_ae86_drift: other notes than the buttons'.
 ##   --cut_in: shows the panel for a pass at once, passed or not (to look at the panel).
 ## Run with --fixed-fps 30.
 
@@ -36,6 +36,8 @@ func _ready() -> void:
 		stage.game_flow.hub_screen.test_drive_pressed.emit()
 		if _args.has("notes"):
 			stage.start_test_drive("res://resources/notes/%s.tres" % _args["notes"])
+		if _args.has("way"):
+			stage.test_hud.way_pressed.emit(int(_args["way"]))
 		if _args.has("mode"):
 			stage.broadcast_director.set_mode(int(_args["mode"]) as BroadcastDirector.CameraMode)
 		get_viewport().disable_3d = true

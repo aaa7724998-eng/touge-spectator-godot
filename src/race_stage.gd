@@ -1,7 +1,12 @@
 class_name RaceStage
 extends Node3D
 
-const TEST_DRIVE: String = "res://resources/notes/irohazaka_dh_ae86.tres"
+## The same car on the same road, driven in different ways: notes, name of the button. The owner keeps them all.
+const TEST_DRIVES: Array[Array] = [
+	["res://resources/notes/irohazaka_dh_ae86.tres", "TEST_DRIVE_WAY_GRIP"],
+	["res://resources/notes/irohazaka_dh_ae86_way_fast.tres", "TEST_DRIVE_WAY_DRIFT"],
+	["res://resources/notes/irohazaka_dh_ae86_way_four.tres", "TEST_DRIVE_WAY_FOUR"],
+]
 
 var track_builder: TougeTrackBuilder = null
 var track_query: TrackQueryService = null
@@ -16,6 +21,7 @@ var effects: RaceEffects = null
 var hud: SpectatorHUD = null
 var test_hud: TestDriveHud = null
 var game_flow: GameFlowController = null
+var _test_way: int = 0
 var active_camera: Camera3D = null
 var moon_light: DirectionalLight3D = null
 var world_env: WorldEnvironment = null
@@ -164,11 +170,12 @@ func _setup_entities() -> void:
 	game_flow.back_to_hub_requested.connect(_on_back_to_hub)
 	add_child(game_flow)
 
-	game_flow.test_drive_requested.connect(func() -> void: start_test_drive(TEST_DRIVE))
+	game_flow.test_drive_requested.connect(func() -> void: _drive_way(_test_way))
 
 	test_hud = TestDriveHud.new()
 	test_hud.name = "TestDriveHud"
-	test_hud.again_pressed.connect(func() -> void: start_test_drive(TEST_DRIVE))
+	test_hud.again_pressed.connect(func() -> void: _drive_way(_test_way))
+	test_hud.way_pressed.connect(_drive_way)
 	test_hud.back_pressed.connect(_on_back_to_hub)
 	add_child(test_hud)
 
@@ -306,6 +313,12 @@ func start_test_drive(notes_path: String) -> void:
 	game_flow.enter_test_drive()
 	test_hud.watch(vehicle_a, broadcast_director)
 	Jukebox.play(notes.track_id)
+
+
+func _drive_way(way: int) -> void:
+	_test_way = way
+	start_test_drive(TEST_DRIVES[way][0])
+	test_hud.show_way(way)
 
 
 func _leave_test_drive() -> void:

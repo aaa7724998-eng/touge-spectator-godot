@@ -193,10 +193,12 @@ class Drive:
         z[31], z[32], z[33], z[40:48] = LAUNCH_RPM, 1.0, 1.0, 40.0
         return z
 
-    def run(self, i=0, end=None, off=None, standing=False):
+    def run(self, i=0, end=None, off=None, standing=False, state=None):
         """-> a row per tick: time, metres, speed, angle, turning, place, direction, hands, notes' first five, rubs, wall"""
         z, s = self.grid() if standing else self.begin(i, off), self.first + 2. * i
         launched, finish = not standing, self.r.length - RUN_OFF
+        if state:                            # goes on where a drive before was left (self.left)
+            z, s, launched = state[0].copy(), state[1], state[2]
         end = end or self.first + 2 * (len(self.N) - 3)
         row, out, none = np.zeros(31), [], np.zeros(2)
         while s < end:
@@ -207,4 +209,5 @@ class Drive:
             launched = launched or v >= NOTES_FROM
             if (v < 1.5 and launched) or abs(np.arctan2(z[4], z[3])) > 1.6 or z[30] > 900:
                 break
+        self.left = z.copy(), s, launched
         return np.array(out)

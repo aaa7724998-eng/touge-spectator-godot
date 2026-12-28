@@ -44,7 +44,8 @@ func _ready() -> void:
 		failed += 0 if good else 1
 		print("%s case %d: at most %s apart (%s)" % ["PASS" if good else "FAIL", number, String.num_scientific(worst), where])
 	print("%.0f microseconds a tick for one car" % (float(spent) / ticks))
-	failed += 0 if _drive_down() else 1
+	for way in RaceStage.TEST_DRIVES:
+		failed += 0 if _drive_down(way[0]) else 1
 	failed += 0 if await _look_at_the_picture() else 1
 	get_tree().quit(1 if failed > 0 else 0)
 
@@ -61,14 +62,14 @@ func _hands(plan: Array, at: float) -> PackedFloat64Array:
 
 
 ## The whole drive, notes, road and barriers together: does it go the same way as in Python (tools/export_notes.py wrote it down)?
-func _drive_down() -> bool:
-	var notes := load(RaceStage.TEST_DRIVE) as RoadNotes
+func _drive_down(path: String) -> bool:
+	var notes := load(path) as RoadNotes
 	var builder := TougeTrackBuilder.new()
 	add_child(builder)
 	builder.build_track(WorldSim.get_track_by_id(notes.track_id))
 	builder.query_service.set_direction(notes.direction as RaceRule.Direction)
 	var driver := NoteDriver.new(notes, builder.query_service)
-	var file := FileAccess.open("res://tests/real_drive.txt", FileAccess.READ)
+	var file := FileAccess.open("res://tests/real_drive%s.txt" % path.get_file().get_basename().trim_prefix("irohazaka_dh_ae86"), FileAccess.READ)
 	file.get_csv_line()
 	var worst := 0.0
 	var worst_side := 0.0
@@ -101,8 +102,11 @@ func _drive_down() -> bool:
 				worst_side = maxf(worst_side, absf(driver.lat_m - float(row[5])))
 	var each := float(Time.get_ticks_usec() - from) / tick
 	var arrived := line_s > 0.0
-	var good := worst < 0.5 and worst_side < 0.1 and arrived and hits == 0 and regrets == 0 and screams * TICK < 5.0
-	print("%s the whole road: line after %.2f s (notes %.2f), ends at %.0f of %.0f m, %d ticks at the barrier, %d shifts taken back, %.1f s at the end of the revs, at most %.3f m along and %.3f m across from Python, %.0f microseconds a tick" % ["PASS" if good else "FAIL", line_s, notes.planned_s, driver.at_m, driver.road.length_m, hits, regrets, screams * TICK, worst, worst_side, each])
+	# front and rear past the limit at once: the last digit of the reckoning already moves it a little (half a tenth of a second)
+	var room := 3.0 if path.ends_with("_four.tres") else 1.0
+	var good := worst < 0.5 * room and worst_side < 0.1 * room and arrived and hits == 0 and regrets == 0 and screams * TICK < 5.0
+	builder.queue_free()
+	print("%s the whole road %s: line after %.2f s (notes %.2f), ends at %.0f of %.0f m, %d ticks at the barrier, %d shifts taken back, %.1f s at the end of the revs, at most %.3f m along and %.3f m across from Python, %.0f microseconds a tick" % ["PASS" if good else "FAIL", path.get_file(), line_s, notes.planned_s, driver.at_m, driver.road.length_m, hits, regrets, screams * TICK, worst, worst_side, each])
 	return good
 
 
@@ -132,10 +136,17 @@ func _look_at_the_picture() -> bool:
 		was = at
 		wall_was = car.wall_hits
 	var seen := car.track_progress_m
+	# the other ways to drive, one after the other on the same screen
+	var ways := true
+	for way: int in [1, 2, 0]:
+		stage.test_hud.way_pressed.emit(way)
+		for tick in range(240):
+			await get_tree().physics_frame
+		ways = ways and car.note_driver.notes.resource_path == RaceStage.TEST_DRIVES[way][0] and car.note_driver.launched and car.track_progress_m < 80.0 and stage.test_hud.visible
 	stage.test_hud.back_pressed.emit()
 	await get_tree().physics_frame
 	var back := car.note_driver == null and car.wheel_rub.is_empty() and stage.vehicle_b.visible and stage.vehicle_b.can_process() and not stage.test_hud.visible and stage.game_flow.state == GameFlowController.FlowState.HUB_FEED
 	# 8 %: the samples of the road are 1.96 to 2.03 m apart, not 2, and on the inside of a hairpin that counts more
-	var good := seen > 600.0 and off_speed < 0.08 and rad_to_deg(off_angle) < 3.0 and off_place < 0.02 and back
-	print("%s the picture: %.0f m in a minute, speed at most %.1f %% off, angle %.1f degrees, place %.3f m; back in the menu everything as before: %s" % ["PASS" if good else "FAIL", seen, off_speed * 100.0, rad_to_deg(off_angle), off_place, back])
+	var good := seen > 600.0 and off_speed < 0.08 and rad_to_deg(off_angle) < 3.0 and off_place < 0.02 and back and ways
+	print("%s the picture: %.0f m in a minute, speed at most %.1f %% off, angle %.1f degrees, place %.3f m; three ways to choose from: %s; back in the menu everything as before: %s" % ["PASS" if good else "FAIL", seen, off_speed * 100.0, rad_to_deg(off_angle), off_place, ways, back])
 	return good

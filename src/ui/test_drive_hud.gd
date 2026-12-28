@@ -6,6 +6,7 @@ extends CanvasLayer
 
 signal again_pressed
 signal back_pressed
+signal way_pressed(way: int)
 
 const CAMERAS: Array[BroadcastDirector.CameraMode] = [
 	BroadcastDirector.CameraMode.AUTO, BroadcastDirector.CameraMode.CHASE, BroadcastDirector.CameraMode.HELICOPTER,
@@ -23,6 +24,9 @@ var _hands: TestDriveGauges
 var _camera_btn: Button
 var _at_line_s: float = -1.0
 var _last: Label
+var _ways: Array[Button] = []
+var _way: int = 0
+var _times: Dictionary = {}  # way -> seconds of the last run, to compare
 
 
 func _ready() -> void:
@@ -72,6 +76,12 @@ func _ready() -> void:
 	_hands.custom_minimum_size = Vector2(0.0, 230.0)
 	column.add_child(_hands)
 
+	var ways := HBoxContainer.new()
+	ways.add_theme_constant_override("separation", 16)
+	column.add_child(ways)
+	for i in RaceStage.TEST_DRIVES.size():
+		_ways.append(_add_button(ways, RaceStage.TEST_DRIVES[i][1], way_pressed.emit.bind(i)))
+
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 16)
 	column.add_child(buttons)
@@ -95,9 +105,23 @@ func watch(car: TougeVehicle, director: BroadcastDirector) -> void:
 	_car = car
 	_director = director
 	_at_line_s = -1.0
-	_last.text = ""
+	_show_times()
 	_show_camera()
 	visible = true
+
+
+func show_way(way: int) -> void:
+	_way = way
+	for i in _ways.size():
+		TougeUIStyle.style_slab_button(_ways[i], i == way, TougeUIStyle.MIN_TOUCH_HEIGHT_PX, 32)
+
+
+func _show_times() -> void:
+	var parts: PackedStringArray = []
+	for i in RaceStage.TEST_DRIVES.size():
+		if _times.has(i):
+			parts.append("%s %.2f" % [LocaleManager.tr_key(RaceStage.TEST_DRIVES[i][1]), _times[i]])
+	_last.text = "　".join(parts)
 
 
 func _on_camera() -> void:
@@ -117,7 +141,8 @@ func _process(_delta: float) -> void:
 	var took := driver.car.z[RealCar.TIME]
 	if _at_line_s < 0.0 and driver.at_m >= driver.finish_m:
 		_at_line_s = took
-		_last.text = LocaleManager.tr_key("TEST_DRIVE_LAST_FMT") % took
+		_times[_way] = took
+		_show_times()
 	elif driver.at_m < driver.finish_m:
 		_at_line_s = -1.0
 	_time.text = "%.1f" % took if _at_line_s < 0.0 else "%.2f" % _at_line_s

@@ -372,13 +372,13 @@ def answers(b, way, D):
     return out
 
 
-def practise(D, rounds=25, a=FROM, b=TO, much=.5, grid_start=False):
+def practise(D, rounds=25, a=FROM, b=TO, much=.5, grid_start=False, state=None):
     """The notes say something every 2 m, the drift was found 120 times a second. What hands and foot have to add every time because of that
     is learned: drive it, and write a part of what was added into the notes. Keeps the drive that was closest to what was wanted."""
     best = 1e9, D.N.copy()
     rows = np.flatnonzero((D.first + 2. * np.arange(len(D.N)) > a) & (D.first + 2. * np.arange(len(D.N)) < b))
     for _ in range(rounds + 1):
-        o = D.run(end=b + 20, standing=True) if grid_start else D.run(max(rows[0] - 30, 0), end=b + 20)      # from the grid: they never arrive quite as the notes say
+        o = D.run(end=b + 20, state=state) if state else D.run(end=b + 20, standing=True) if grid_start else D.run(max(rows[0] - 30, 0), end=b + 20)      # from the grid: they never arrive quite as the notes say
         q = (o[:, 1] > a) & (o[:, 1] < b)
         off = ((o[q, 2:7] - o[q, 11:16]) / OFF5).std(0).sum() + np.abs((o[q, 3] - o[q, 12]) / OFF5[1]).max() + (100 if o[-1, 1] < b else 0)
         if off < best[0]:

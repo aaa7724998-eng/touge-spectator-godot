@@ -183,3 +183,22 @@ The hairpin at 712 m, everything trained again for about as long, in the game fr
 - Two traps. The notes have a row every 2 m, a hand brake let go in between is let go elsewhere on the phone: `lever.py`. And the brakes need a reserve
   (`braking`, front at most 88 % until the bend): without it .4 km/h too much grew to 4 km/h and the slide never began, though it was fine
   from 50 m before the bend. Notes are now practised from the grid, and a time only counts driven from the grid
+
+## Step 4: three ways to drive the whole road (`whole.py`), to choose from on the phone
+The owner: "three ways to the phone first". The same car, the same Irohazaka, 28 hairpins; the bends between them are driven with grip in all three.
+
+| in the game, from the grid | time | tail in the hairpins | hairpins that slide |
+|---|---|---|---|
+| grip | 256.57 s | 2 | |
+| `way_fast`, out early and back early | 261.63 s | 7 to 19, 12 on average | 27 of 28 |
+| `way_four`, all four wheels | 256.98 s | 4 to 8 | 27 of 28 |
+
+- Nobody touches the barrier. 3110 m stays grip in both: the slide there could not be held by the notes, or cost .3 s and moved with the last digit
+- Each hairpin is trained by itself (`train`), from one that already goes well: the way in at its distance from the beginning of the bend, the way out at its
+  distance from the end, mirrored for left-handers, a little at a time. The four-wheel drift could be carried from 712 m nearly everywhere at once.
+  The early one could not; it worked **from the four-wheel drift of the same bend** (`METRE:4`), the tail further out and the hand brake harder in small steps
+- `join` puts them into one drive. A bend that does not fit how the car really arrives is trained for some seconds from there, then the notes are practised
+- `tender()`: the notes reckoned with an error in the fifth digit. If that alone makes another drive of it, the phone will drive something else than Python
+- `one_shift()`: up and down again within a second before a bend; the gear is held, or taken sooner
+- Slowest against grip: 4008 and 4052 m, two hairpins 6 m apart (+.6 s for `way_fast`, +.35 for `way_four`), then 912 m. Swinging from one straight into
+  the other has not been tried there

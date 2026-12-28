@@ -55,6 +55,7 @@ rows = PackedFloat32Array(%s)
 answers = PackedFloat32Array(%s)
 ''' % (track, 0 if way == 'dh' else 1, D.first, lap['t'][-1], full(p), full(g), full(c[0]), full(c[1]), pack(D.N), pack(D.K)))
     # the same drive for tests/real_car_test.tscn: a row every half second
-    if track == 'irohazaka' and len(sys.argv) == 2:
-        np.savetxt(os.path.join(HERE, '../tests/real_drive.txt'), o[59::60, :7], fmt='%.8g', delimiter=',', header='time,metres,speed,angle,turning,right,direction', comments='')
+    named = sys.argv[2] if len(sys.argv) > 2 else ''
+    if track == 'irohazaka' and (not named or named.startswith('way_')):
+        np.savetxt(os.path.join(HERE, '../tests/real_drive%s.txt' % (named and '_' + named)), o[59::60, :7], fmt='%.8g', delimiter=',', header='time,metres,speed,angle,turning,right,direction', comments='')
     print(out, os.path.getsize(out) // 1024, 'kB')
