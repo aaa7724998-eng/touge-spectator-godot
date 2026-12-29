@@ -1,6 +1,6 @@
 """Somebody drives, not a machine: for every bend they choose one of the ways they have practised, judge it a little differently each time,
 and now and then get it wrong. Their notes are put together from those of the ways (follow.py drives them)."""
-import os, pickle
+import multiprocessing, os, pickle
 import numpy as np
 import drive as dr, follow as fo, wear
 
@@ -54,7 +54,7 @@ class Practised:
 
 # How the ways are left: grip drives save themselves by their notes when the car runs wide, a slide does not
 PATIENCE = dict(grip=2.0, power=1.0, fast=1.5, hold=1.0, four=1.4)
-EVERYDAY, TRIES = (.35, .12, .10), 16          # errors to try a way with: metres late, m/s, metres beside
+EVERYDAY, TRIES = (.35, .12, .10), 24          # errors to try a way with: metres late, m/s, metres beside; and how many drives (times 4)
 IN_HAND = dict(grip=1., power=1., fast=0., hold=0., four=0.)      # a slide slower than it was practised is no slide any more: there they cannot hold anything back
 ALL_IN = 100.          # m before a slide where they begin to use all of it
 UNFIT = .5             # m: two ways do not go together in a bend when the second begins further off than this; on a car that wears s: when it takes so much longer
@@ -154,17 +154,35 @@ def find_facts(P):
     costs = {n: [float(x) for x in np.array(c) - best] for n, c in costs.items()}
     unfit = find_unfit(P, cuts, bends, own)
     facts = dict(cuts=cuts, bends=bends, costs=costs, unfit=unfit)
-    # how often each way goes wrong in each bend by small everyday errors alone: a driver knows such places
-    facts['risk'], rng = {}, np.random.default_rng(0)
-    for way in P.drives:
-        wrong = np.zeros(len(cuts))
-        for _ in range(TRIES):
-            o = drive(P, facts, [(way, *rng.normal(0, EVERYDAY)) for _ in cuts])[1]
-            for k, (a, z) in enumerate(zip(cuts, ends)):
-                q = o[(o[:, 1] >= a) & (o[:, 1] < z)]
-                wrong[k] += len(q) < 2 or (np.diff(q[:, 27]) > 0).any() or (q[:, 20] > .5).any()
-        facts['risk'][way] = [float(x) for x in wrong / TRIES]
+    with multiprocessing.get_context('fork').Pool(4) as pool:
+        r = sum(pool.starmap(mixed, [(P, facts, seed) for seed in range(4)]))
+    names, share = list(P.drives), lambda q: q[..., 1] / np.maximum(q[..., 0], 1)
+    # two that do not go together although each is fine by itself. After itself too: the bends before were not
+    facts['unfit'] += [(k, names[a], names[b]) for k in range(1, len(cuts)) for a in range(len(names)) for b in range(1, len(names))
+                       if r[k, a, b, 1] > 1 and share(r[k, a, b]) > .4 and (k, names[a], names[b]) not in facts['unfit']]
+    facts['risk'] = {n: [float(x) for x in share(r[:, :, b].sum(1))] for b, n in enumerate(names)}
     return facts
+
+
+def mixed(P, facts, seed):
+    """How often each way goes wrong in each bend by small everyday errors alone: a driver knows such places. The ways mixed at random, as they come
+    in a race: tires and arrival are then never quite as practised. -> bend, way before, way: how often tried, how often lost or at the barrier"""
+    rng, names, cuts = np.random.default_rng([7, seed]), list(P.drives), facts['cuts']
+    r = np.zeros((len(cuts), len(names), len(names), 2), int)
+    for n in range(TRIES):
+        ways, last = [], 'grip'
+        for k in range(len(cuts)):
+            can = [w for w in names if (k, last, w) not in facts['unfit']]
+            last = can[rng.integers(len(can))]; ways.append(last)
+        D = P.drive(cuts, ways); D.J = lay_out(D, facts, [(w, *rng.normal(0, EVERYDAY)) for w in ways])
+        D.mind, D.effort = np.array([1., 0, 0, 1., 1., 1., 1.]), 1. if n % 2 else .96
+        o = D.run(standing=True)
+        for k, (a, z) in enumerate(zip(cuts, list(cuts[1:]) + [1e9])):
+            q = o[(o[:, 1] >= a) & (o[:, 1] < z)]
+            if len(q) < 2 or not q[0, 27]:              # still busy with the bend before: says nothing about this one
+                x = r[k, names.index(ways[k - 1]) if k else 0, names.index(ways[k])]
+                x += 1, len(q) < 2 or (np.diff(q[:, 27]) > 0).any() or (q[:, 20] > .5).any()
+    return r
 
 
 def facts_of(P):

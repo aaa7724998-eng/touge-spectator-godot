@@ -3,6 +3,8 @@ car is a little off (speed, angle, turning, place, direction) they do a little m
 metre, from the car itself (learn). The game does exactly this (src/ai/note_driver.gd); here it is tried and checked.
 
 It looks at the car TICK_HZ times a second, SUBSTEPS steps of the car in between, like the game."""
+import math
+
 import numba as nb
 import numpy as np
 
@@ -253,6 +255,10 @@ class Drive:
         self.N, self.first = rows(lap), float(lap['at'][0])
         self.car, self.road = tc.numbers(m, dict(e, shift=1e5)), (road.x, road.y, road.h)
         self.J, self.mind = NOBODY, MACHINE.copy()
+        nose, tail, side = m.get("box", (2.0, 2.1, .8))
+        self.reach = max(nose, tail), side
+        w = np.pad(np.asarray(road.width, float), 3, 'edge')
+        self.widths = [float(w[i:i + 7].min()) for i in range(len(w) - 6)]
         self.ones, self.K = np.ones(4), np.zeros((len(self.N), 2, 5))
         self.adapts = True                   # fits the notes to what tires and brakes still give (only a car that wears)
         self.used = None                     # row by row, what was left of tires and brakes when the notes were practised; None: all
@@ -377,7 +383,9 @@ class Drive:
             self.mind[3:5] = self.mind[5:7] / (self.used[min(now, len(self.used) - 1)] if self.used is not None else 1.)
             fit(self.N, M, now, min(self.mind[3], 1.), min(self.mind[4], 1.), self.m['brake'] / self.m['mass'], self.effort, self.J)
         s, lat, xi, do, n = tick(z, self.car, self.road, self.r.slope, M, self.K, self.first, s, NO_MORE, self.row, self.ones, self.launched, self.finish, self.J, self.mind, self.holds)
-        hit = knocks.wall(z, self.m, self.r, s)
+        w = self.widths
+        near = abs(lat) + self.reach[0] * abs(math.sin(xi)) + self.reach[1] + .5 > w[min(max(int(s / 2), 0), len(w) - 1)] / 2       # else no corner can touch
+        hit = knocks.wall(z, self.m, self.r, s) if near else 0.0
         v = np.hypot(z[3], z[4])
         out = np.r_[z[30], s, v, np.arctan2(z[4], z[3]), z[5], lat, xi, do[:4], n[:5], self.row[16:20], hit, z[40:44], self.row[28], z[28], self.mind[1]]
         self.launched, on = self.launched or v >= NOTES_FROM, True

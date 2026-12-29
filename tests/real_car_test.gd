@@ -8,7 +8,7 @@ const SUBSTEPS: int = 8
 
 
 func _ready() -> void:
-	var part := ""                 # -- --part=car|ways|people|pair|picture: only that, so that they can run side by side
+	var part := ""                 # -- --part=car|ways|people|sure|pair|picture: only that, so that they can run side by side
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--part="):
 			part = arg.trim_prefix("--part=")
@@ -24,6 +24,9 @@ func _ready() -> void:
 			failed += 0 if _person_drives(car) else 1
 		failed += 0 if _spins_and_goes_on() else 1
 		failed += 0 if _everybody_is_different() else 1
+	if part in ["", "sure"]:
+		for who: String in ["fujiwara", "nakazato"]:
+			failed += 0 if _sure_without_mistakes(who) else 1
 	if part in ["", "pair"]:
 		failed += 0 if _two_on_one_road() else 1
 	if part in ["", "picture"]:
@@ -234,6 +237,42 @@ func _read_bend(file: FileAccess) -> RoadPerson.Bend:
 	bend.fast_mps = float(row[2])
 	bend.right_m = float(row[3])
 	return bend
+
+
+## Mixes the ways as a person does, but misjudges nothing: then no bend may be lost and no barrier be hit. What goes wrong here is badly practised, not a slip.
+func _sure_without_mistakes(who: String) -> bool:
+	var known := load("res://resources/notes/irohazaka_dh_%s_ways.tres" % {"fujiwara": "ae86", "nakazato": "r32"}[who]) as PractisedWays
+	var builder := TougeTrackBuilder.new()
+	add_child(builder)
+	builder.build_track(WorldSim.get_track_by_id(known.notes[0].track_id))
+	builder.query_service.set_direction(known.notes[0].direction as RaceRule.Direction)
+	var where := ""
+	for turn in range(8):
+		var person := RoadPerson.new(known)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 100 + turn
+		person.make_plan(StringName(who), rng)
+		for bend in person.plan:
+			bend.late_m = 0.0
+			bend.fast_mps = 0.0
+			bend.right_m = 0.0
+		person.lay_out()
+		var driver := NoteDriver.new(known.notes[0], builder.query_service, person)
+		driver.effort = 1.0 if turn % 2 == 0 else 0.96
+		var was_own := false
+		var last_hit_m := -100.0
+		while driver.car.z[RealCar.TIME] < 400.0 and not driver.is_over():
+			driver.tick(TICK)
+			var bend := person.get_bend_at(driver.at_m)
+			if driver.is_on_their_own and not was_own:
+				where += " lost at %d (%s)" % [int(driver.at_m), known.names[bend.way] if bend != null else "-"]
+			was_own = driver.is_on_their_own
+			if driver.wall_mps > 0.2 and driver.at_m > last_hit_m + 20.0:
+				last_hit_m = driver.at_m
+				where += " barrier at %d (%s)" % [int(driver.at_m), known.names[bend.way] if bend != null else "-"]
+	builder.queue_free()
+	print("%s %s drives eight times and misjudges nothing:%s" % ["PASS" if where == "" else "FAIL", who, where if where != "" else " nothing lost, no barrier hit"])
+	return where == ""
 
 
 ## Brakes far too late, into the barrier, nose the wrong way: does the car stand, turn and go on to the end?
