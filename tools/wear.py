@@ -9,6 +9,8 @@ tread      force times sliding, as z[36] of test_car.py counts it. How much grip
 import numba as nb
 import numpy as np
 
+import cars
+
 COOLS, COOLS_KMH = .00158, 3.87e-5             # share of the heat over the air's that goes in a second: standing (nearly) and more for every km/h
 OF_KG_M2 = 95.0                                # of a disc like the one measured, kg over diameter squared (316 x 28 mm, some 9.5 kg, an estimate)
 IRON, IRON_K = 447.0, .35                      # J/kgK at 0 degrees and more for every degree
@@ -21,7 +23,7 @@ DISCS = {'ae86': ((3.7, .234), (3.0, .231)), 'r32': ((8.8, .296), (5.4, .297))}
 
 
 def tires_out(m, who, tread=None, discs=True):
-    (f, df), (r, dr) = DISCS[who]
+    (f, df), (r, dr) = DISCS[who] if who in DISCS else cars.C[who]['discs']
     cool = lambda kg, d: OF_KG_M2 / (kg / d ** 2)
     m['wears'] = (TREAD if tread is None else tread, *((f, r, cool(f, df), cool(r, dr)) if discs else (0., 0., 1., 1.)))
     return m

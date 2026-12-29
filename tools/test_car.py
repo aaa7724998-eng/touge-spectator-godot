@@ -37,6 +37,7 @@ FRONT_BITES_MPS = 0.8                      # how much faster than the front the 
 FRONT_SLIP, FRONT_S = 0.08, 0.12           # rear wheels this much too fast: pressed three quarters; and how long the oil takes, s
 FRONT_SIDE = 1.5                           # in a bend less: at 1 g sideways 1 / (1 + this)
 SPOOL_S, SPOOL_RPM, SPOOL_DOWN_S = 0.35, 4500.0, 0.8     # the turbos: how long they take at so many revs (longer below), and to run down
+MIDDLE_BITES_MPS = 1.0                     # a car whose front wheels are always driven: how soon the plates between the axles carry over. An estimate
 FRONT_AXLE, BOOST, DISC, NZ = 48, 49, 50, 54   # where in z: Nm the front clutch is pressed for, share of the boost, degrees of the four brake discs
 LOG_EVERY = 20                             # steps: a row every 10 ms
 
@@ -49,8 +50,15 @@ def numbers(m, engine):
             s["straight"], s["k_pitch"], s["c_pitch"], s["i_pitch"], s["k_roll"], s["c_roll"], s["i_roll"], s["arm"],
             s["front_share"], s["centre_f"], s["centre_r"], engine["torque"], engine["idle"], engine["red"], engine["final"], t["cap"], t["low"], t["radius"], t["tread"], m.get("air", 20.0),
             engine.get("shift", 8150.0), engine.get("clutch", CLUTCH_NM), m.get("drag", .42), engine.get("kgm2", ENGINE_KGM2),
-            m.get("front_nm", 0.0), engine.get("blown_from", 0.0), *m.get("box", (2.0, 2.1, .8)), *m.get("hands", (1.128, 7000., 7800., 7000., .10, 0.)), *m.get('wears', (0., 0., 0., 1., 1.))]
+            m.get("front_nm", 0.0), engine.get("blown_from", 0.0), *m.get("box", (2.0, 2.1, .8)), *m.get("hands", (1.128, 7000., 7800., 7000., .10, 0.)), *m.get('wears', (0., 0., 0., 1., 1.)), m.get('driven_front', 0.0), m.get('centre_n', 0.0)]
     return np.array(keys, dtype=float), np.array(engine["gears"], dtype=float), np.array(engine["curve"], dtype=float)
+
+
+@nb.njit(cache=True)
+def driven(z, to_fore):
+    """How fast the wheels turn that hang on the engine"""
+    behind = (z[8] + z[9]) / 2
+    return behind if to_fore == 0 else to_fore * (z[6] + z[7]) / 2 + (1 - to_fore) * behind
 
 
 @nb.njit(cache=True)
@@ -65,6 +73,7 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0, dt=DT):
      straight, k_p, c_p, i_p, k_r, c_r, i_r, arm, front_share, centre_f, centre_r, torque, idle, red, final,
      cap, low, radius, tread, air, shift_at, clutch_nm, drag, engine_kgm2, front_nm, blown_from) = p[:38]
     tread_share, disc_f, disc_r, cools_f, cools_r = p[47:52]        # wear.py; 0: nothing wears
+    to_fore, centre_n = p[52], p[53]           # share of the engine that goes straight to the front wheels, and what the middle differential carries over, N
     a, b, weight = base * (1 - fore_w), base * fore_w, mass * G
     if hands[5] >= 2:
         z[34] = min(max((hands[0] - z[24]) / .005, -MASTER_WHEEL), MASTER_WHEEL)
@@ -94,7 +103,7 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0, dt=DT):
     gear = int(z[28])
     per_mps = 60 / (2 * np.pi * radius) * gears[gear] * final
     engine_kg = engine_kgm2 / 2 * (gears[1] * final / radius) ** 2
-    rpm = (z[8] + z[9]) / 2 * per_mps
+    rpm = driven(z, to_fore) * per_mps
     if rpm > shift_at and gear < len(gears) - 1 and gas > .3 and z[29] <= 0 and z[33] == 0:
         z[28], z[29] = gear + 1, .2
     z[29] -= dt
@@ -133,7 +142,16 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0, dt=DT):
         z[FRONT_AXLE] += dt * (front_nm * np.tanh(slips / FRONT_SLIP) / (1 + FRONT_SIDE * z[23] ** 2) - z[FRONT_AXLE]) / FRONT_S
         to_front = z[FRONT_AXLE] * final / radius * np.tanh(away / FRONT_BITES_MPS)
         engine -= to_front
+    over_f = 0.0
+    if to_fore > 0:                     # front wheels that are always driven: a middle differential with plates in oil, or no driven rear wheels at all
+        give = to_fore * engine + centre_n * np.tanh((z[8] + z[9] - z[6] - z[7]) / 2 / MIDDLE_BITES_MPS) * (to_fore < 1)
+        to_front += give
+        engine -= give
+        if to_fore == 1:
+            over_f = np.tanh((z[7] - z[6]) / body.LSD_BITES_MPS) * (body.LSD_PRELOAD_N + lsd * np.sqrt(to_front * to_front + 1e4)) / 2
     over = np.tanh((z[9] - z[8]) / body.LSD_BITES_MPS) * (body.LSD_PRELOAD_N + lsd * np.sqrt(engine * engine + 1e4)) / 2
+    if to_fore == 1:
+        over = 0.0
 
     fx, fy, spin, push_x, push_y, z[35] = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
     for i in range(4):
@@ -178,11 +196,13 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0, dt=DT):
         kg = body.WHEEL_KG
         works = 0.0
         if fore:
-            works = to_front / 2        # an open differential
+            works = to_front / 2 + (over_f if i == 0 else -over_f)        # an open differential, but for a car driven by the front wheels alone
+            if in_gear and to_fore > 0:
+                kg += to_fore * engine_kg * (gears[gear] / gears[1]) ** 2
         else:
             works = engine / 2 + (over if i == 2 else -over)
             if in_gear:
-                kg += engine_kg * (gears[gear] / gears[1]) ** 2
+                kg += (1 - to_fore) * engine_kg * (gears[gear] / gears[1]) ** 2
         free = z[6 + i] + dt * (works - tx) / kg
         hold = brake * brake_n * (bias if fore else 1 - bias) / 2 + (0.0 if fore else hand * HAND_BRAKE_N / 2)
         if disc_f > 0:

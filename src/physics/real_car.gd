@@ -25,6 +25,7 @@ const FRONT_BITES_MPS: float = 0.8
 const FRONT_SLIP: float = 0.08
 const FRONT_S: float = 0.12
 const FRONT_SIDE: float = 1.5
+const MIDDLE_BITES_MPS: float = 1.0        # a car whose front wheels are always driven: the plates between the axles
 const SPOOL_S: float = 0.35
 const SPOOL_RPM: float = 4500.0
 const SPOOL_DOWN_S: float = 0.8
@@ -69,7 +70,7 @@ const CAR_BACK: float = 0.2
 const SCRAPE: float = 0.6
 
 ## What the notes of the AE86 do not say: they were written before there was another car. Places 34 on in `p` of tools/test_car.py
-const OF_AE86: Array[float] = [0.42, ENGINE_KGM2, 0.0, 0.0, 2.0, 2.1, 0.8, 1.128, 7000.0, 7800.0, 7000.0, 0.10, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0]
+const OF_AE86: Array[float] = [0.42, ENGINE_KGM2, 0.0, 0.0, 2.0, 2.1, 0.8, 1.128, 7000.0, 7800.0, 7000.0, 0.10, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0]
 
 ## What is where in `z`, the same places as in test_car.py
 enum {
@@ -81,6 +82,7 @@ var z: PackedFloat64Array = PackedFloat64Array()
 var rub: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])    # 1.0 = all static friction is used
 var load_n: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 var rpm: float = 1000.0
+var to_fore: float = 0.0                   # share of the engine that goes straight to the front wheels: 0 rear-wheel drive, 1 front-wheel drive
 var gears: PackedFloat64Array
 var curve_x: PackedFloat64Array
 var curve_y: PackedFloat64Array
@@ -99,6 +101,7 @@ var _p: PackedFloat64Array
 
 func _init(p: PackedFloat64Array, p_gears: PackedFloat64Array, p_curve_x: PackedFloat64Array, p_curve_y: PackedFloat64Array) -> void:
 	_p = p.duplicate()
+	to_fore = p[52] if p.size() > 52 else 0.0
 	for i in range(_p.size() - 34, OF_AE86.size()):
 		_p.append(OF_AE86[i])
 	front_m = _p[41]
@@ -137,7 +140,18 @@ func wears() -> bool:
 
 
 func drives_front() -> bool:
-	return _p[36] > 0.0
+	return _p[36] > 0.0 or to_fore > 0.0
+
+
+## How fast the wheels turn that hang on the engine, m/s at the tread
+func get_driven_mps() -> float:
+	return lerpf((z[8] + z[9]) / 2.0, (z[6] + z[7]) / 2.0, to_fore)
+
+
+func get_fastest_driven_mps() -> float:
+	var front := maxf(z[6], z[7])
+	var rear := maxf(z[8], z[9])
+	return rear if to_fore == 0.0 else (front if to_fore == 1.0 else maxf(front, rear))
 
 
 ## What is left of the grip of a tire that has rubbed off so many J.
@@ -234,6 +248,7 @@ func step(steps: int, dt: float, want_steer: float, want_gas: float, want_brake:
 	var engine_kgm2 := _p[35]
 	var front_nm := _p[36]
 	var blown_from := _p[37]
+	var centre_n := _p[53]
 	var tread_share := _p[47]
 	var has_discs := _p[48] > 0.0
 	var a := base * (1.0 - fore_w)
@@ -265,7 +280,7 @@ func step(steps: int, dt: float, want_steer: float, want_gas: float, want_brake:
 		# the engine
 		var gear := int(s[28])
 		var per_mps := 60.0 / (TAU * radius) * gears[gear] * final
-		rpm = (s[8] + s[9]) / 2.0 * per_mps
+		rpm = ((s[8] + s[9]) / 2.0 if to_fore == 0.0 else lerpf((s[8] + s[9]) / 2.0, (s[6] + s[7]) / 2.0, to_fore)) * per_mps
 		if rpm > shift_at and gear < top_gear and gas > 0.3 and s[29] <= 0.0 and s[33] == 0.0:
 			s[28] = gear + 1
 			s[29] = 0.2
@@ -307,7 +322,18 @@ func step(steps: int, dt: float, want_steer: float, want_gas: float, want_brake:
 			s[FRONT_AXLE] += dt * (front_nm * tanh(slips / FRONT_SLIP) / (1.0 + FRONT_SIDE * s[23] * s[23]) - s[FRONT_AXLE]) / FRONT_S
 			to_front = s[FRONT_AXLE] * final / radius * tanh(away / FRONT_BITES_MPS)
 			engine -= to_front
+		var over_f := 0.0
+		if to_fore > 0.0:
+			var give := to_fore * engine
+			if to_fore < 1.0:
+				give += centre_n * tanh((s[8] + s[9] - s[6] - s[7]) / 2.0 / MIDDLE_BITES_MPS)
+			to_front += give
+			engine -= give
+			if to_fore == 1.0:
+				over_f = tanh((s[7] - s[6]) / LSD_BITES_MPS) * (LSD_PRELOAD_N + lsd * sqrt(to_front * to_front + 1e4)) / 2.0
 		var over := tanh((s[9] - s[8]) / LSD_BITES_MPS) * (LSD_PRELOAD_N + lsd * sqrt(engine * engine + 1e4)) / 2.0
+		if to_fore == 1.0:
+			over = 0.0
 
 		var spin := 0.0
 		var push_x := 0.0
@@ -373,13 +399,15 @@ func step(steps: int, dt: float, want_steer: float, want_gas: float, want_brake:
 			s[40 + i] = skin + dt * (INTO * rubbed / tread - inward - COOL_W * (skin - air)) / SKIN_J
 			s[44 + i] = inner + dt * (ROLLING * load * absf(wheel) / tread + inward) / BODY_J
 			var kg := WHEEL_KG
-			var works := to_front / 2.0
+			var works := to_front / 2.0 + (over_f if i == 0 else -over_f)
+			if fore and in_gear and to_fore > 0.0:
+				kg += to_fore * engine_kg * (gears[gear] / gears[1]) * (gears[gear] / gears[1])
 			var held := brake * brake_n * (bias if fore else 1.0 - bias) / 2.0
 			if not fore:
 				works = engine / 2.0 + (over if i == 2 else -over)
 				held += hand * HAND_BRAKE_N / 2.0
 				if in_gear:
-					kg += engine_kg * (gears[gear] / gears[1]) * (gears[gear] / gears[1])
+					kg += (1.0 - to_fore) * engine_kg * (gears[gear] / gears[1]) * (gears[gear] / gears[1])
 			var free := wheel + dt * (works - tx) / kg
 			if has_discs:
 				held *= _bites(s[50 + i])

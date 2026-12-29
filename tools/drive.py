@@ -13,6 +13,7 @@ import numpy as np
 import best_lap as bl
 import body
 import car
+import cars
 import gtr
 import test_car as tc
 
@@ -270,6 +271,8 @@ def ae86():
 
 
 def who(name):
-    """model and engine of a car: ae86 or r32"""
+    """model and engine of a car: ae86, r32 or one of cars.py"""
+    if name in cars.C:
+        return cars.put_on({}, name), cars.engine(name)
     k = dict(ae86=car, r32=gtr)[name]
     return k.put_on({}), k.engine()
