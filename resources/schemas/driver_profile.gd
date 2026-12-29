@@ -35,6 +35,8 @@ enum DrivingStyle { DRIFT, GRIP, HYBRID }
 ## Drops the inside wheels into the drain covers of Akina and lets them pull the car round. 0 = never:
 ## only Takumi, and only downhill.
 @export_range(0.0, 1.0) var gutter_hook_affinity: float = 0.0
+## How soon they feel at home on a road that is not their own. On their own (home_pass_id) nobody knows more than they do.
+@export_range(0.0, 1.0) var learns_roads: float = 0.4
 ## How well they know what this car can do at any speed in any bend. On the practised line everyone
 ## is sure; on a line made up on the spot this decides who brakes at the right metre.
 @export_range(0.0, 1.0) var car_feel: float = 0.8

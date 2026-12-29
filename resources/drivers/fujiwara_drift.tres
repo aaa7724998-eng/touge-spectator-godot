@@ -23,6 +23,7 @@ drift_bias = 0.9
 drifts_downhill_only = true
 four_wheel_drift = true
 gutter_hook_affinity = 0.95
+learns_roads = 0.8
 car_feel = 0.95
 blind_attack_affinity = 0.85
 late_brake_affinity = 0.82

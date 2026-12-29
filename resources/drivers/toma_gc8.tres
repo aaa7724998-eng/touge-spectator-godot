@@ -20,6 +20,7 @@ risk_tolerance = 0.45
 base_mistake_probability = 0.014
 preferred_style = 2
 drift_bias = 0.62
+learns_roads = 0.5
 car_feel = 0.86
 blind_attack_affinity = 0.2
 late_brake_affinity = 0.6

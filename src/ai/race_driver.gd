@@ -49,6 +49,7 @@ const SEES_BEND_M: float = 110.0
 const REACH: int = 100               # rows they reckon ahead
 const LEAVES_M: float = 1.85         # sideways between the middles of two cars that pass each other
 const TOUCH_M: float = 6.0
+const STRANGER: float = 0.93          # of the grip: who has never been on this road
 const DARK_S: float = 3.0            # with the lights off, and how much later the other one notices
 const DARK_NOTICES_S: float = 0.45
 
@@ -221,8 +222,10 @@ func _cruise() -> float:
 	return lerpf(0.93, 0.965, who.focus)
 
 
+## What they get out of the car at most: what they once managed here, less what they cannot feel and what they do not know of the road.
 func _dares() -> float:
-	return lerpf(0.955, 1.0, clampf((who.car_feel - 0.6) / 0.35, 0.0, 1.0))
+	var knows := 1.0 if who.home_pass_id == skill.track_id else lerpf(STRANGER, 1.0, who.learns_roads)
+	return lerpf(0.955, 1.0, clampf((who.car_feel - 0.6) / 0.35, 0.0, 1.0)) * knows
 
 
 func _holds_out_s() -> float:

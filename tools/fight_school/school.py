@@ -53,7 +53,8 @@ class Pupil:
         here = np.zeros(len(self.foot), bool)
         for s in o[spins, 1]:
             here[max(int(s / 2) - 14, 0):int(s / 2) + 2] = True
-        self.foot[here] = np.maximum(self.foot[here] * .88, .35)
+        self.foot[here] = np.maximum(self.foot[here] * .94, .35)
+        self.foot[~here] = np.minimum(self.foot[~here] * 1.008, 1.)           # too careful is slow as well
 
     def practise(self, o, L):
         self.lighter(o)
@@ -83,9 +84,10 @@ def learn(job):
     t0 = time.time(); P = Pupil(name, car); best = None; first = None
     for lap in range(laps):
         o, L, T = P.lap(); first = first or T
-        clean = T < 900 and o[:, 10].max() < -.03
-        if clean and (best is None or T < best[0]):
-            best = T, P.grip.copy(), P.foot.copy()
+        close = np.flatnonzero(o[:, 10] > -.03)
+        worth = T + 1.5 * (len(close) and 1 + (np.diff(o[close, 1]) > 30).sum())      # the barrier costs: what is left of it goes in the rounds below
+        if T < 900 and (best is None or worth < best[3]):
+            best = T, P.grip.copy(), P.foot.copy(), worth
         P.practise(o, L)
     if best is None:
         best = 999., P.grip * .95, P.foot
