@@ -27,6 +27,7 @@ var _line_timer: float = 0.0
 var _line_winner: int = -1
 var _line_reason: String = ""
 var _current_leader_slot: int = 0
+var _somebody_led: bool = true      # false: just off a start side by side, being the first ahead is no pass
 var _round_elapsed: float = 0.0
 var _chase_gap_sum: float = 0.0  # metres x seconds, this run
 var _auto_next_round_timer: float = 0.0
@@ -53,6 +54,7 @@ func _setup_round_positions() -> void:
 	if rule == null or track_query == null or vehicle_a == null or vehicle_b == null:
 		return
 	var start_d := 28.0
+	_somebody_led = true
 	if is_real():         # the new physics puts its cars on the grid itself
 		var side_by_side := rule.format_type == RaceRule.FormatType.SIDE_BY_SIDE_STANDING
 		for car: TougeVehicle in [vehicle_a, vehicle_b]:
@@ -61,6 +63,7 @@ func _setup_round_positions() -> void:
 				car.line_up_real(0.0, -1 if car.slot_index == 0 else 1)
 			else:
 				car.line_up_real(rule.stagger_gap_m if leads else 0.0)
+		_somebody_led = not side_by_side
 		_current_leader_slot = 0 if side_by_side else lead_slot
 	elif rule.format_type == RaceRule.FormatType.SIDE_BY_SIDE_STANDING:
 		vehicle_a.place_on_track(start_d, -1.95)
@@ -152,8 +155,9 @@ func _evaluate_race_progress() -> void:
 
 	if lead_now != _current_leader_slot and _round_elapsed > 1.5 and (abs_gap > RoadDuel.LEADS_BY_M or not is_real()):
 		_current_leader_slot = lead_now
-		var pass_car := vehicle_a if lead_now == 0 else vehicle_b
-		EventBus.overtake_occurred.emit(lead_now, pass_car.speed_kmh)
+		if _somebody_led:
+			EventBus.overtake_occurred.emit(lead_now, (vehicle_a if lead_now == 0 else vehicle_b).speed_kmh)
+	_somebody_led = _somebody_led or abs_gap > RoadDuel.LEADS_BY_M
 
 	if not in_last_spurt and get_metres_left() <= LAST_SPURT_M:
 		in_last_spurt = true

@@ -6,6 +6,8 @@ extends Node3D
 var centerline_path: Path3D = null
 var query_service: TrackQueryService = null
 var trackside_cameras: Array[Dictionary] = []
+var _seen_from: Array[PackedInt32Array] = []      # every SIGHT_STEP samples downhill: the cameras that see a car there, no hill between
+var _hides: Array[MeshInstance3D] = []            # walls and hillsides
 
 var _slope_edges: PackedVector3Array = PackedVector3Array()
 var _road_cells: Dictionary = {}   # Vector2i -> samples of the road in that square
@@ -18,6 +20,10 @@ const GATE_CELL_M: float = 0.9
 const GATE_HEIGHT_M: float = 6.4
 const ROAD_SHADER := preload("res://shaders/road_asphalt_touge.gdshader")
 const ROADSIDE_SHADER := preload("res://shaders/roadside.gdshader")
+const SIGHT_STEP: int = 5                # samples (10 m)
+const CAMERA_SEES_M: float = 126.0
+const CAMERA_OUT_M: float = 4.8          # cameras beside the road: this far out,
+const CAMERA_STANDS_M: float = 2.2       # and this high above a hillside
 const HILL_WALL_M: float = 1.5           # retaining wall on the mountain side
 const RAIL: Array[Vector2] = [Vector2(0.10, 0.44), Vector2(0.02, 0.50), Vector2(0.09, 0.60), Vector2(0.02, 0.70), Vector2(0.10, 0.77)]   # guard rail: outwards, up
 
@@ -27,6 +33,7 @@ func build_track(data: TougeTrackData) -> TrackQueryService:
 	for child in get_children():
 		child.queue_free()
 	trackside_cameras.clear()
+	_hides.clear()
 
 	centerline_path = Path3D.new()
 	centerline_path.name = "CenterlinePath"
@@ -210,6 +217,8 @@ func _build_road_and_walls() -> void:
 			part.material_override = beside[kind]
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			chunk_body.add_child(part)
+			if kind != 1:
+				_hides.append(part)
 
 		var wall_shape := ConcavePolygonShape3D.new()
 		wall_shape.set_faces(fence)
@@ -524,7 +533,14 @@ func _build_trackside_camera_markers() -> void:
 		var s := query_service.get_downhill_sample(i)
 		var curv := float(s["curvature"])
 		var side := -1.0 if curv >= 0.0 else 1.0
-		var cam_pos: Vector3 = s["pos"] + s["right"] * (float(s["width"]) * 0.5 + 4.8) * side + Vector3.UP * 2.9
+		var cam_pos: Vector3 = s["pos"] + s["right"] * (float(s["width"]) * 0.5 + CAMERA_OUT_M) * side + Vector3.UP * 2.9
+		# On the mountain side the ground rises behind the wall: stand on it, not in it
+		var edge: Vector3 = s["pos"] + s["right"] * float(s["width"]) * 0.5 * side
+		for j in range(i - 3, i + 4):
+			var outer := _slope_edge(j, side)
+			var reach := maxf(Vector2(outer.x - edge.x, outer.z - edge.z).length(), 0.5)
+			var ground := lerpf(edge.y + HILL_WALL_M, maxf(outer.y, edge.y + HILL_WALL_M), minf(CAMERA_OUT_M / reach, 1.0)) if outer.y - edge.y > 1.2 else edge.y
+			cam_pos.y = maxf(cam_pos.y, ground + CAMERA_STANDS_M)
 		var m := Marker3D.new()
 		m.name = "ApexCam_%d" % i
 		m.position = cam_pos
@@ -534,3 +550,44 @@ func _build_trackside_camera_markers() -> void:
 			"downhill_dist_m": float(s["distance_m"]),
 			"position": cam_pos,
 		})
+	_look_around(n)
+
+
+func _look_around(n: int) -> void:
+	_seen_from.clear()
+	var hills: Array[TriangleMesh] = []
+	var boxes: Array[AABB] = []
+	for part in _hides:
+		if part.mesh != null and part.mesh.get_surface_count() > 0:
+			hills.append(part.mesh.generate_triangle_mesh())
+			boxes.append(part.mesh.get_aabb())
+	for i in range(0, n, SIGHT_STEP):
+		var car: Vector3 = query_service.get_downhill_sample(i)["pos"] + Vector3.UP * 0.9
+		var sees := PackedInt32Array()
+		for k in range(trackside_cameras.size()):
+			var from: Vector3 = trackside_cameras[k]["position"]
+			if from.distance_squared_to(car) < CAMERA_SEES_M * CAMERA_SEES_M and _is_open(from, car, hills, boxes):
+				sees.append(k)
+		_seen_from.append(sees)
+
+
+static func _is_open(from: Vector3, to: Vector3, hills: Array[TriangleMesh], boxes: Array[AABB]) -> bool:
+	for m in range(hills.size()):
+		if boxes[m].intersects_segment(from, to) != null and not hills[m].intersect_segment(from, to).is_empty():
+			return false
+	return true
+
+
+## The camera beside the road for a car there: the nearest that sees it, but the one in use stays while it does nearly as well. -1: none sees it.
+func get_camera_for(downhill_m: float, at: Vector3, in_use: int) -> int:
+	if _seen_from.is_empty():
+		return -1
+	var spot := clampi(roundi(downhill_m / 2.0 / SIGHT_STEP), 0, _seen_from.size() - 1)
+	var best := -1
+	var best_m := INF
+	for k in _seen_from[spot]:
+		var away := (trackside_cameras[k]["position"] as Vector3).distance_to(at) - (15.0 if k == in_use else 0.0)
+		if away < best_m:
+			best_m = away
+			best = k
+	return best

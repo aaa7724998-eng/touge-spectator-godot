@@ -313,3 +313,10 @@ angle away for a few hundredths of a second (tried: 7 degrees were left). From g
 - Joining: when a bend in the middle is changed, put those after it back to grip first (`patch METRE... -METRE...`) and join them again in order.
   A bend that leaves the car a little wrong is paid for in the next three (4230 m: .4 to .6 s each)
 - 4230 m in `way_fast` is the one of `way_hold` (7 degrees): the early one was not steady there
+
+## 第一場比賽（第 6 步，使用者還沒看過）
+
+藤原對中里，伊呂波坂下山，三種賽制都是新物理。25 場（每場都從倒數跑到結算）：藤原贏 14、中里贏 11。
+兩台一起算，電腦上中位數約 0.3 到 0.45 毫秒，最慢一下 3 到 8 毫秒（四場同時跑的時候）；手機還沒量，比賽畫面右上角會顯示。
+慢動作會改變每一步的長度，所以同一個種子在有慢動作和沒有慢動作時不是同一場。
+還沒解決（留給第 9 步）：有些場一台直接跑掉，沒有攻防。

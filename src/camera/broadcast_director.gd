@@ -40,7 +40,7 @@ var _offset: Vector3 = Vector3.ZERO        # from the car to the camera
 var _look: Vector3 = Vector3.ZERO          # from the car to where the camera looks
 var _followed: TougeVehicle = null
 var _followed_at: Vector3 = Vector3.ZERO
-var _beside_road: Vector3 = Vector3.ZERO
+var _beside_road: int = -1      # which of the cameras beside the road
 var _wheel_side: float = 1.0
 var _spurting: bool = false
 var _spurt: float = 0.0                    # 0..1, how far the camera has moved in
@@ -74,6 +74,7 @@ func setup(
 	if not EventBus.car_knocked.is_connected(_on_car_knocked):
 		EventBus.car_knocked.connect(_on_car_knocked)
 	_shake = 0.0
+	_beside_road = -1
 	if not EventBus.last_spurt_started.is_connected(_on_last_spurt):
 		EventBus.last_spurt_started.connect(_on_last_spurt)
 		EventBus.round_started.connect(func(_round: int, _lead: int) -> void: _end_spurt())
@@ -291,7 +292,18 @@ func _update_camera_transform(dt: float) -> void:
 	var look_target := target_at + sample_tan * 8.0 + up * 0.8
 	var desired_fov := 52.0
 
-	match current_shot:
+	var shot := current_shot
+	if shot == CameraMode.TRACKSIDE:
+		var beside_road := _find_camera_beside(target_car)
+		if beside_road != _beside_road:
+			_cut_snap = true   # the next bend is the next camera, not a flight to it
+			_beside_road = beside_road
+		if beside_road < 0:
+			shot = CameraMode.CHASE
+			if mode == CameraMode.AUTO:
+				current_shot = shot
+
+	match shot:
 		CameraMode.SHOWCASE:
 			var mid_s := a_at.lerp(b_at, 0.5)
 			var orbit_offset := road_right * (sin(_showcase_angle) * 7.8) - sample_tan * (cos(_showcase_angle) * 6.5 + 4.5) + up * 4.2
@@ -333,10 +345,7 @@ func _update_camera_transform(dt: float) -> void:
 			look_target = mid_p + sample_tan * 10.5
 			desired_fov = 46.0
 		CameraMode.TRACKSIDE:
-			desired_pos = _find_nearest_apex_cam_pos(target_car)
-			if desired_pos.distance_squared_to(_beside_road) > 1.0:
-				_cut_snap = true   # the next bend is the next camera, not a flight to it
-			_beside_road = desired_pos
+			desired_pos = track_builder.trackside_cameras[_beside_road]["position"]
 			look_target = target_at.lerp(other_at, 0.35 if target_at.distance_to(other_at) < 32.0 else 0.0) + up * 0.8
 			desired_fov = clampf(40.0 + desired_pos.distance_to(target_at) * 0.14, 38.0, 48.0)
 		CameraMode.BUMPER_WHEEL:
@@ -347,9 +356,9 @@ func _update_camera_transform(dt: float) -> void:
 			look_target = target_at + fwd * 1.8 + up * 0.55
 			desired_fov = 54.0
 
-	var still := current_shot == CameraMode.TRACKSIDE
+	var still := shot == CameraMode.TRACKSIDE
 	var follow := Vector3.ZERO if still else target_at   # the camera travels with the car; only its place around it is eased
-	if follow != Vector3.ZERO and current_shot != CameraMode.PASSING:
+	if follow != Vector3.ZERO and shot != CameraMode.PASSING:
 		desired_pos -= target_car.linear_velocity * HANG_BACK_S
 	if _cut_snap or _still != still:
 		_offset = desired_pos - follow
@@ -380,17 +389,9 @@ func _update_camera_transform(dt: float) -> void:
 			active_camera.rotate_object_local(Vector3.BACK, sin(swing * 0.73 + 0.5) * most * 0.7)
 
 
-func _find_nearest_apex_cam_pos(car: TougeVehicle) -> Vector3:
-	if track_builder != null and not track_builder.trackside_cameras.is_empty():
-		var best_pos: Vector3 = track_builder.trackside_cameras[0]["position"]
-		var best_d := INF
-		for entry in track_builder.trackside_cameras:
-			var p: Vector3 = entry["position"]
-			var d := p.distance_squared_to(car.global_position)
-			if d < best_d:
-				best_d = d
-				best_pos = p
-		if best_d < 16000.0:
-			return best_pos
-	var drawn := car.get_global_transform_interpolated()
-	return drawn.origin + drawn.basis.x * 9.0 + Vector3.UP * 3.8
+## Which camera beside the road sees this car? None (-1): then the shot is one from behind.
+func _find_camera_beside(car: TougeVehicle) -> int:
+	if track_builder == null or track_query == null:
+		return -1
+	var down_m := car.track_progress_m if track_query.active_direction == RaceRule.Direction.DOWNHILL else track_query.total_length_m - car.track_progress_m
+	return track_builder.get_camera_for(down_m, car.global_position, _beside_road)

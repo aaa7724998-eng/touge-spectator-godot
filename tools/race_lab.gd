@@ -1,7 +1,7 @@
 extends Node
 
 ## Whole races with the new physics exactly as the game runs them (stage, rules, HUD), without pictures: who wins, what the spectators are told, how long
-## a tick takes. godot --headless --path . --fixed-fps 120 res://tools/race_lab.tscn -- --rule=0 --from=1 --count=2 [--swap] [--speed=2] [--slowmo]
+## a tick takes. godot --headless --path . --fixed-fps 120 res://tools/race_lab.tscn -- --rule=0 --from=1 --count=2 [--swap] [--speed=2] [--slowmo] [--log]
 ## rule: 0 sudden death, 1 alternating (two rounds), 2 standing start. --swap: Nakazato is the first of the two. PASS: every race ended by the rules.
 
 var _args: Dictionary = {"rule": "0", "from": "1", "count": "1", "speed": "1"}
@@ -18,7 +18,10 @@ func _ready() -> void:
 	var stage := RaceStage.new()
 	add_child(stage)
 	WorldSim.auto_challenges_enabled = false
-	EventBus.maneuver_triggered.connect(func(_slot: int, id: StringName, _key: String) -> void: _told[id] = int(_told.get(id, 0)) + 1)
+	EventBus.maneuver_triggered.connect(func(slot: int, id: StringName, _key: String) -> void:
+		_told[id] = int(_told.get(id, 0)) + 1
+		if _args.has("log"):
+			print("LOG %.0f m, gap %.1f: %d %s" % [stage.vehicle_a.track_progress_m, stage.vehicle_a.track_progress_m - stage.vehicle_b.track_progress_m, slot, id]))
 	EventBus.overtake_occurred.connect(func(_slot: int, _kmh: float) -> void: _passes += 1)
 	EventBus.round_started.connect(func(_round: int, _lead: int) -> void: _rounds += 1)
 	EventBus.race_finished.connect(func(slot: int, name_key: String, reason: String) -> void: _finished = "%d %s %s" % [slot, name_key, reason])

@@ -208,6 +208,7 @@ The programs: `tire.py`, `car.py`, `body.py`, `test_car.py` (second by second), 
   goes dark), `EventBus.car_knocked` (shakes the camera; without a knock it never shakes), `CarVoice` (engine, turbo, tires, wind, barrier)
 - `CarSenses`: the only place where sound and pictures ask the car anything. New physics: give the vehicle `wheel_rub` (four numbers, the `rub` of
   `test_car.py`) and marks and squeal follow, locked wheels too; if revs, shifting or boost move elsewhere, change it there
+- Cameras beside the road stand on the hillside, not in it, and `TougeTrackBuilder.get_camera_for()` only gives one that sees the car (no hill between); none: the shot is one from behind
 - `RoadWake`: leaves or snow behind a car, as much as `MountainScenery.LOOKS` says lies there. `DrainPanel`: live close-up of the wheel in the
   drain (`EventBus.drain_hooked`; rests 22 s, never on a hot phone). `MangaMoment`: a pass stands still as a drawn page
   (`EventBus.manga_moment`, `SimClock.hold()`); at most two a race, keep it rare

@@ -61,6 +61,9 @@ func _ready() -> void:
 	else:
 		stage.start_race(a, b, rule, int(_args.get("seed", "3")), false)
 		stage.rule_controller.start_match(rule, stage.track_query, stage.vehicle_a, stage.vehicle_b)
+		if _args.has("log"):
+			EventBus.maneuver_triggered.connect(func(slot: int, id: StringName, _key: String) -> void:
+				print("LOG told %d %s at %d, gap %.1f" % [slot, id, stage.vehicle_a.track_progress_m, stage.vehicle_a.track_progress_m - stage.vehicle_b.track_progress_m]))
 		get_viewport().disable_3d = true
 		stage.hud.visible = false
 		var from := float(_args.get("from", "0"))
