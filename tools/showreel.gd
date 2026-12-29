@@ -43,10 +43,10 @@ func _ready() -> void:
 			stage.test_hud.way_pressed.emit(int(_args["way"]))
 		if _args.has("mode"):
 			stage.broadcast_director.set_mode(int(_args["mode"]) as BroadcastDirector.CameraMode)
-		get_viewport().disable_3d = true
+		RenderingServer.render_loop_enabled = false     # nobody looks yet: ten times as fast. Needs --fixed-fps
 		while stage.vehicle_a.track_progress_m < float(_args.get("from", "0")):
 			await get_tree().process_frame
-		get_viewport().disable_3d = false
+		RenderingServer.render_loop_enabled = true
 		await _film(float(_args.get("seconds", "12")))
 	else:
 		stage.start_race(a, b, rule, int(_args.get("seed", "3")), false)

@@ -75,9 +75,12 @@ The programs: `tire.py`, `car.py`, `body.py`, `test_car.py` (second by second), 
   `test_car.py` has a clutch to the front wheels and turbos for it, off for every car whose numbers do not ask for them: an AE86 must stay the same to the last digit.
   What its driver does otherwise is in `hands` and `foot` of `gtr.py` (holds a gear to the limiter, lifts when the nose does not take what the hands want).
   Made by `notes.py irohazaka_dh .8 1.0 .25 r32 FROM TO` on top of a lap at .85 / 1.1, then `export_notes.py ... - r32`. 251.80 s; loses 2.4 s to the AE86 in the hairpins, wins 5.8 s on the straights
-- **Somebody drives** (step 2; not approved yet): `tools/person.py`, in the game `RoadPerson` (choices, habits, errors) and `NoteDriver` (`is_on_their_own`: off the notes they find
+- **Wear** (step 3; the owner has not seen it yet): `tools/wear.py`, tread (`TREAD`, larger than life by the owner's word) and brake discs. Only a car with `wears` has it: in the test drive 藤原開 and 中里開,
+  the buttons for one way stay fresh. `follow.fit` / `NoteDriver._judge()`: every 40 m the notes are fitted to what is left; a slide cannot just be driven slower, it is practised again
+  on the worn car (`fight_school/worn.py`, grip first, then `export_person.py`). After new notes run it again and delete `person_*_worn.pkl`
+- **Somebody drives** (step 2; the owner let step 3 begin after seeing it): `tools/person.py`, in the game `RoadPerson` (choices, habits, errors) and `NoteDriver` (`is_on_their_own`: off the notes they find
   the way back by looking ahead). Buttons 藤原開 and 中里開. A mistake is only "feet some metres late"; what becomes of it (washing wide, tail, barrier) is up to the car: never script it.
-  Habits stand twice, in `person.PEOPLE` and `RoadPerson.PEOPLE`: change both. After new notes delete `fight_school/data/person_CAR.pkl` and run `tools/export_person.py CAR` (minutes)
+  Habits stand twice, in `person.PEOPLE` and `RoadPerson.PEOPLE`: change both. After new notes delete `fight_school/data/person_CAR_worn.pkl` and run `tools/export_person.py CAR` (minutes)
 - Link 3, the best lap (`tools/best_lap.py`) and the real drive (`tools/drive.py`): in progress. Both written new on links 1 and 2,
   nothing taken over from the old laps; the driver has notes for every metre
   like a rally crew and drives them, correcting small differences; only an accident makes them find a way by themselves
