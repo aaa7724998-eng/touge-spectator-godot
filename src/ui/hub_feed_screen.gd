@@ -217,7 +217,7 @@ func _build_ui() -> void:
 		var txt := "%s · %s (%s)" % [
 			LocaleManager.tr_key(d.name_key),
 			v.chassis_code if v != null else "",
-			LocaleManager.tr_key(d.get_style_key()),
+			LocaleManager.tr_key(d.style_key),
 		]
 		_opt_driver_a.add_item(txt)
 		_opt_driver_b.add_item(txt)

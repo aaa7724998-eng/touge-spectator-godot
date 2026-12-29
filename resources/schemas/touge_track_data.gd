@@ -11,14 +11,11 @@ extends Resource
 @export var supports_uphill: bool = true
 ## A loop that climbs as much as it falls (raced one way only, from start to end).
 @export var is_mixed: bool = false
-## Crews pick harder rubber for a road that is all hairpins, so the race is decided by driving.
-@export_range(0.3, 1.5) var tire_wear_mult: float = 1.0
 @export var tactic_key: String = "TRACK_AKINA_TACTIC"
 ## The road from top (or start) to end, one entry per piece: x = sector index, y = length in m (whole),
 ## z = radius in m (+ right, - left, 0 straight), w = grade (- falls). Sector start/end distances must
 ## match (checked by the tests).
 @export var segments: PackedVector4Array = PackedVector4Array()
-@export var practiced: PracticedLines = null
 
 
 func supports(direction: RaceRule.Direction) -> bool:

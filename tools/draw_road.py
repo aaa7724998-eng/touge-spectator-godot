@@ -5,34 +5,34 @@ Akina, Akagi and Irohazaka are traced from overhead maps (points in map pixels, 
 top of the pass to the bottom) and stretched to their official length. H marks a hairpin: maps draw them far
 too wide, so they get a real radius. Myogi and Usui have no map; they are drawn after their character.
 
-usage: draw_road.py [--plot OUT.png] [road ...]    then: tools/export_roads.tscn and the gates
+usage: draw_road.py [--plot OUT.png] [road ...]    then: tools/export_roads.tscn and tools/fight_school/school.py
 """
 import math, re, sys
 
 H = "H"
-# kind: (curvature_type, entry km/h, width, overtaking window, friction, drain side, drain bonus, blind crest)
+# kind: (curvature_type, width, drain side, blind crest)
 KINDS = {
-    "SECTOR_START_STRAIGHT": (0, 150, 9.2, .90, 1.0, 0, 0, 0),
-    "SECTOR_FINISH_SPRINT": (0, 150, 9.2, .95, 1.0, 0, 0, 0),
-    "SECTOR_LONG_STRAIGHT": (0, 165, 9.4, .95, 1.0, 0, 0, 0),
-    "SECTOR_CLIMB": (0, 125, 9.0, .80, 1.0, 0, 0, 0),
-    "SECTOR_FAST_SWEEPERS": (1, 118, 9.0, .65, .98, 3, .36, 0),
-    "SECTOR_CLIFF_ES": (2, 96, 8.6, .40, .98, 3, .36, 0),
-    "SECTOR_MEDIUM_BENDS": (2, 92, 8.6, .50, .98, 3, .36, 0),
-    "SECTOR_CLIMB_BENDS": (2, 88, 8.6, .45, .98, 3, .36, 0),
-    "SECTOR_BLIND_CREST": (2, 95, 8.6, .60, .98, 3, .36, 1),
-    "SECTOR_C121": (4, 72, 8.7, .60, .98, 3, .36, 0),
-    "SECTOR_HAIRPINS": (4, 70, 8.7, .60, .98, 3, .36, 0),
-    "SECTOR_HAIRPINS_UPPER": (4, 72, 8.7, .60, .98, 3, .36, 0),
-    "SECTOR_HAIRPINS_LAST": (4, 68, 8.7, .60, .98, 3, .36, 0),
-    "SECTOR_HAIRPINS_LOWER": (4, 68, 8.7, .60, .98, 3, .36, 0),
+    "SECTOR_START_STRAIGHT": (0, 9.2, 0, 0),
+    "SECTOR_FINISH_SPRINT": (0, 9.2, 0, 0),
+    "SECTOR_LONG_STRAIGHT": (0, 9.4, 0, 0),
+    "SECTOR_CLIMB": (0, 9.0, 0, 0),
+    "SECTOR_FAST_SWEEPERS": (1, 9.0, 3, 0),
+    "SECTOR_CLIFF_ES": (2, 8.6, 3, 0),
+    "SECTOR_MEDIUM_BENDS": (2, 8.6, 3, 0),
+    "SECTOR_CLIMB_BENDS": (2, 8.6, 3, 0),
+    "SECTOR_BLIND_CREST": (2, 8.6, 3, 1),
+    "SECTOR_C121": (4, 8.7, 3, 0),
+    "SECTOR_HAIRPINS": (4, 8.7, 3, 0),
+    "SECTOR_HAIRPINS_UPPER": (4, 8.7, 3, 0),
+    "SECTOR_HAIRPINS_LAST": (4, 8.7, 3, 0),
+    "SECTOR_HAIRPINS_LOWER": (4, 8.7, 3, 0),
 }
 
 DRAINED = "SECTOR_HAIRPINS_LOWER"   # the drain covers: Akina's five hairpins, and only Takumi knows them
 
-# road: (length m, tire_wear_mult, [(sector, grade, [points])...]). Tight bends are half as steep.
+# road: (length m, [(sector, grade, [points])...]). Tight bends are half as steep.
 ROADS = {
-    "akina_pass": (7552, .40, [
+    "akina_pass": (7552, [
         ("SECTOR_START_STRAIGHT", -.055, [(48, 369), (50, 349), (56, 336)]),
         ("SECTOR_FAST_SWEEPERS", -.07, [(66, 319), (62, 308), (48, 299), (34, 278)]),
         ("SECTOR_HAIRPINS_UPPER", -.075, [(46, 254, H), (45, 279), (67, 300), (77, 302), (82, 317, H), (86, 298), (77, 288), (75, 272)]),
@@ -47,7 +47,7 @@ ROADS = {
         ("SECTOR_MEDIUM_BENDS", -.06, [(275, 59), (283, 62), (296, 82), (304, 80), (308, 58)]),
         ("SECTOR_FINISH_SPRINT", -.05, [(316, 49), (323, 60), (328, 80)]),
     ]),
-    "akagi_pass": (5804, .46, [
+    "akagi_pass": (5804, [
         ("SECTOR_FINISH_SPRINT", -.06, [(331, 65), (302, 97)]),
         ("SECTOR_FAST_SWEEPERS", -.08, [(297, 108), (299, 120), (308, 129)]),
         ("SECTOR_HAIRPINS_UPPER", -.09, [(316, 141, H), (305, 118), (311, 113), (338, 111), (358, 102, H), (349, 112), (354, 124), (334, 126, H), (349, 133), (351, 148, H), (337, 136, H)]),
@@ -59,7 +59,7 @@ ROADS = {
         ("SECTOR_HAIRPINS_LAST", -.085, [(113, 393, H), (108, 374, H), (93, 398, H), (91, 379, H), (80, 402, H)]),
         ("SECTOR_START_STRAIGHT", -.05, [(70, 385), (55, 380), (30, 385)]),
     ]),
-    "irohazaka": (5130, .42, [
+    "irohazaka": (5130, [
         ("SECTOR_START_STRAIGHT", -.05, [(100, 402), (150, 325), (178, 283)]),
         ("SECTOR_FAST_SWEEPERS", -.075, [(196, 262), (225, 242), (243, 205), (243, 178), (275, 153), (290, 148)]),
         ("SECTOR_HAIRPINS_UPPER", -.09, [(312, 124), (338, 78, H), (323, 122), (313, 134), (308, 156), (288, 167, H), (318, 156), (324, 134), (337, 125)]),
@@ -72,7 +72,7 @@ ROADS = {
         ("SECTOR_FINISH_SPRINT", -.045, [(757, 200), (790, 204), (830, 222), (880, 222), (905, 235), (920, 255), (950, 270), (978, 308)]),
     ]),
     # Up over the crest and down again, twice as much straight as anything else.
-    "myogi_pass": (5200, .44, [
+    "myogi_pass": (5200, [
         ("SECTOR_START_STRAIGHT", .015, [(0, 0), (36, 0)]),
         ("SECTOR_FAST_SWEEPERS", .04, [(58, -10), (76, -8), (100, -26)]),
         ("SECTOR_LONG_STRAIGHT", .05, [(150, -30), (164, -26)]),
@@ -85,7 +85,7 @@ ROADS = {
         ("SECTOR_FINISH_SPRINT", -.02, [(446, -296), (500, -300)]),
     ]),
     # Bend after bend, over two ridges; the road ends as high as it began.
-    "usui_pass": (5600, .42, [
+    "usui_pass": (5600, [
         ("SECTOR_START_STRAIGHT", .01, [(0, 0), (22, 0)]),
         ("SECTOR_CLIMB_BENDS", .10, [(34, -8), (32, -20), (46, -28), (58, -20), (70, -28), (68, -42), (80, -50), (94, -44), (104, -54), (100, -68)]),
         ("SECTOR_BLIND_CREST", -.065, [(112, -78), (128, -74), (138, -86), (152, -84)]),
@@ -98,7 +98,7 @@ ROADS = {
         ("SECTOR_FINISH_SPRINT", -.01, [(540, -226), (580, -226)]),
     ]),
     # Ours: a road cut into the cliffs above the sea. Fast bends that open and close, a harbour of hairpins halfway.
-    "shionari_cliffs": (6200, .42, [
+    "shionari_cliffs": (6200, [
         ("SECTOR_START_STRAIGHT", -.03, [(0, 0), (34, -10)]),
         ("SECTOR_FAST_SWEEPERS", -.05, [(62, -34), (96, -36), (126, -14), (134, 18), (120, 46)]),
         ("SECTOR_CLIFF_ES", -.06, [(124, 64), (110, 80), (116, 98), (100, 114), (104, 132)]),
@@ -111,7 +111,7 @@ ROADS = {
         ("SECTOR_FINISH_SPRINT", -.025, [(416, 416), (470, 384)]),
     ]),
     # Ours: up the north side of a snowy ridge, along its top, and down into the woods.
-    "shimonaki_pass": (5400, .42, [
+    "shimonaki_pass": (5400, [
         ("SECTOR_START_STRAIGHT", .03, [(0, 0), (4, -28)]),
         ("SECTOR_CLIMB_BENDS", .085, [(20, -42), (16, -60), (32, -74), (26, -94), (42, -106)]),
         ("SECTOR_HAIRPINS_UPPER", .075, [(74, -112, H), (46, -132), (28, -160, H), (62, -152), (88, -158)]),
@@ -123,7 +123,7 @@ ROADS = {
         ("SECTOR_FINISH_SPRINT", -.03, [(404, 66), (372, 104)]),
     ]),
     # Shomaru: narrow and old, hardly a straight anywhere, bend after bend under the cedars. Drawn after its character.
-    "shomaru_pass": (5000, .42, [
+    "shomaru_pass": (5000, [
         ("SECTOR_START_STRAIGHT", -.035, [(0, 0), (24, 10)]),
         ("SECTOR_CLIFF_ES", -.065, [(38, 4), (50, 16), (66, 10), (76, 24), (92, 20)]),
         ("SECTOR_HAIRPINS_UPPER", -.075, [(126, 26, H), (96, 42), (70, 62, H), (100, 66), (136, 80, H), (108, 92)]),
@@ -136,7 +136,7 @@ ROADS = {
         ("SECTOR_FINISH_SPRINT", -.03, [(240, 352), (270, 364)]),
     ]),
     # Tsubaki Line, Hakone down to the hot springs: open grassland on top, a long fall through the woods below.
-    "tsubaki_line": (6400, .42, [
+    "tsubaki_line": (6400, [
         ("SECTOR_START_STRAIGHT", -.03, [(0, 0), (40, -6)]),
         ("SECTOR_FAST_SWEEPERS", -.05, [(74, -24), (110, -20), (134, 6), (168, 14), (196, 0)]),
         ("SECTOR_LONG_STRAIGHT", -.06, [(222, 4), (270, 34)]),
@@ -203,7 +203,7 @@ def walk(pieces):
 
 
 def fit(name):
-    total, wear, sectors = ROADS[name]
+    total, sectors = ROADS[name]
     lo, hi = .5, 40.0
     for _ in range(40):
         mid = (lo + hi) / 2
@@ -211,7 +211,7 @@ def fit(name):
     pieces = build(sectors, lo)
     last = pieces[-1]
     last[1] += total - sum(p[1] for p in pieces)
-    return total, wear, sectors, pieces
+    return total, sectors, pieces
 
 
 def check(name, path):
@@ -237,7 +237,7 @@ def check(name, path):
     print("%-11s %d m, falls %.0f m, legs too close at %s" % (name, len(path), path[0][2] - path[-1][2], seen or "none"))
 
 
-def write(name, total, wear, sectors, pieces):
+def write(name, total, sectors, pieces):
     path = "resources/tracks/%s.tres" % name
     text = open(path).read()
     head = text[:text.index("[sub_resource")]
@@ -253,25 +253,18 @@ name_key = "%s"
 start_distance_m = %.1f
 end_distance_m = %.1f
 curvature_type = %d
-recommended_entry_speed_kmh = %.1f
 road_width_m = %.1f
-overtaking_window_score = %.2f
 downhill_grade_slope = %.3f
-surface_friction_mult = %.2f
 gutter_side = %d
-gutter_hook_grip_bonus = %.2f
 has_blind_crest = %s
 has_trackside_camera = true
-''' % (i, i, kind, at, at + size, k[0], k[1], k[2], k[3], sum(p[1] * p[3] for p in pieces if p[0] == i) / size, k[4], k[5] if kind == DRAINED else 0, k[6] if kind == DRAINED else 0, "true" if k[7] else "false"))
+''' % (i, i, kind, at, at + size, k[0], k[1], sum(p[1] * p[3] for p in pieces if p[0] == i) / size, k[2] if kind == DRAINED else 0, "true" if k[3] else "false"))
         at += size
     head = re.sub(r"load_steps=\d+", "load_steps=%d" % (len(sectors) + 4), head)
     numbers = ", ".join("%d, %d, %s, %.3f" % (s, l, ("%.1f" % r).rstrip("0").rstrip("."), g) for s, l, r, g in pieces)
     tail = re.sub(r"total_length_m = .*", "total_length_m = %.1f" % total, tail)
     tail = re.sub(r"sectors = .*", 'sectors = Array[ExtResource("2_sector")]([%s])' % ", ".join('SubResource("Sector_%d")' % i for i in range(len(sectors))), tail)
     tail = re.sub(r"segments = .*", "segments = PackedVector4Array(%s)" % numbers, tail)
-    if "tire_wear_mult" not in tail:
-        tail = tail.replace("segments = ", "tire_wear_mult = 1\nsegments = ")
-    tail = re.sub(r"tire_wear_mult = .*", "tire_wear_mult = %.2f" % wear, tail)
     open(path, "w").write(head + "\n".join(blocks) + "\n" + tail)
 
 
@@ -281,10 +274,10 @@ def main():
     names = [a for a in args if not a.startswith("--")] or list(ROADS)
     drawn = []
     for name in names:
-        total, wear, sectors, pieces = fit(name)
+        total, sectors, pieces = fit(name)
         path = walk(pieces)
         check(name, path)
-        write(name, total, wear, sectors, pieces)
+        write(name, total, sectors, pieces)
         drawn.append((name, path, pieces))
     if plot:
         import matplotlib

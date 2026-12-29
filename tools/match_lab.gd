@@ -1,7 +1,7 @@
 extends Node
 
 ## Races without stage, rules or pictures, as fast as the computer can: the drivers and cars of the game (RaceDriver, RoadDuel) and nothing else.
-## godot --headless --path . res://tools/match_lab.tscn -- --track=irohazaka_dh [--solo] [--a=fujiwara --b=nakazato] [--seeds=2] [--from=1] [--part=0/4] [--log]
+## godot --headless --path . res://tools/match_lab.tscn -- --track=irohazaka_dh [--solo] [--a=fujiwara --b=nakazato] [--seeds=2] [--from=1] [--part=0/4] [--log] [--sample=14: that many pairs]
 ## --solo [--fresh: nothing wears]: every driver alone, calm and flawless (does the lap of the school come out? is anything hit?), else everybody against everybody, each once in front.
 ## One line a race: MATCH road front behind seed winner gap passes, seconds within 10 m, seconds side by side, knocks, hardest, barriers a b, spins a b, us per tick
 
@@ -34,6 +34,9 @@ func _race_on(road: String) -> void:
 	var part := int(_args["part"].get_slice("/", 0))
 	var parts := int(_args["part"].get_slice("/", 1))
 	var number := 0
+	if _args.has("sample"):                  # so many pairs drawn from all of them: everybody comes about as often in front as behind
+		_sample(road, who, skill, part, parts)
+		return
 	for a in who:
 		if _args.has("a") and String(a.driver_id) != _args["a"]:
 			continue
@@ -49,6 +52,15 @@ func _race_on(road: String) -> void:
 				if number % parts == part:
 					_duel(road, a, b, skill, seed_value)
 				number += 1
+
+
+func _sample(road: String, who: Array[DriverProfile], skill: RoadSkill, part: int, parts: int) -> void:
+	var seed_value := int(_args["from"])
+	for number in range(int(_args["sample"])):
+		var at := number % who.size()
+		var turn := (number / who.size() + seed_value * 3 + hash(road) % 11) % (who.size() - 1) + 1
+		if number % parts == part:
+			_duel(road, who[at], who[(at + turn) % who.size()], skill, seed_value * 100 + number)
 
 
 func _make(who: DriverProfile, skill: RoadSkill, seed_value: int) -> RaceDriver:

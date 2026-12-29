@@ -20,8 +20,6 @@ var track_builder: TougeTrackBuilder = null
 var track_query: TrackQueryService = null
 var vehicle_a: TougeVehicle = null
 var vehicle_b: TougeVehicle = null
-var brain_a: AIDriverBrain = null
-var brain_b: AIDriverBrain = null
 var rule_controller: RaceRuleController = null
 var stats_tracker: RaceStatsTracker = null
 var broadcast_director: BroadcastDirector = null
@@ -137,14 +135,6 @@ func _setup_entities() -> void:
 	vehicle_b.name = "TougeVehicle_B"
 	add_child(vehicle_b)
 
-	brain_a = AIDriverBrain.new()
-	brain_a.name = "AIDriverBrain_A"
-	add_child(brain_a)
-
-	brain_b = AIDriverBrain.new()
-	brain_b.name = "AIDriverBrain_B"
-	add_child(brain_b)
-
 	rule_controller = RaceRuleController.new()
 	rule_controller.name = "RaceRuleController"
 	add_child(rule_controller)
@@ -208,12 +198,12 @@ func stage_matchup_preview(driver_a: DriverProfile, driver_b: DriverProfile, rul
 	_current_rule = rule
 	use_track(rule.track)
 
-	var spec_a := WorldSim.get_vehicle_by_id(driver_a.default_vehicle_id).for_road(WorldSim.track_data.track_id, rule.direction)
-	var spec_b := WorldSim.get_vehicle_by_id(driver_b.default_vehicle_id).for_road(WorldSim.track_data.track_id, rule.direction)
+	var spec_a := WorldSim.get_vehicle_by_id(driver_a.default_vehicle_id)
+	var spec_b := WorldSim.get_vehicle_by_id(driver_b.default_vehicle_id)
 	track_query.set_direction(rule.direction)
 
-	vehicle_a.setup(0, driver_a, spec_a, track_query, rule.tire_and_brake_wear_mult * WorldSim.track_data.tire_wear_mult)
-	vehicle_b.setup(1, driver_b, spec_b, track_query, rule.tire_and_brake_wear_mult * WorldSim.track_data.tire_wear_mult)
+	vehicle_a.setup(0, driver_a, spec_a, track_query)
+	vehicle_b.setup(1, driver_b, spec_b, track_query)
 	vehicle_a.place_on_track(28.0, -1.95)
 	vehicle_b.place_on_track(28.0, 1.95)
 	vehicle_a.race_frozen = true
@@ -244,8 +234,7 @@ func start_race(
 	driver_a: DriverProfile,
 	driver_b: DriverProfile,
 	rule: RaceRule,
-	seed_value: int = -1,
-	allow_final_gamble: bool = true
+	seed_value: int = -1
 ) -> void:
 	_leave_test_drive()
 	SimClock.reset_immediate()
@@ -254,26 +243,14 @@ func start_race(
 	_current_rule = rule
 	use_track(rule.track)
 
-	var spec_a := WorldSim.get_vehicle_by_id(driver_a.default_vehicle_id).for_road(WorldSim.track_data.track_id, rule.direction)
-	var spec_b := WorldSim.get_vehicle_by_id(driver_b.default_vehicle_id).for_road(WorldSim.track_data.track_id, rule.direction)
-	track_query.set_direction(rule.direction)  # before the brains: drivers adapt their style to it
-	track_query.clear_own_lines()
+	var spec_a := WorldSim.get_vehicle_by_id(driver_a.default_vehicle_id)
+	var spec_b := WorldSim.get_vehicle_by_id(driver_b.default_vehicle_id)
+	track_query.set_direction(rule.direction)
 
-	vehicle_a.setup(0, driver_a, spec_a, track_query, rule.tire_and_brake_wear_mult * WorldSim.track_data.tire_wear_mult)
-	vehicle_b.setup(1, driver_b, spec_b, track_query, rule.tire_and_brake_wear_mult * WorldSim.track_data.tire_wear_mult)
-
-	var seed_a := (seed_value * 31 + 1) if seed_value >= 0 else -1
-	var seed_b := (seed_value * 31 + 2) if seed_value >= 0 else -1
-	brain_a.setup(vehicle_a, vehicle_b, driver_a, track_query, seed_a, allow_final_gamble)
-	brain_b.setup(vehicle_b, vehicle_a, driver_b, track_query, seed_b, allow_final_gamble)
-	var tension := WorldSim.get_rivalry(driver_a.driver_id, driver_b.driver_id)
-	var can_stalk := rule.format_type != RaceRule.FormatType.SIDE_BY_SIDE_STANDING
-	brain_a.set_match_context(tension, can_stalk)
-	brain_b.set_match_context(tension, can_stalk)
+	vehicle_a.setup(0, driver_a, spec_a, track_query)
+	vehicle_b.setup(1, driver_b, spec_b, track_query)
 
 	vehicle_a.race_really(vehicle_b, get_skill(WorldSim.track_data.track_id, rule.direction), seed_value)
-	for brain: AIDriverBrain in [brain_a, brain_b]:
-		brain.process_mode = Node.PROCESS_MODE_DISABLED
 
 	var all_smoke: Array[GPUParticles3D] = []
 	all_smoke.append_array(vehicle_a.get_smoke_particles())
@@ -286,7 +263,7 @@ func start_race(
 	effects.setup(vehicle_a, vehicle_b, active_camera, WorldSim.track_data.track_id)
 	effects.set_running(true)
 	stats_tracker.reset_and_bind(rule_controller, vehicle_a, vehicle_b)
-	hud.bind_race(rule_controller, broadcast_director, vehicle_a, vehicle_b, brain_a, brain_b)
+	hud.bind_race(rule_controller, broadcast_director, vehicle_a, vehicle_b)
 	hud.set_hud_active(true)
 	game_flow.enter_grid_intro()
 	Jukebox.play(WorldSim.track_data.track_id)
@@ -297,7 +274,7 @@ static func get_skill(track_id: StringName, direction: RaceRule.Direction) -> Ro
 	return load("res://resources/skill/%s_%s.res" % [track_id, "dh" if direction == RaceRule.Direction.DOWNHILL else "uh"]) as RoadSkill
 
 
-## The new physics, one car alone: Takumi's AE86 by the notes of this road. No race, no rules, nothing is remembered.
+## One car alone, driven by the notes of this road. No race, no rules, nothing is remembered.
 func start_test_drive(notes_path: String) -> void:
 	var notes := load(notes_path) as RoadNotes
 	var driver := _get_owner_of(notes.vehicle_id)

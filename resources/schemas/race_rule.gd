@@ -22,7 +22,6 @@ enum Direction { DOWNHILL, UPHILL }
 @export var stagger_gap_m: float = 14.0
 
 @export_group("Simulation & Broadcast Modifiers")
-@export var tire_and_brake_wear_mult: float = 1.0
 @export var enable_dramatic_slowmo: bool = true
 @export var slowmo_min_cooldown_sec: float = 8.0
 

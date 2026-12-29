@@ -5,15 +5,8 @@ const SAMPLE_STEP_M: float = 2.0
 
 ## Racing lines baked once per track. Out-in-out for everyone, but a drifting car needs room for
 ## its tail on the outside, and the gutter line hugs the inside of tight corners.
-enum Line { GRIP, DRIFT, GUTTER }
 const FINISH_RUN_OFF_M: float = 45.0      # road left after the finish line
 const HAIRPIN_EXTRA_WIDTH_M: float = 1.9
-const LINE_MARGIN_M: float = 1.35          # car centre to barrier: half a car plus half a metre
-const DRIFT_OUTER_MARGIN_M: float = 2.45   # a car at 30 degrees sticks out 1.7 m
-const GRIP_HAIRPIN_MARGIN_M: float = 1.55  # a turned body is wider than a straight one
-const DRIFT_INNER_MARGIN_M: float = 2.25   # ... and its nose points at the inside barrier
-const KEEP_OFF_GUTTER_M: float = 1.85      # inside wheels stay out of the drain in fast bends
-const GUTTER_LINE_MARGIN_M: float = 1.53
 
 var track_data: TougeTrackData = null
 var total_length_m: float = 0.0
@@ -28,8 +21,6 @@ var _curvatures: PackedFloat32Array = PackedFloat32Array()  # signed rad/m (+ = 
 var _slopes: PackedFloat32Array = PackedFloat32Array()      # vertical dy/ds (+ = uphill, - = downhill)
 var _widths: PackedFloat32Array = PackedFloat32Array()
 var _gutters: PackedInt32Array = PackedInt32Array()
-var _line_lats: Array[PackedFloat32Array] = []
-var _line_curvs: Array[PackedFloat32Array] = []
 
 
 func bake_from_curve(curve: Curve3D, data: TougeTrackData) -> void:
@@ -81,15 +72,8 @@ func bake_from_curve(curve: Curve3D, data: TougeTrackData) -> void:
 		_curvatures[i] = atan2(cross_y, dot_v) / span
 
 	_smooth_widths()
-	_line_lats.clear()
-	_line_curvs.clear()
-	for line: Line in [Line.GRIP, Line.DRIFT, Line.GUTTER]:
-		var lats := _solve_line(line)
-		_line_lats.append(lats)
-		_line_curvs.append(_measure_line_curvature(lats))
 
-
-## 0 for fast bends, 1 for hairpins. Shared by the road, the tires and the drivers.
+## 0 for fast bends, 1 for hairpins. 
 static func hairpin_factor(abs_curvature: float) -> float:
 	return smoothstep(1.0 / 45.0, 1.0 / 20.0, abs_curvature)
 
@@ -104,185 +88,6 @@ func _smooth_widths() -> void:
 		for k in range(-9, 10):
 			sum += raw[clampi(i + k, 0, raw.size() - 1)]
 		_widths[i] = sum / 19.0
-
-
-## Minimum-curvature line inside the road, solved coarse to fine.
-func _solve_line(line: Line) -> PackedFloat32Array:
-	var n := _positions.size()
-	var lo := PackedFloat32Array()
-	var hi := PackedFloat32Array()
-	lo.resize(n)
-	hi.resize(n)
-	for i in range(n):
-		var half := _widths[i] * 0.5
-		lo[i] = -(half - LINE_MARGIN_M)
-		hi[i] = half - LINE_MARGIN_M
-		# Tightest corner within 14 m decides, so entry and exit already leave the room.
-		var peak := 0.0
-		for k in range(-7, 8):
-			var c := _curvatures[clampi(i + k, 0, n - 1)]
-			if absf(c) > absf(peak):
-				peak = c
-		var tight := hairpin_factor(absf(peak))
-		if _gutters[i] != TrackSector.GutterSide.NONE and absf(peak) > 0.004:
-			var clear := half - lerpf(KEEP_OFF_GUTTER_M, LINE_MARGIN_M, tight)
-			if peak > 0.0:
-				hi[i] = clear
-			else:
-				lo[i] = -clear
-		if line == Line.GRIP:
-			var room := half - lerpf(LINE_MARGIN_M, GRIP_HAIRPIN_MARGIN_M, tight)
-			lo[i] = maxf(lo[i], -room)
-			hi[i] = minf(hi[i], room)
-			continue
-		if line == Line.DRIFT:
-			var outer := half - lerpf(LINE_MARGIN_M, DRIFT_OUTER_MARGIN_M, tight)
-			var inner := half - lerpf(LINE_MARGIN_M, DRIFT_INNER_MARGIN_M, tight)
-			lo[i] = maxf(lo[i], -outer if peak > 0.0 else -inner)
-			hi[i] = minf(hi[i], inner if peak > 0.0 else outer)
-		else:
-			var here := hairpin_factor(absf(_curvatures[i]))
-			var inside := half - GUTTER_LINE_MARGIN_M
-			if _curvatures[i] > 0.0:
-				hi[i] = lerpf(hi[i], inside, here)
-				lo[i] = lerpf(lo[i], inside - 0.1, here)
-			else:
-				lo[i] = lerpf(lo[i], -inside, here)
-				hi[i] = lerpf(hi[i], -inside + 0.1, here)
-
-	var lats := PackedFloat32Array()
-	lats.resize(n)
-	for i in range(n):
-		lats[i] = (lo[i] + hi[i]) * 0.5
-	for step: int in [16, 8, 4, 2, 1]:
-		_relax_line(lats, lo, hi, step, 12 + 14 * step)
-	return lats
-
-
-## Each knot moves sideways until its curvature is the average of its neighbours', which spreads
-## the turn over the whole road width (out-in-out) instead of taking the shortest way round.
-func _relax_line(lats: PackedFloat32Array, lo: PackedFloat32Array, hi: PackedFloat32Array, step: int, sweeps: int) -> void:
-	var n := lats.size()
-	var knots := PackedInt32Array()
-	for i in range(0, n, step):
-		knots.append(i)
-	if knots[-1] != n - 1:
-		knots.append(n - 1)
-	var m := knots.size()
-	var pts := PackedVector2Array()
-	pts.resize(m)
-	for k in range(m):
-		pts[k] = _line_point(knots[k], lats[knots[k]])
-	for _sweep in range(sweeps):
-		for k in range(2, m - 2):
-			var i := knots[k]
-			var prev := pts[k - 1]
-			var next := pts[k + 1]
-			var centre := Vector2(_positions[i].x, _positions[i].z)
-			var right := Vector2(_rights[i].x, _rights[i].z)
-			var before := _three_point_curvature(pts[k - 2], prev, pts[k])
-			var after := _three_point_curvature(pts[k], next, pts[k + 2])
-			var len_a := pts[k].distance_to(prev)
-			var len_b := pts[k].distance_to(next)
-			var want := (len_b * before + len_a * after) / maxf(len_a + len_b, 0.01)
-			# Offset where prev-knot-next is straight, then sideways until it bends as wanted.
-			var chord := next - prev
-			var denom := right.cross(chord)
-			if absf(denom) < 0.001:
-				continue
-			var straight := (prev - centre).cross(chord) / denom
-			var slope := _three_point_curvature(prev, centre + right * (straight + 0.01), next) / 0.01
-			if absf(slope) < 0.000001:
-				continue
-			var lat := clampf(straight + want / slope, lo[i], hi[i])
-			lats[i] = lat
-			pts[k] = centre + right * lat
-	for k in range(m - 1):
-		for i in range(knots[k] + 1, knots[k + 1]):
-			var t := float(i - knots[k]) / float(knots[k + 1] - knots[k])
-			lats[i] = clampf(lerpf(lats[knots[k]], lats[knots[k + 1]], t), lo[i], hi[i])
-
-
-static func _three_point_curvature(a: Vector2, b: Vector2, c: Vector2) -> float:
-	var ab := b - a
-	var bc := c - b
-	return 2.0 * ab.cross(bc) / maxf(ab.length() * bc.length() * (c - a).length(), 0.0001)
-
-
-## Registers a line of someone's own (lateral offsets in the active direction, one every step_m) and
-## returns the number the line functions know it by.
-func add_line(lats: PackedFloat32Array, step_m: float) -> int:
-	var n := _positions.size()
-	var is_up := active_direction == RaceRule.Direction.UPHILL
-	var own := PackedFloat32Array()
-	own.resize(n)
-	for i in range(n):
-		var at := i * SAMPLE_STEP_M
-		var f := clampf((total_length_m - at if is_up else at) / step_m, 0.0, lats.size() - 1.0)
-		var k := int(f)
-		var last := lats.size() - 1
-		var lat := cubic_interpolate(lats[k], lats[mini(k + 1, last)], lats[maxi(k - 1, 0)], lats[mini(k + 2, last)], f - k)
-		own[i] = -lat if is_up else lat
-	_line_lats.append(own)
-	_line_curvs.append(_measure_line_curvature(own))
-	return _line_lats.size() - 1
-
-
-## Forget the lines of earlier races.
-func clear_own_lines() -> void:
-	_line_lats.resize(Line.size())
-	_line_curvs.resize(Line.size())
-
-
-## Furthest left (x) and right (y) any part of a car may go here if it keeps clear_m from the
-## barriers and its wheels out of the drain (using that is a decision, not a habit). Active direction.
-func get_room(active_dist_m: float, clear_m: float) -> Vector2:
-	var s := sample_at(active_dist_m)
-	var half := float(s["width"]) * 0.5
-	var room := Vector2(-(half - clear_m), half - clear_m)
-	if int(s["gutter_side"]) == TrackSector.GutterSide.NONE:
-		return room
-	var peak := 0.0
-	for k in range(-7, 8):
-		var c := curvature_at(active_dist_m + k * SAMPLE_STEP_M)
-		if absf(c) > absf(peak):
-			peak = c
-	if absf(peak) > 0.004:
-		var dry := half - maxf(clear_m, KEEP_OFF_GUTTER_M - TougeVehicle.BODY_HALF_WIDTH - 0.06)
-		if peak > 0.0:
-			room.y = minf(room.y, dry)
-		else:
-			room.x = maxf(room.x, -dry)
-	return room
-
-
-func _line_point(i: int, lat: float) -> Vector2:
-	return Vector2(_positions[i].x + _rights[i].x * lat, _positions[i].z + _rights[i].z * lat)
-
-
-func _measure_line_curvature(lats: PackedFloat32Array) -> PackedFloat32Array:
-	var n := lats.size()
-	var out := PackedFloat32Array()
-	out.resize(n)
-	for i in range(n):
-		var a := _line_point(maxi(i - 3, 0), lats[maxi(i - 3, 0)])
-		var b := _line_point(i, lats[i])
-		var c := _line_point(mini(i + 3, n - 1), lats[mini(i + 3, n - 1)])
-		var ab := b - a
-		var bc := c - b
-		var len_sum := ab.length() + bc.length()
-		out[i] = 0.0 if len_sum < 0.1 or ab.is_zero_approx() or bc.is_zero_approx() else ab.angle_to(bc) / (len_sum * 0.5)
-	return out
-
-
-## Lateral offset (+ = right in the active direction) of a racing line, interpolated.
-func line_lat_at(active_dist_m: float, line: int) -> float:
-	return _sample_line(_line_lats[line], active_dist_m)
-
-
-## Signed curvature actually driven on that line (+ = right turn in the active direction).
-func line_curvature_at(active_dist_m: float, line: int) -> float:
-	return _sample_line(_line_curvs[line], active_dist_m)
 
 
 ## World position on the road surface, interpolated (sample_at snaps to 2 m samples).
@@ -470,37 +275,6 @@ func project_world_point(world_pos: Vector3, hint_dist_m: float = -1.0) -> Dicti
 		"height_error_m": h_err,
 		"sample": s,
 	}
-
-
-func get_max_abs_curvature_ahead(active_dist_m: float, min_look: float, max_look: float) -> Dictionary:
-	var best_abs := 0.0
-	var signed_curv := 0.0
-	var dist_at_peak := min_look
-	var d := min_look
-	while d <= max_look:
-		var s := sample_at(active_dist_m + d)
-		var ac := absf(float(s["curvature"]))
-		if ac > best_abs:
-			best_abs = ac
-			signed_curv = float(s["curvature"])
-			dist_at_peak = d
-		d += 4.0
-	return {
-		"abs_curvature": best_abs,
-		"signed_curvature": signed_curv,
-		"distance_ahead": dist_at_peak,
-	}
-
-
-func get_spawn_transform(active_dist_m: float, lateral_offset_m: float) -> Transform3D:
-	var s := sample_at(active_dist_m)
-	var origin: Vector3 = s["pos"] + s["right"] * lateral_offset_m + s["up"] * 0.72
-	var forward: Vector3 = s["tangent"]
-	var up: Vector3 = s["up"]
-	var right: Vector3 = forward.cross(up).normalized()
-	up = right.cross(forward).normalized()
-	var basis := Basis(right, up, -forward)
-	return Transform3D(basis, origin)
 
 
 func _find_sector_downhill(downhill_d: float) -> TrackSector:

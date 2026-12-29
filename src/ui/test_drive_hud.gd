@@ -179,7 +179,7 @@ func _process(_delta: float) -> void:
 	_time.text = "%.1f" % took if _at_line_s < 0.0 else "%.2f" % _at_line_s
 	_where.text = LocaleManager.tr_key("TEST_DRIVE_WHERE_FMT") % [LocaleManager.tr_key(_car.current_sector.name_key) if _car.current_sector != null else "", int(maxf(driver.finish_m - driver.at_m, 0.0))]
 	_speed.text = "%d" % roundi(_car.speed_kmh)
-	_gear.text = LocaleManager.tr_key("TEST_DRIVE_GEAR_FMT") % [_car.drivetrain.current_gear, roundi(_car.drivetrain.current_rpm / 100.0) * 100]
+	_gear.text = LocaleManager.tr_key("TEST_DRIVE_GEAR_FMT") % [_car.gear, roundi(_car.rpm / 100.0) * 100]
 	_tail.text = LocaleManager.tr_key("TEST_DRIVE_TAIL_FMT") % roundi(absf(_car.slip_angle_deg))
 	_show_who_steers(driver)
 	_cup.note_driver = driver

@@ -33,7 +33,7 @@ func _process(delta: float) -> void:
 	if _frames == 10:
 		var rule := WorldSim.rules[3].on_track(WorldSim.get_track_by_id(StringName(_args.get("track", "irohazaka"))))
 		rule.enable_dramatic_slowmo = false
-		_stage.start_race(WorldSim.drivers[0], WorldSim.get_driver_by_id(StringName(_args.get("rival", WorldSim.drivers[3].driver_id))), rule, 5, false)
+		_stage.start_race(WorldSim.drivers[0], WorldSim.get_driver_by_id(StringName(_args.get("rival", WorldSim.drivers[3].driver_id))), rule, 5)
 		_stage.rule_controller.begin_race_immediately()
 		_stage.broadcast_director.set_grid_intro_mode(false)
 		_stage.broadcast_director.set_mode(int(_args.get("mode", "1")))

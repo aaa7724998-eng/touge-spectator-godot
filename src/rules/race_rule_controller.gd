@@ -53,28 +53,15 @@ func start_match(p_rule: RaceRule, p_query: TrackQueryService, va: TougeVehicle,
 func _setup_round_positions() -> void:
 	if rule == null or track_query == null or vehicle_a == null or vehicle_b == null:
 		return
-	var start_d := 28.0
-	_somebody_led = true
-	if is_real():         # the new physics puts its cars on the grid itself
-		var side_by_side := rule.format_type == RaceRule.FormatType.SIDE_BY_SIDE_STANDING
-		for car: TougeVehicle in [vehicle_a, vehicle_b]:
-			var leads := car.slot_index == lead_slot
-			if side_by_side:
-				car.line_up_real(0.0, -1 if car.slot_index == 0 else 1)
-			else:
-				car.line_up_real(rule.stagger_gap_m if leads else 0.0)
-		_somebody_led = not side_by_side
-		_current_leader_slot = 0 if side_by_side else lead_slot
-	elif rule.format_type == RaceRule.FormatType.SIDE_BY_SIDE_STANDING:
-		vehicle_a.place_on_track(start_d, -1.95)
-		vehicle_b.place_on_track(start_d, 1.95)
-		_current_leader_slot = 0
-	else:
-		var lead_car := vehicle_a if lead_slot == 0 else vehicle_b
-		var chase_car := vehicle_b if lead_slot == 0 else vehicle_a
-		lead_car.place_on_track(start_d + rule.stagger_gap_m, -0.5)
-		chase_car.place_on_track(start_d, 0.5)
-		_current_leader_slot = lead_slot
+	var side_by_side := rule.format_type == RaceRule.FormatType.SIDE_BY_SIDE_STANDING
+	for car: TougeVehicle in [vehicle_a, vehicle_b]:
+		var leads := car.slot_index == lead_slot
+		if side_by_side:
+			car.line_up_real(0.0, -1 if car.slot_index == 0 else 1)
+		else:
+			car.line_up_real(rule.stagger_gap_m if leads else 0.0)
+	_somebody_led = not side_by_side
+	_current_leader_slot = 0 if side_by_side else lead_slot
 
 	vehicle_a.race_frozen = true
 	vehicle_b.race_frozen = true
@@ -93,11 +80,6 @@ func begin_race_immediately() -> void:
 		vehicle_a.race_frozen = false
 		vehicle_b.race_frozen = false
 		state = State.RACING
-
-
-## Do both have the new physics?
-func is_real() -> bool:
-	return vehicle_a.duel != null and vehicle_b.duel != null
 
 
 ## Drops the current match without a result (spectator left, or another matchup was staged).
@@ -153,7 +135,7 @@ func _evaluate_race_progress() -> void:
 	var lead_now := 0 if prog_a >= prog_b else 1
 	var abs_gap := absf(prog_a - prog_b)
 
-	if lead_now != _current_leader_slot and _round_elapsed > 1.5 and (abs_gap > RoadDuel.LEADS_BY_M or not is_real()):
+	if lead_now != _current_leader_slot and _round_elapsed > 1.5 and abs_gap > RoadDuel.LEADS_BY_M:
 		_current_leader_slot = lead_now
 		if _somebody_led:
 			EventBus.overtake_occurred.emit(lead_now, (vehicle_a if lead_now == 0 else vehicle_b).speed_kmh)

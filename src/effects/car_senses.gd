@@ -4,10 +4,8 @@ extends RefCounted
 ## Everything sound and pictures want to know about a car, asked in one place. When the physics of the car changes, this
 ## is the only file of `src/effects` that has to follow.
 ##
-## The new car (RealCar) knows every wheel by itself: TougeVehicle.wheel_rub (front left, front right, rear left, rear right;
-## how hard the contact patch works, 1.0 = all static friction is used). Marks and squeal follow it, a wheel that locks or spins
-## straight on is seen and heard as well. The old one leaves it empty: there it is worked out from how far the wheel points
-## away from where it goes.
+## TougeVehicle.wheel_rub knows every wheel by itself (front left, front right, rear left, rear right; how hard the contact patch works, 1.0 = all static
+## friction is used). Marks and squeal follow it, a wheel that locks or spins straight on is seen and heard as well. Parked it is empty.
 
 const PAINTS_FROM: float = 0.72            # rub: here a tire begins to leave rubber ...
 const PAINTS_FULL: float = 1.65            # ... and here it slides for good
@@ -40,13 +38,7 @@ static func get_road_up(car: TougeVehicle, wheel: int) -> Vector3:
 static func get_rub(car: TougeVehicle, wheel: int) -> float:
 	if car.wheel_rub.size() > wheel:
 		return car.wheel_rub[wheel]
-	var turned := car.global_transform.basis
-	if wheel < 2:
-		turned = turned.rotated(turned.y.normalized(), -car.steer_input * deg_to_rad(TougeVehicle.MAX_STEER_DEG))
-	elif car.handbrake_input:
-		return PAINTS_FULL
-	var moves := car.linear_velocity + car.angular_velocity.cross(car._wheel_rays[wheel].global_position - car.global_position)
-	return absf(atan2(moves.dot(turned.x), maxf(absf(moves.dot(turned.z)), 3.0))) / SimcadeTireModel.PEAK_SLIP_RAD
+	return 0.0
 
 
 ## 0..1: how much rubber stays on the road, and how loud it is.
@@ -68,15 +60,15 @@ static func get_inside(car: TougeVehicle) -> float:
 
 
 static func get_revs(car: TougeVehicle) -> float:
-	return car.drivetrain.current_rpm
+	return car.rpm
 
 
 static func is_shifting(car: TougeVehicle) -> bool:
-	return car.drivetrain._shift_cooldown > 0.10
+	return car.is_shifting
 
 
 static func get_boost(car: TougeVehicle) -> float:
-	return car.drivetrain.turbo_boost if car.vehicle_spec.has_turbo else 0.0
+	return car.boost if car.vehicle_spec.has_turbo else 0.0
 
 
 static func is_spitting_fire(car: TougeVehicle) -> bool:

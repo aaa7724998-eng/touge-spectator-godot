@@ -1,10 +1,6 @@
-[gd_resource type="Resource" script_class="VehicleSpec" load_steps=3 format=3]
+[gd_resource type="Resource" script_class="VehicleSpec" load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://resources/schemas/vehicle_spec.gd" id="1_schema"]
-
-[sub_resource type="Curve" id="Curve_ek9"]
-_data = [Vector2(0, 0.5), 0.0, 0.6, 0, 0, Vector2(0.55, 0.82), 0.9, 0.9, 0, 0, Vector2(0.86, 1), 0.0, -0.25, 0, 0, Vector2(1, 0.9), -0.4, 0.0, 0, 0]
-point_count = 4
 
 [resource]
 script = ExtResource("1_schema")
@@ -15,30 +11,8 @@ body_color = Color(0.74, 0.05, 0.05, 1)
 accent_livery_color = Color(0.12, 0.12, 0.14, 1)
 silhouette_type = &"eg6"
 drivetrain = 1
-mass_kg = 1050.0
-front_torque_ratio = 1.0
-lsd_lock_factor = 0.62
-peak_torque_nm = 232.0
+mass_kg = 1110.0
+power_ps = 190.0
 idle_rpm = 1050.0
-redline_rpm = 8900.0
-shift_up_rpm = 8600.0
-shift_down_rpm = 5100.0
-torque_curve = SubResource("Curve_ek9")
-gear_ratios = PackedFloat32Array(3.23, 2.1, 1.45, 1.1, 0.84)
-final_drive_ratio = 4.4
+redline_rpm = 8600.0
 has_turbo = false
-turbo_max_boost_mult = 1.0
-turbo_spool_rate = 0.0
-front_weight = 0.61
-cg_height_m = 0.5
-wheelbase_m = 2.62
-front_tire_load_n = 3160.0
-rear_tire_load_n = 3160.0
-front_roll_share = 0.36
-knock_resistance = 0.7
-optimal_drift_slip_deg = 14.0
-max_brake_force_n = 14600.0
-brake_bias_front = 0.81
-brake_heat_kj_per_k = 6.8
-visual_roll_multiplier = 1.42
-visual_pitch_multiplier = 1.45

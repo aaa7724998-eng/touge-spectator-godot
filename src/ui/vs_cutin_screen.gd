@@ -157,7 +157,7 @@ func _fill_side(slot: int, driver: DriverProfile, quote_kind: String) -> void:
 	(side["bust"] as DriverPortrait).show_driver(driver)
 	TougeUIStyle.fit(side["name"], LocaleManager.tr_key(driver.name_key), 132, 940.0)
 	TougeUIStyle.fit(side["nick"], "%s · %s" % [LocaleManager.tr_key(driver.team_key), LocaleManager.tr_key(driver.nickname_key)], 34, 940.0)
-	TougeUIStyle.fit(side["ride"], "%s · %s" % [LocaleManager.tr_key(spec.display_name_key) if spec != null else "", LocaleManager.tr_key(driver.get_style_key())], 32, 940.0)
+	TougeUIStyle.fit(side["ride"], "%s · %s" % [LocaleManager.tr_key(spec.display_name_key) if spec != null else "", LocaleManager.tr_key(driver.style_key)], 32, 940.0)
 	(side["bubble"] as SpeechBubble).say(LocaleManager.tr_key("QUOTE_%s_%s" % [String(driver.driver_id).to_upper(), quote_kind]))
 
 

@@ -10,14 +10,9 @@ name_key = "SECTOR_START_STRAIGHT"
 start_distance_m = 0.0
 end_distance_m = 215.0
 curvature_type = 0
-recommended_entry_speed_kmh = 150.0
 road_width_m = 9.2
-overtaking_window_score = 0.90
 downhill_grade_slope = 0.028
-surface_friction_mult = 1.00
 gutter_side = 0
-gutter_hook_grip_bonus = 0.00
-has_blind_crest = false
 has_trackside_camera = true
 
 [sub_resource type="Resource" id="Sector_1"]
@@ -27,14 +22,9 @@ name_key = "SECTOR_CLIMB_BENDS"
 start_distance_m = 215.0
 end_distance_m = 796.0
 curvature_type = 2
-recommended_entry_speed_kmh = 88.0
 road_width_m = 8.6
-overtaking_window_score = 0.45
 downhill_grade_slope = 0.076
-surface_friction_mult = 0.98
 gutter_side = 0
-gutter_hook_grip_bonus = 0.00
-has_blind_crest = false
 has_trackside_camera = true
 
 [sub_resource type="Resource" id="Sector_2"]
@@ -44,14 +34,9 @@ name_key = "SECTOR_HAIRPINS_UPPER"
 start_distance_m = 796.0
 end_distance_m = 1575.0
 curvature_type = 4
-recommended_entry_speed_kmh = 72.0
 road_width_m = 8.7
-overtaking_window_score = 0.60
 downhill_grade_slope = 0.067
-surface_friction_mult = 0.98
 gutter_side = 0
-gutter_hook_grip_bonus = 0.00
-has_blind_crest = false
 has_trackside_camera = true
 
 [sub_resource type="Resource" id="Sector_3"]
@@ -61,14 +46,9 @@ name_key = "SECTOR_CLIMB"
 start_distance_m = 1575.0
 end_distance_m = 1993.0
 curvature_type = 0
-recommended_entry_speed_kmh = 125.0
 road_width_m = 9.0
-overtaking_window_score = 0.80
 downhill_grade_slope = 0.077
-surface_friction_mult = 1.00
 gutter_side = 0
-gutter_hook_grip_bonus = 0.00
-has_blind_crest = false
 has_trackside_camera = true
 
 [sub_resource type="Resource" id="Sector_4"]
@@ -78,14 +58,9 @@ name_key = "SECTOR_FAST_SWEEPERS"
 start_distance_m = 1993.0
 end_distance_m = 2646.0
 curvature_type = 1
-recommended_entry_speed_kmh = 118.0
 road_width_m = 9.0
-overtaking_window_score = 0.65
 downhill_grade_slope = 0.009
-surface_friction_mult = 0.98
 gutter_side = 0
-gutter_hook_grip_bonus = 0.00
-has_blind_crest = false
 has_trackside_camera = true
 
 [sub_resource type="Resource" id="Sector_5"]
@@ -95,13 +70,9 @@ name_key = "SECTOR_BLIND_CREST"
 start_distance_m = 2646.0
 end_distance_m = 3193.0
 curvature_type = 2
-recommended_entry_speed_kmh = 95.0
 road_width_m = 8.6
-overtaking_window_score = 0.60
 downhill_grade_slope = -0.045
-surface_friction_mult = 0.98
 gutter_side = 0
-gutter_hook_grip_bonus = 0.00
 has_blind_crest = true
 has_trackside_camera = true
 
@@ -112,14 +83,9 @@ name_key = "SECTOR_HAIRPINS"
 start_distance_m = 3193.0
 end_distance_m = 4605.0
 curvature_type = 4
-recommended_entry_speed_kmh = 70.0
 road_width_m = 8.7
-overtaking_window_score = 0.60
 downhill_grade_slope = -0.076
-surface_friction_mult = 0.98
 gutter_side = 0
-gutter_hook_grip_bonus = 0.00
-has_blind_crest = false
 has_trackside_camera = true
 
 [sub_resource type="Resource" id="Sector_7"]
@@ -129,14 +95,9 @@ name_key = "SECTOR_MEDIUM_BENDS"
 start_distance_m = 4605.0
 end_distance_m = 5087.0
 curvature_type = 2
-recommended_entry_speed_kmh = 92.0
 road_width_m = 8.6
-overtaking_window_score = 0.50
 downhill_grade_slope = -0.062
-surface_friction_mult = 0.98
 gutter_side = 0
-gutter_hook_grip_bonus = 0.00
-has_blind_crest = false
 has_trackside_camera = true
 
 [sub_resource type="Resource" id="Sector_8"]
@@ -146,14 +107,9 @@ name_key = "SECTOR_FINISH_SPRINT"
 start_distance_m = 5087.0
 end_distance_m = 5400.0
 curvature_type = 0
-recommended_entry_speed_kmh = 150.0
 road_width_m = 9.2
-overtaking_window_score = 0.95
 downhill_grade_slope = -0.028
-surface_friction_mult = 1.00
 gutter_side = 0
-gutter_hook_grip_bonus = 0.00
-has_blind_crest = false
 has_trackside_camera = true
 
 [resource]
@@ -168,5 +124,4 @@ sectors = Array[ExtResource("2_sector")]([SubResource("Sector_0"), SubResource("
 supports_downhill = true
 supports_uphill = false
 is_mixed = true
-tire_wear_mult = 0.42
 segments = PackedVector4Array(0, 101, 0, 0.030, 0, 90, 126.3, 0.025, 0, 24, 0, 0.030, 1, 73, -68.5, 0.072, 1, 15, 0, 0.085, 1, 73, 68.5, 0.072, 1, 25, 0, 0.085, 1, 82, -71.5, 0.072, 1, 19, 0, 0.085, 1, 77, 63.1, 0.072, 1, 17, 0, 0.085, 1, 87, 188.9, 0.072, 1, 113, 0, 0.085, 2, 32, -13.5, 0.037, 2, 94, 0, 0.075, 2, 145, 382, 0.064, 2, 89, 0, 0.075, 2, 30, 12.5, 0.037, 2, 112, 0, 0.075, 2, 115, -252.2, 0.064, 2, 22, 0, 0.075, 2, 116, -288.4, 0.064, 2, 24, 0, 0.075, 3, 116, 198.2, 0.072, 3, 113, 0, 0.085, 3, 155, -283.4, 0.072, 3, 34, 0, 0.085, 4, 145, 189.6, 0.009, 4, 29, 0, 0.010, 4, 143, 166.7, 0.009, 4, 38, 0, 0.010, 4, 134, -236.7, 0.009, 4, 42, 0, 0.010, 4, 99, -111.6, 0.009, 4, 23, 0, 0.010, 5, 90, 83.1, -0.043, 5, 22, 0, -0.050, 5, 86, -82.7, -0.043, 5, 18, 0, -0.050, 5, 86, 82.7, -0.043, 5, 22, 0, -0.050, 5, 98, -177.8, -0.043, 5, 125, 0, -0.050, 6, 37, 15, -0.043, 6, 126, 0, -0.085, 6, 112, -420, -0.072, 6, 116, 0, -0.085, 6, 31, -13, -0.043, 6, 101, 0, -0.085, 6, 146, 267.7, -0.072, 6, 89, 0, -0.085, 6, 31, 14, -0.043, 6, 105, 0, -0.085, 6, 154, -331.2, -0.072, 6, 95, 0, -0.085, 6, 33, -13.5, -0.043, 6, 120, 0, -0.085, 6, 91, 118.8, -0.072, 6, 25, 0, -0.085, 7, 71, 59.3, -0.060, 7, 15, 0, -0.070, 7, 73, -68.5, -0.060, 7, 29, 0, -0.070, 7, 74, 62.8, -0.060, 7, 16, 0, -0.070, 7, 75, -67.6, -0.060, 7, 18, 0, -0.070, 7, 81, 84.7, -0.060, 7, 30, 0, -0.070, 8, 105, 195.6, -0.025, 8, 208, 0, -0.030)

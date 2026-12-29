@@ -21,8 +21,6 @@ var rule_controller: RaceRuleController = null
 var broadcast_director: BroadcastDirector = null
 var vehicle_a: TougeVehicle = null
 var vehicle_b: TougeVehicle = null
-var brain_a: AIDriverBrain = null
-var brain_b: AIDriverBrain = null
 
 var _safe_area: PortraitSafeArea
 var _lbl_track_dir: Label
@@ -87,16 +85,12 @@ func bind_race(
 	p_rules: RaceRuleController,
 	p_cam: BroadcastDirector,
 	va: TougeVehicle,
-	vb: TougeVehicle,
-	ba: AIDriverBrain,
-	bb: AIDriverBrain
+	vb: TougeVehicle
 ) -> void:
 	rule_controller = p_rules
 	broadcast_director = p_cam
 	vehicle_a = va
 	vehicle_b = vb
-	brain_a = ba
-	brain_b = bb
 	_last_countdown_num = -1
 	_cut_in.reset()
 	_drain.reset()
@@ -473,7 +467,7 @@ func _show_tire_left(bar: ProgressBar, wear: float) -> void:
 	bar.modulate = Color(5.0, 0.3, 0.45) if wear > TougeVehicle.WORN_WARNING else Color.WHITE
 
 
-func _update_driver_card(card: Dictionary, v: TougeVehicle, brain: AIDriverBrain, is_focused: bool) -> void:
+func _update_driver_card(card: Dictionary, v: TougeVehicle, is_focused: bool) -> void:
 	if v == null or v.vehicle_spec == null or v.driver_profile == null:
 		return
 	var hue := v.driver_profile.accent_color
@@ -486,13 +480,11 @@ func _update_driver_card(card: Dictionary, v: TougeVehicle, brain: AIDriverBrain
 
 	var t := v.get_telemetry()
 	(card["code"] as Label).text = "%s · %s" % [LocaleManager.tr_key(v.driver_profile.name_key), v.vehicle_spec.chassis_code]
-	var tag := LocaleManager.tr_key(brain.active_style_key if brain != null else "STYLE_GRIP")
+	var tag := LocaleManager.tr_key(v.get_style_key())
 	if v.is_gutter_hooked:
 		tag = LocaleManager.tr_key("TAG_GUTTER")
 	elif v.is_gamble_active:
 		tag = LocaleManager.tr_key("TAG_GAMBLE")
-	if v.note_driver != null:
-		tag = LocaleManager.tr_key(v.get_style_key())
 	(card["style"] as Label).text = tag
 	(card["speed"] as Label).text = "%d" % int(roundf(float(t["speed_kmh"])))
 	(card["gear"] as Label).text = "%d" % int(t["gear"])
@@ -529,7 +521,7 @@ func _process(delta: float) -> void:
 
 	if rule_controller == null or vehicle_a == null or vehicle_b == null:
 		return
-	if vehicle_a.duel != null:         # the new physics: can the phone keep up? Milliseconds a tick, 8.3 is all there is
+	if vehicle_a.duel != null:         # can the phone keep up? Milliseconds a tick, 8.3 is all there is
 		_lbl_fps_thermal.text = LocaleManager.tr_key("HUD_REAL_FMT") % [Engine.get_frames_per_second(), _show_cost(real_dt), vehicle_a.duel.worst_usec / 1000.0]
 
 	var snap := rule_controller.get_hud_snapshot()
@@ -590,8 +582,8 @@ func _process(delta: float) -> void:
 		_lbl_countdown.visible = false
 
 	var focus_slot := broadcast_director.focus_slot if broadcast_director != null else 0
-	_update_driver_card(_card_a, vehicle_a, brain_a, focus_slot == 0)
-	_update_driver_card(_card_b, vehicle_b, brain_b, focus_slot == 1)
+	_update_driver_card(_card_a, vehicle_a, focus_slot == 0)
+	_update_driver_card(_card_b, vehicle_b, focus_slot == 1)
 
 
 func _show_cost(real_dt: float) -> float:

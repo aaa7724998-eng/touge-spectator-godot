@@ -65,7 +65,7 @@ func _process(_delta: float) -> void:
 			_assert(_stage.game_flow.state == GameFlowController.FlowState.TALE_OF_TAPE, "Flow transitions to TALE_OF_TAPE")
 
 			# Start Downhill live race (enters GRID_INTRO then skip to RACING)
-			_stage.start_race(da, db, dh_rule, 101, false)
+			_stage.start_race(da, db, dh_rule, 101)
 			_assert(_stage.game_flow.state == GameFlowController.FlowState.GRID_INTRO, "start_race enters GRID_INTRO")
 			_assert(_stage.hud.visible, "SpectatorHUD visible during GRID_INTRO/LIVE")
 			_dh_start_y = _stage.track_query.sample_at(20.0)["pos"].y
@@ -95,13 +95,13 @@ func _process(_delta: float) -> void:
 			_assert(_dh_prog_b > 70.0, "Downhill R32 (AWD) progressed > 70m (got %.1fm, %.1f km/h)" % [_dh_prog_b, vb.speed_kmh])
 			_assert(absf(va.lateral_offset_m) < 9.5, "Downhill AE86 stayed inside road bounds (lat=%.2fm)" % va.lateral_offset_m)
 			_assert(absf(vb.lateral_offset_m) < 9.5, "Downhill R32 stayed inside road bounds (lat=%.2fm)" % vb.lateral_offset_m)
-			_assert(va.tires.tire_temp > 0.25 and vb.tires.tire_temp > 0.25, "Tire thermals active (A=%.2f, B=%.2f)" % [va.tires.tire_temp, vb.tires.tire_temp])
-			print("INFO: Downhill peak slip -> FR=%.1f deg, AWD=%.1f deg | brake_temp A=%.2f B=%.2f" % [_fr_max_slip, _awd_max_slip, va.tires.brake_temp, vb.tires.brake_temp])
+			_assert(va.front_wear > 0.0 and vb.front_wear > 0.0, "Tires wear (A=%.2f, B=%.2f)" % [va.front_wear, vb.front_wear])
+			print("INFO: Downhill peak slip -> FR=%.1f deg, AWD=%.1f deg | brake_temp A=%.2f B=%.2f" % [_fr_max_slip, _awd_max_slip, va.brake_temp, vb.brake_temp])
 
 			var up_rule := load("res://resources/rules/sudden_death_uphill.tres") as RaceRule
 			var da: DriverProfile = WorldSim.drivers[0]
 			var db: DriverProfile = WorldSim.drivers[1]
-			_stage.start_race(da, db, up_rule, 101, false)
+			_stage.start_race(da, db, up_rule, 101)
 			_uh_start_y = _stage.track_query.sample_at(20.0)["pos"].y
 			_uh_end_y = _stage.track_query.sample_at(_stage.track_query.total_length_m - 20.0)["pos"].y
 			_assert(_uh_end_y > _uh_start_y + 100.0, "Uphill elevation climbs > 100m (%.1f -> %.1f)" % [_uh_start_y, _uh_end_y])
@@ -194,7 +194,6 @@ func _run_static_checks() -> void:
 
 	_check_thermal_governor()
 	_check_world_state()
-	_check_race_form()
 	_check_race_talk()
 	_check_jukebox()
 	_check_effects()
@@ -278,32 +277,6 @@ func _check_world_state() -> void:
 	reloaded.free()
 
 
-func _check_race_form() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
-	var form := RaceForm.new()
-	form.begin_match(rng)
-	form.begin_round(rng, WorldSim.drivers[0], 0.7, true)
-	var sector: TrackSector = WorldSim.track_data.sectors[0]
-	_assert(not form.try_commit(0.05, 8.0, sector), "Chaser studies the leader before going all in")
-	_assert(form.try_commit(0.70, 8.0, sector), "Chaser commits by the showdown")
-
-	# Going dark hides the attacker: the leader can no longer cover the line.
-	var car := TougeVehicle.new()
-	car.speed_kmh = 90.0
-	var straight := {"abs_curvature": 0.0, "signed_curvature": 0.0, "distance_ahead": 90.0}
-	var blocks := {false: 0, true: 0}
-	for dark: bool in blocks:
-		for i in range(20):
-			var ev := ManeuverEvaluator.new()
-			ev.cooldown_timer = 0.0
-			var res := ev.evaluate(0.01, car, WorldSim.get_driver_by_id(&"shingo"), -8.0, straight, null, rng, 0.5, false, true, dark)
-			if res["maneuver_id"] == &"defensive_block":
-				blocks[dark] += 1
-	_assert(blocks[false] > 0 and blocks[true] == 0, "Blind attack defeats defensive blocking")
-	car.free()
-
-
 func _check_font_coverage() -> void:
 	var missing := {}
 	var f := FileAccess.open("res://localization/touge_strings.csv", FileAccess.READ)
@@ -331,7 +304,7 @@ func _check_leaving_and_next_match() -> void:
 	var da: DriverProfile = WorldSim.drivers[0]
 	var db: DriverProfile = WorldSim.drivers[1]
 	var rule: RaceRule = WorldSim.rules[0]
-	_stage.start_race(da, db, rule, 7, false)
+	_stage.start_race(da, db, rule, 7)
 	_stage.hud.back_to_hub_pressed.emit()
 	_stage.rule_controller._physics_process(10.0)
 	_assert(_stage.rule_controller.state == RaceRuleController.State.IDLE and _stage.vehicle_a.race_frozen, "Leaving during the countdown cancels the match")
@@ -363,7 +336,7 @@ func _check_finish_line_decides(da: DriverProfile, db: DriverProfile) -> void:
 		[-2.0, 1.0, 1, "HUD_WIN_BY_OVERTAKE"],
 	]
 	for c: Array in cases:
-		_stage.start_race(da, db, load("res://resources/rules/sudden_death_downhill.tres") as RaceRule, 101, false)
+		_stage.start_race(da, db, load("res://resources/rules/sudden_death_downhill.tres") as RaceRule, 101)
 		rc.begin_race_immediately()
 		line = rc.finish_line_m()
 		for gap: float in [-60.0, 120.0]:  # passed and dropped, then the other way round
@@ -462,7 +435,7 @@ func _check_last_spurt(da: DriverProfile, db: DriverProfile) -> void:
 	var rc := _stage.rule_controller
 	var hud := _stage.hud
 	for behind: float in [8.0, 200.0]:
-		_stage.start_race(da, db, load("res://resources/rules/sudden_death_downhill.tres") as RaceRule, 101, false)
+		_stage.start_race(da, db, load("res://resources/rules/sudden_death_downhill.tres") as RaceRule, 101)
 		rc.begin_race_immediately()
 		_stage.vehicle_a.track_progress_m = rc.finish_line_m() - RaceRuleController.LAST_SPURT_M - 5.0
 		_stage.vehicle_b.track_progress_m = _stage.vehicle_a.track_progress_m - behind
@@ -472,7 +445,7 @@ func _check_last_spurt(da: DriverProfile, db: DriverProfile) -> void:
 		rc._physics_process(0.01)
 		_assert(rc.in_last_spurt and hud._in_spurt and _stage.broadcast_director._spurting, "The last spurt reaches the picture")
 		_assert((hud._spurt_word_s > 0.0) == (behind < SpectatorHUD.SPURT_FIGHT_M), "The big word is for a fight (%.0f m apart)" % behind)
-	_stage.start_race(da, db, load("res://resources/rules/sudden_death_downhill.tres") as RaceRule, 101, false)
+	_stage.start_race(da, db, load("res://resources/rules/sudden_death_downhill.tres") as RaceRule, 101)
 	_assert(not hud._in_spurt and not _stage.broadcast_director._spurting, "A new race starts without it")
 
 
@@ -480,7 +453,7 @@ func _run_rule_and_system_checks() -> void:
 	var alt_rule := load("res://resources/rules/alternating_lead_chase.tres") as RaceRule
 	var da: DriverProfile = WorldSim.drivers[0]
 	var db: DriverProfile = WorldSim.drivers[1]
-	_stage.start_race(da, db, alt_rule, 101, false)
+	_stage.start_race(da, db, alt_rule, 101)
 	var rc := _stage.rule_controller
 	rc.begin_race_immediately()
 	rc._resolve_round(0, "HUD_WIN_BY_PULLAWAY")
@@ -505,7 +478,7 @@ func _run_rule_and_system_checks() -> void:
 	_check_last_spurt(da, db)
 
 	var stand_rule := load("res://resources/rules/standing_start.tres") as RaceRule
-	_stage.start_race(da, db, stand_rule, 101, false)
+	_stage.start_race(da, db, stand_rule, 101)
 	_assert(absf(_stage.vehicle_a.track_progress_m - _stage.vehicle_b.track_progress_m) < 0.5, "Standing Start places cars side-by-side")
 	_assert(absf(_stage.vehicle_a.lateral_offset_m - _stage.vehicle_b.lateral_offset_m) > 2.5, "Standing Start separates cars laterally")
 

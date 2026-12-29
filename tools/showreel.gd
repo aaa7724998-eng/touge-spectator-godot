@@ -59,7 +59,7 @@ func _ready() -> void:
 		RenderingServer.render_loop_enabled = true
 		await _film(float(_args.get("seconds", "12")))
 	else:
-		stage.start_race(a, b, rule, int(_args.get("seed", "3")), false)
+		stage.start_race(a, b, rule, int(_args.get("seed", "3")))
 		stage.rule_controller.start_match(rule, stage.track_query, stage.vehicle_a, stage.vehicle_b)
 		if _args.has("log"):
 			EventBus.maneuver_triggered.connect(func(slot: int, id: StringName, _key: String) -> void:

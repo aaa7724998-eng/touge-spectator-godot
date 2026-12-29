@@ -38,7 +38,7 @@ func _ready() -> void:
 		_passes = 0
 		_finished = ""
 		_rounds = 0
-		stage.start_race(drivers[0], drivers[1], rule, number, false)
+		stage.start_race(drivers[0], drivers[1], rule, number)
 		SimClock.set_enabled(_args.has("slowmo"))
 		SimClock.set_user_speed_scale(float(_args["speed"]))
 		var ticks := 0
@@ -60,5 +60,5 @@ func _ready() -> void:
 		failed += 0 if good else 1
 		var stats := stage.stats_tracker.get_summary()
 		print("%s RACE %d rule %s: %s, scores %s, %d rounds, %.0f s, gap %.1f m, %d passes, beside %.0f s, tense %.2f %.2f, tires %.2f %.2f, brakes %.2f %.2f, told %s | cost %d us, of 1000 ticks one over %d, longest %d" % ["PASS" if good else "FAIL", number, _args["rule"], _finished, stage.rule_controller.scores, _rounds, float(stats["elapsed_s"]), float(stats["final_gap_m"]), _passes, beside / 120.0, most[0], most[1],
-			stage.vehicle_a.tires.front_wear, stage.vehicle_b.tires.front_wear, stage.vehicle_a.tires.brake_temp, stage.vehicle_b.tires.brake_temp, _told, costs[costs.size() / 2] if not costs.is_empty() else 0, costs[int(costs.size() * 0.999)] if not costs.is_empty() else 0, costs[-1] if not costs.is_empty() else 0])
+			stage.vehicle_a.front_wear, stage.vehicle_b.front_wear, stage.vehicle_a.brake_temp, stage.vehicle_b.brake_temp, _told, costs[costs.size() / 2] if not costs.is_empty() else 0, costs[int(costs.size() * 0.999)] if not costs.is_empty() else 0, costs[-1] if not costs.is_empty() else 0])
 	get_tree().quit(1 if failed > 0 else 0)

@@ -174,24 +174,11 @@ func _build_stat_row(title: String) -> Control:
 	return row
 
 
-## Who rebuilds the car for the road gets a line saying how.
-func _describe_setup(driver: DriverProfile, car: VehicleSpec, rule: RaceRule) -> String:
-	if car == null or car.setups.is_empty():
-		return ""
-	var parts: PackedStringArray = []
-	for part: String in car.get_parts(WorldSim.track_data.track_id, rule.direction):
-		parts.append(LocaleManager.tr_key("PART_" + part))
-	if parts.is_empty():
-		parts.append(LocaleManager.tr_key("PART_NONE"))
-	return "\n%s %s：%s" % [LocaleManager.tr_key(driver.name_key), LocaleManager.tr_key("TAPE_SETUP_LABEL"), " + ".join(parts)]
-
-
 func _compute_stats(d: DriverProfile, v: VehicleSpec) -> Array[float]:
-	var boost := v.turbo_max_boost_mult if v.has_turbo else 1.0
-	var pwr := clampf((v.peak_torque_nm * boost / maxf(v.mass_kg, 500.0)) * 215.0, 35.0, 99.0)
-	var agi := clampf((1550.0 - v.mass_kg) / 700.0 * 48.0 + 48.0, 35.0, 99.0)
-	var grp := clampf((v.get_corner_limit(0.0, false) - 0.95) * 250.0 + 45.0, 35.0, 99.0)
-	var brk := clampf((v.max_brake_force_n / maxf(v.mass_kg, 500.0)) * 3.8 + v.brake_heat_kj_per_k / maxf(v.mass_kg, 500.0) * 5000.0, 35.0, 99.0)
+	var pwr := clampf(v.power_ps / v.mass_kg * 300.0 + 15.0, 35.0, 99.0)
+	var agi := clampf((1550.0 - v.mass_kg) / 550.0 * 48.0 + 48.0, 35.0, 99.0)
+	var grp := clampf((v.circle_g - 0.90) * 300.0 + 45.0, 35.0, 99.0)
+	var brk := clampf((48.0 - v.stops_in_m) * 6.0 + 45.0, 35.0, 99.0)
 	var foc := clampf((d.focus * 0.55 + d.composure_under_pressure * 0.45) * 100.0, 40.0, 99.0)
 	return [pwr, agi, grp, brk, foc]
 
@@ -199,7 +186,6 @@ func _compute_stats(d: DriverProfile, v: VehicleSpec) -> Array[float]:
 func show_tape(da: DriverProfile, db: DriverProfile, rule: RaceRule, auto_countdown: bool = true) -> void:
 	var va := WorldSim.get_vehicle_by_id(da.default_vehicle_id)
 	var vb := WorldSim.get_vehicle_by_id(db.default_vehicle_id)
-	var setup_notes := _describe_setup(da, va, rule) + _describe_setup(db, vb, rule)
 	var trk := LocaleManager.tr_key(WorldSim.track_data.name_key) if WorldSim.track_data != null else ""
 
 	TougeUIStyle.fit(_lbl_sub, "%s · %s · %s" % [trk, LocaleManager.tr_key(rule.get_direction_key()), LocaleManager.tr_key(rule.name_key)], 36, 950.0)
@@ -214,7 +200,7 @@ func show_tape(da: DriverProfile, db: DriverProfile, rule: RaceRule, auto_countd
 		TougeUIStyle.fit(card["name"], LocaleManager.tr_key(driver.name_key), 60, 400.0)
 		if spec != null:
 			TougeUIStyle.fit(card["ride"], "%s %s" % [spec.chassis_code, LocaleManager.tr_key(spec.get_drivetrain_key())], 38, 430.0)
-		TougeUIStyle.fit(card["style"], "%s：%s" % [LocaleManager.tr_key("TAPE_STYLE_LABEL"), LocaleManager.tr_key(driver.get_style_key())], 27, 430.0)
+		TougeUIStyle.fit(card["style"], "%s：%s" % [LocaleManager.tr_key("TAPE_STYLE_LABEL"), LocaleManager.tr_key(driver.style_key)], 27, 430.0)
 		(card["moves"] as Label).text = LocaleManager.tr_key("SIG_%s" % String(driver.driver_id).to_upper())
 
 	if va != null and vb != null:
@@ -229,7 +215,7 @@ func show_tape(da: DriverProfile, db: DriverProfile, rule: RaceRule, auto_countd
 				(_stat_rows[i]["value_%d" % slot] as Label).text = "%d" % int(roundf(stats[slot][i]))
 
 	var tac_key := "TAPE_TACTIC_UH" if rule.direction == RaceRule.Direction.UPHILL and WorldSim.track_data.supports_downhill else WorldSim.track_data.tactic_key
-	_lbl_tactic.text = LocaleManager.tr_key(tac_key) + setup_notes
+	_lbl_tactic.text = LocaleManager.tr_key(tac_key)
 
 	_auto_enabled = auto_countdown
 	_auto_timer = AUTO_START_SEC

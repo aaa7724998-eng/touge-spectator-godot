@@ -2,7 +2,6 @@
 
 [ext_resource type="Script" path="res://resources/schemas/touge_track_data.gd" id="1_track"]
 [ext_resource type="Script" path="res://resources/schemas/track_sector.gd" id="2_sector"]
-[ext_resource type="Resource" path="res://resources/tracks/akagi_practiced.tres" id="3_lines"]
 
 [sub_resource type="Resource" id="Sector_0"]
 script = ExtResource("2_sector")
@@ -11,14 +10,9 @@ name_key = "SECTOR_FINISH_SPRINT"
 start_distance_m = 0.0
 end_distance_m = 281.0
 curvature_type = 0
-recommended_entry_speed_kmh = 150.0
 road_width_m = 9.2
-overtaking_window_score = 0.95
 downhill_grade_slope = -0.058
-surface_friction_mult = 1.00
 gutter_side = 0
-gutter_hook_grip_bonus = 0.00
-has_blind_crest = false
 has_trackside_camera = true
 
 [sub_resource type="Resource" id="Sector_1"]
@@ -28,14 +22,9 @@ name_key = "SECTOR_FAST_SWEEPERS"
 start_distance_m = 281.0
 end_distance_m = 512.0
 curvature_type = 1
-recommended_entry_speed_kmh = 118.0
 road_width_m = 9.0
-overtaking_window_score = 0.65
 downhill_grade_slope = -0.071
-surface_friction_mult = 0.98
 gutter_side = 0
-gutter_hook_grip_bonus = 0.00
-has_blind_crest = false
 has_trackside_camera = true
 
 [sub_resource type="Resource" id="Sector_2"]
@@ -45,14 +34,9 @@ name_key = "SECTOR_HAIRPINS_UPPER"
 start_distance_m = 512.0
 end_distance_m = 1637.0
 curvature_type = 4
-recommended_entry_speed_kmh = 72.0
 road_width_m = 8.7
-overtaking_window_score = 0.60
 downhill_grade_slope = -0.077
-surface_friction_mult = 0.98
 gutter_side = 0
-gutter_hook_grip_bonus = 0.00
-has_blind_crest = false
 has_trackside_camera = true
 
 [sub_resource type="Resource" id="Sector_3"]
@@ -62,14 +46,9 @@ name_key = "SECTOR_CLIMB"
 start_distance_m = 1637.0
 end_distance_m = 1990.0
 curvature_type = 0
-recommended_entry_speed_kmh = 125.0
 road_width_m = 9.0
-overtaking_window_score = 0.80
 downhill_grade_slope = -0.088
-surface_friction_mult = 1.00
 gutter_side = 0
-gutter_hook_grip_bonus = 0.00
-has_blind_crest = false
 has_trackside_camera = true
 
 [sub_resource type="Resource" id="Sector_4"]
@@ -79,14 +58,9 @@ name_key = "SECTOR_MEDIUM_BENDS"
 start_distance_m = 1990.0
 end_distance_m = 2539.0
 curvature_type = 2
-recommended_entry_speed_kmh = 92.0
 road_width_m = 8.6
-overtaking_window_score = 0.50
 downhill_grade_slope = -0.074
-surface_friction_mult = 0.98
 gutter_side = 0
-gutter_hook_grip_bonus = 0.00
-has_blind_crest = false
 has_trackside_camera = true
 
 [sub_resource type="Resource" id="Sector_5"]
@@ -96,14 +70,9 @@ name_key = "SECTOR_HAIRPINS"
 start_distance_m = 2539.0
 end_distance_m = 3563.0
 curvature_type = 4
-recommended_entry_speed_kmh = 70.0
 road_width_m = 8.7
-overtaking_window_score = 0.60
 downhill_grade_slope = -0.081
-surface_friction_mult = 0.98
 gutter_side = 0
-gutter_hook_grip_bonus = 0.00
-has_blind_crest = false
 has_trackside_camera = true
 
 [sub_resource type="Resource" id="Sector_6"]
@@ -113,14 +82,9 @@ name_key = "SECTOR_CLIFF_ES"
 start_distance_m = 3563.0
 end_distance_m = 4335.0
 curvature_type = 2
-recommended_entry_speed_kmh = 96.0
 road_width_m = 8.6
-overtaking_window_score = 0.40
 downhill_grade_slope = -0.077
-surface_friction_mult = 0.98
 gutter_side = 0
-gutter_hook_grip_bonus = 0.00
-has_blind_crest = false
 has_trackside_camera = true
 
 [sub_resource type="Resource" id="Sector_7"]
@@ -130,14 +94,9 @@ name_key = "SECTOR_CLIMB"
 start_distance_m = 4335.0
 end_distance_m = 4907.0
 curvature_type = 0
-recommended_entry_speed_kmh = 125.0
 road_width_m = 9.0
-overtaking_window_score = 0.80
 downhill_grade_slope = -0.088
-surface_friction_mult = 1.00
 gutter_side = 0
-gutter_hook_grip_bonus = 0.00
-has_blind_crest = false
 has_trackside_camera = true
 
 [sub_resource type="Resource" id="Sector_8"]
@@ -147,14 +106,9 @@ name_key = "SECTOR_HAIRPINS_LAST"
 start_distance_m = 4907.0
 end_distance_m = 5539.0
 curvature_type = 4
-recommended_entry_speed_kmh = 68.0
 road_width_m = 8.7
-overtaking_window_score = 0.60
 downhill_grade_slope = -0.074
-surface_friction_mult = 0.98
 gutter_side = 0
-gutter_hook_grip_bonus = 0.00
-has_blind_crest = false
 has_trackside_camera = true
 
 [sub_resource type="Resource" id="Sector_9"]
@@ -164,14 +118,9 @@ name_key = "SECTOR_START_STRAIGHT"
 start_distance_m = 5539.0
 end_distance_m = 5804.0
 curvature_type = 0
-recommended_entry_speed_kmh = 150.0
 road_width_m = 9.2
-overtaking_window_score = 0.90
 downhill_grade_slope = -0.046
-surface_friction_mult = 1.00
 gutter_side = 0
-gutter_hook_grip_bonus = 0.00
-has_blind_crest = false
 has_trackside_camera = true
 
 [resource]
@@ -186,6 +135,4 @@ sectors = Array[ExtResource("2_sector")]([SubResource("Sector_0"), SubResource("
 supports_downhill = false
 supports_uphill = true
 is_mixed = false
-tire_wear_mult = 0.46
 segments = PackedVector4Array(0, 214, 0, -0.060, 0, 56, -182.2, -0.051, 0, 11, 0, -0.060, 1, 55, -93.3, -0.068, 1, 11, 0, -0.080, 1, 55, -89.3, -0.068, 1, 13, 0, -0.080, 1, 60, 302.4, -0.068, 1, 37, 0, -0.080, 2, 40, -13.5, -0.045, 2, 111, 0, -0.090, 2, 31, 23.6, -0.045, 2, 7, 0, -0.090, 2, 36, 57.3, -0.076, 2, 82, 0, -0.090, 2, 102, -292.8, -0.076, 2, 59, 0, -0.090, 2, 34, 12.5, -0.045, 2, 32, 0, -0.090, 2, 55, -48.4, -0.076, 2, 12, 0, -0.090, 2, 42, 22.7, -0.045, 2, 67, 0, -0.090, 2, 39, -15, -0.045, 2, 42, 0, -0.090, 2, 65, 65.1, -0.076, 2, 36, 0, -0.090, 2, 31, 13, -0.045, 2, 76, 0, -0.090, 2, 36, -14, -0.045, 2, 90, 0, -0.090, 3, 70, 168.6, -0.085, 3, 14, 0, -0.100, 3, 70, -178.8, -0.085, 3, 15, 0, -0.100, 3, 72, 231.3, -0.085, 3, 35, 0, -0.100, 3, 62, -54.8, -0.085, 3, 15, 0, -0.100, 4, 37, 17, -0.043, 4, 11, 0, -0.085, 4, 62, 133.7, -0.072, 4, 63, 0, -0.085, 4, 75, -86.4, -0.072, 4, 24, 0, -0.085, 4, 62, -129.6, -0.072, 4, 17, 0, -0.085, 4, 52, 75.5, -0.072, 4, 10, 0, -0.085, 4, 52, -75.5, -0.072, 4, 21, 0, -0.085, 4, 53, 121.6, -0.072, 4, 10, 0, -0.085, 5, 51, -73, -0.076, 5, 63, 0, -0.090, 5, 76, 159.1, -0.076, 5, 40, 0, -0.090, 5, 35, 13.5, -0.045, 5, 69, 0, -0.090, 5, 61, -205.8, -0.076, 5, 12, 0, -0.090, 5, 61, 177, -0.076, 5, 63, 0, -0.090, 5, 36, -12.5, -0.045, 5, 117, 0, -0.090, 5, 59, 118.5, -0.076, 5, 11, 0, -0.090, 5, 56, 62.7, -0.076, 5, 41, 0, -0.090, 5, 101, -182, -0.076, 5, 72, 0, -0.090, 6, 33, 15, -0.043, 6, 113, 0, -0.085, 6, 29, -13, -0.043, 6, 65, 0, -0.085, 6, 61, -150.7, -0.072, 6, 38, 0, -0.085, 6, 165, 0, -0.085, 6, 35, 14, -0.043, 6, 69, 0, -0.085, 6, 81, -179.9, -0.072, 6, 32, 0, -0.085, 6, 42, -31.6, -0.072, 6, 9, 0, -0.085, 7, 44, -38.4, -0.085, 7, 21, 0, -0.100, 7, 65, 146.7, -0.085, 7, 16, 0, -0.100, 7, 62, -171.9, -0.085, 7, 12, 0, -0.100, 7, 60, 81.1, -0.085, 7, 20, 0, -0.100, 7, 72, -111.6, -0.085, 7, 16, 0, -0.100, 7, 69, 165.7, -0.085, 7, 15, 0, -0.100, 7, 67, -218.9, -0.085, 7, 33, 0, -0.100, 8, 33, 13.5, -0.043, 8, 84, 0, -0.085, 8, 29, -12.5, -0.043, 8, 131, 0, -0.085, 8, 37, 15, -0.043, 8, 79, 0, -0.085, 8, 34, -13, -0.043, 8, 116, 0, -0.085, 8, 30, 14, -0.043, 8, 59, 0, -0.085, 9, 71, -99.2, -0.043, 9, 14, 0, -0.050, 9, 73, -140.1, -0.043, 9, 107, 0, -0.050)
-practiced = ExtResource("3_lines")
