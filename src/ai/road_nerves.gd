@@ -46,8 +46,8 @@ func _init(driver: NoteDriver, who: StringName, rng: RandomNumberGenerator) -> v
 	_rng = rng
 
 
-## On the grid, in front (ahead_m > 0) or behind.
-func stand(ahead_m: float) -> void:
+## On the grid, in front (ahead_m > 0) or behind; or side by side, each on a half of the road (side 1 right, -1 left).
+func stand(ahead_m: float, side: int = 0) -> void:
 	level = 0.0
 	behind_s = INF
 	ahead_s = INF
@@ -55,7 +55,8 @@ func stand(ahead_m: float) -> void:
 	_was_on_their_own = false
 	_driver.person.plan.clear()
 	_driver.person.begin()
-	_driver.stand(ahead_m)
+	var halves: Array[RoadNotes] = [_driver.person.known.left, null, _driver.person.known.right]
+	_driver.stand(ahead_m, halves[side + 1].rows[3] if side != 0 else NAN)
 	_driver.take_up_plan()
 	_passed.resize(int(_driver.road.length_m) + 4)
 	_passed.fill(INF)
@@ -67,6 +68,8 @@ func stand(ahead_m: float) -> void:
 	if RoadFight.knows_how(_driver.person.known):
 		fight = RoadFight.new(_driver, _who, _rng)
 		_driver.own_rows()
+		if side != 0:
+			fight.begin_on(side)
 
 
 func get_effort() -> float:

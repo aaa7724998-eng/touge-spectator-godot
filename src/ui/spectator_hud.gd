@@ -59,6 +59,7 @@ var _lbl_song: Label
 var _song_s: float = 0.0
 var _top_panel: MangaPanel
 var _in_spurt: bool = false
+var _cost_ms: float = 0.0
 var _spurt_word_s: float = 0.0
 var _rivalry_modal: RivalryAlertModal
 
@@ -490,6 +491,8 @@ func _update_driver_card(card: Dictionary, v: TougeVehicle, brain: AIDriverBrain
 		tag = LocaleManager.tr_key("TAG_GUTTER")
 	elif v.is_gamble_active:
 		tag = LocaleManager.tr_key("TAG_GAMBLE")
+	if v.note_driver != null:
+		tag = LocaleManager.tr_key(v.get_style_key())
 	(card["style"] as Label).text = tag
 	(card["speed"] as Label).text = "%d" % int(roundf(float(t["speed_kmh"])))
 	(card["gear"] as Label).text = "%d" % int(t["gear"])
@@ -526,6 +529,8 @@ func _process(delta: float) -> void:
 
 	if rule_controller == null or vehicle_a == null or vehicle_b == null:
 		return
+	if vehicle_a.duel != null:         # the new physics: can the phone keep up? Milliseconds a tick, 8.3 is all there is
+		_lbl_fps_thermal.text = LocaleManager.tr_key("HUD_REAL_FMT") % [Engine.get_frames_per_second(), _show_cost(real_dt), vehicle_a.duel.worst_usec / 1000.0]
 
 	var snap := rule_controller.get_hud_snapshot()
 	var r := rule_controller.rule
@@ -587,6 +592,11 @@ func _process(delta: float) -> void:
 	var focus_slot := broadcast_director.focus_slot if broadcast_director != null else 0
 	_update_driver_card(_card_a, vehicle_a, brain_a, focus_slot == 0)
 	_update_driver_card(_card_b, vehicle_b, brain_b, focus_slot == 1)
+
+
+func _show_cost(real_dt: float) -> float:
+	_cost_ms = lerpf(_cost_ms, vehicle_a.duel.spent_usec / 1000.0, clampf(real_dt * 2.0, 0.0, 1.0))
+	return _cost_ms
 
 
 func _sync_cam_button_highlights() -> void:

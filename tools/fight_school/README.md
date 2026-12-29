@@ -1,7 +1,7 @@
 # The new physics
 
-Built outside the game, link by link: tire, car, best lap, driver, wear, pressure, fights, then into the game. Races still have the OLD physics; the new car can be watched
-alone (hub button, AE86 down Irohazaka).
+Built outside the game, link by link: tire, car, best lap, driver, wear, pressure, fights, then into the game. One race has the new physics (Fujiwara against Nakazato down
+Irohazaka), all others still have the OLD one. The new cars can also be watched alone (hub button).
 The person who owns this project judges by eye from films. Their word is the approval. Show them the bad versions too, never
 fix something quietly, never call something learned that they have not seen. Answer in plain Traditional Chinese.
 
@@ -22,7 +22,7 @@ fix something quietly, never call something learned that they have not seen. Ans
 
 使用者另外問過（2026-12-29，還沒排進順序）：讓他自己操作跑最速圈，錄下來跟車手比、當參考。車子只吃方向盤、油門、煞車、手煞車、檔位，誰操作都一樣；觸控很難精準，搖桿比較好。
 
-## 攻防（第 5 步，使用者還沒看過）
+## 攻防（第 5 步，使用者看過，說可以往下）
 `tools/fight.py`（Python）、`RoadFight`（遊戲）。按鈕還是「兩台」那一排。沒有誰因為攻防變快，也沒有寫好的橋段。
 - **兩台要並排，各走半邊**：每台車多練兩條整條路的線，一條只用右半邊、一條只用左半邊（`lanes.py`）。半邊比整條路慢約 13 秒，這就是並排的代價
 - **換邊也要練過**：每 10 公尺試一次，冷靜、緊繃、快一點、慢一點到都要成功才算會（`cross.py 誰 table`）。中里約 13～22 % 的地方能換，藤原約 18～24 %。單獨亂換 8 趟，一次都不能丟

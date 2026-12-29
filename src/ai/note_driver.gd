@@ -78,8 +78,8 @@ func _init(p_notes: RoadNotes, query: TrackQueryService, p_person: RoadPerson = 
 	stand()
 
 
-## p_ahead_m: further on than the notes begin, when somebody else stands behind
-func stand(p_ahead_m: float = 0.0) -> void:
+## p_ahead_m: further on than the notes begin, when somebody else stands behind. p_lat_m: beside the line, when somebody stands next to it
+func stand(p_ahead_m: float = 0.0, p_lat_m: float = NAN) -> void:
 	_noted = person.rows if person != null else notes.rows
 	_rows = _noted.duplicate() if car.wears() else _noted
 	_used = person.used if person != null else notes.used
@@ -94,8 +94,8 @@ func stand(p_ahead_m: float = 0.0) -> void:
 	effort = 1.0
 	holds_mps = 0.0
 	at_m = notes.first_m + p_ahead_m
-	lat_m = _rows[3]
-	direction_rad = _rows[4] if p_ahead_m == 0.0 else 0.0
+	lat_m = _rows[3] if is_nan(p_lat_m) else p_lat_m
+	direction_rad = _rows[4] if p_ahead_m == 0.0 and is_nan(p_lat_m) else 0.0
 	car.stand(road.point_at(at_m, lat_m), road.heading_at(at_m) + direction_rad)
 	car.z[RealCar.CLUTCH] = 1.0
 	car.z[RealCar.SLIPS] = 1.0

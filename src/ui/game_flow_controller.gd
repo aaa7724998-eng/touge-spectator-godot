@@ -22,6 +22,7 @@ signal back_to_hub_requested
 signal test_drive_requested
 
 var state: FlowState = FlowState.HUB_FEED
+var _real_races: int = 0
 
 var hub_screen: HubFeedScreen
 var vs_screen: VSCutInScreen
@@ -44,6 +45,7 @@ func _build_screens() -> void:
 	hub_screen.name = "HubFeedScreen"
 	hub_screen.challenge_selected.connect(open_vs_cutin)
 	hub_screen.test_drive_pressed.connect(test_drive_requested.emit)
+	hub_screen.real_race_pressed.connect(_open_real_race)
 	add_child(hub_screen)
 
 	vs_screen = VSCutInScreen.new()
@@ -96,6 +98,17 @@ func open_vs_cutin(da: DriverProfile, db: DriverProfile, rule: RaceRule, reason_
 	vs_screen.show_matchup(da, db, rule, reason_key)
 	state = FlowState.VS_CUTIN
 	state_changed.emit(state)
+
+
+## The first race with the new physics. Each time another kind of race, and the other one in front.
+func _open_real_race() -> void:
+	var rules := WorldSim.get_rules_for(WorldSim.get_track_by_id(&"irohazaka"))
+	rules = rules.filter(func(r: RaceRule) -> bool: return r.direction == RaceRule.Direction.DOWNHILL)
+	var a := WorldSim.get_driver_by_id(&"fujiwara")
+	var b := WorldSim.get_driver_by_id(&"nakazato")
+	var turn := _real_races
+	_real_races += 1
+	open_vs_cutin(a if turn % 2 == 0 else b, b if turn % 2 == 0 else a, rules[turn % rules.size()], "RIVALRY_REASON_REVENGE")
 
 
 func open_tale_of_tape(auto_countdown: bool = true) -> void:

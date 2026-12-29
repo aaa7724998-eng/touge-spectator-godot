@@ -38,7 +38,7 @@ before anything about two cars is tuned. Never balance win rates by making a car
 - `tools/showreel.tscn -- --out=DIR --drive --from=600 --mode=1` (needs a display, `--fixed-fps 30`): films the test drive of the new car
 - Headless cannot see rendering: for UI or visual work, also take a real screenshot.
 
-## The physics is being rebuilt link by link, outside the game (races still have the old one)
+## The physics is being rebuilt link by link, outside the game (all races but one still have the old one)
 Tire, car, best lap, driver, wear, pressure, fights, then into the game: one link at a time, every number with its source in
 `tools/fight_school/SOURCES.md`, and the owner approves a link before the next one starts. `tools/fight_school/README.md`: what the
 owner taught about passing and defending, how to run everything, and what the old experiments showed. Read it before touching physics.
@@ -75,7 +75,11 @@ The programs: `tire.py`, `car.py`, `body.py`, `test_car.py` (second by second), 
   `test_car.py` has a clutch to the front wheels and turbos for it, off for every car whose numbers do not ask for them: an AE86 must stay the same to the last digit.
   What its driver does otherwise is in `hands` and `foot` of `gtr.py` (holds a gear to the limiter, lifts when the nose does not take what the hands want).
   Made by `notes.py irohazaka_dh .8 1.0 .25 r32 FROM TO` on top of a lap at .85 / 1.1, then `export_notes.py ... - r32`. 251.80 s; loses 2.4 s to the AE86 in the hairpins, wins 5.8 s on the straights
-- **Fights** (step 5; the owner has not seen them yet): `tools/fight.py`, in the game `RoadFight` (constants and habits `GUARDS` stand twice, change both). Following, passing inside and outside, one block per bend, knocks
+- **The first race with the new physics** (step 6; the owner has not seen it yet): Fujiwara against Nakazato down Irohazaka, all three rules. `RaceStage.REAL_RACES` says which road, direction and drivers; hub button REAL_RACE_BTN,
+  or the pairing itself. The brains sleep, `TougeVehicle.race_really()`. `RoadDuel` drives both cars together, never in steps longer than 1/120 s (double speed and slow motion change the tick of the game).
+  `RaceRuleController` puts them on the grid with `line_up_real()`; a pass counts from 2 m on. `TougeVehicle._tell_race()` fills tires, brakes, pressure of the HUD and tells what is worth telling; header shows ms per tick (8.3 is all there is).
+  `tools/race_lab.tscn -- --rule=0|1|2 --from=1 --count=1 [--swap] [--speed=2]` plays whole races as the game does, a minute each
+- **Fights** (step 5; the owner let step 6 begin after seeing them): `tools/fight.py`, in the game `RoadFight` (constants and habits `GUARDS` stand twice, change both). Following, passing inside and outside, one block per bend, knocks
   (`knocks.bump` / `RealCar.meet_car`). Every car knows two more laps, each on one half of the road (`fight_school/lanes.py CAR right|left`, about 13 s slower): two cars fit only when each keeps to a half.
   `weave` goes over from one line to another; where that can be done was practised every 10 m (`cross.py PERSON table`: calm, tense, faster, slower -> `..._crossings.npy`). `cross.py PERSON 0 8` alone, no mistakes: nothing may be lost.
   Nobody passes before the first hairpin (the leader goes first there, as on a real pass). Lanes, wear, person or car changed? In this order: `lanes.py`, answers, `worn.py right|left`, `cross.py ... table`, `export_person.py`, `export_pair.py`, `export_fight.py 1`.

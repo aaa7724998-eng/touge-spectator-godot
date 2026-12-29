@@ -6,6 +6,7 @@ extends Control
 
 signal challenge_selected(driver_a: DriverProfile, driver_b: DriverProfile, rule: RaceRule, reason_key: String)
 signal test_drive_pressed
+signal real_race_pressed
 
 var _safe: PortraitSafeArea
 var _turf_row: HBoxContainer
@@ -237,6 +238,12 @@ func _build_ui() -> void:
 		_opt_fps.add_item("%d FPS" % fps)
 	var cur_idx := _fps_values.find(ThermalGovernor.preferred_fps_cap)
 	_opt_fps.select(cur_idx if cur_idx >= 0 else 0)
+
+	var real_btn := Button.new()
+	real_btn.text = LocaleManager.tr_key("REAL_RACE_BTN")
+	TougeUIStyle.style_slab_button(real_btn, false, 100, 34, TougeUIStyle.YELLOW)
+	real_btn.pressed.connect(real_race_pressed.emit)
+	main_vb.add_child(real_btn)
 
 	var test_btn := Button.new()
 	test_btn.text = LocaleManager.tr_key("TEST_DRIVE_BTN")

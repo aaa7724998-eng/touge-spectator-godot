@@ -16,6 +16,14 @@ const TEST_DRIVES: Array[Array] = [
 	["res://resources/notes/irohazaka_dh_r32_ways.tres", "TEST_DRIVE_WAY_F_CHASES_N", "TEST_DRIVE_BOTH", &"nakazato", "res://resources/notes/irohazaka_dh_ae86_ways.tres", &"fujiwara"],
 ]
 
+## Races with the new physics: road, direction, who against whom with which notes. Everything else still has the old one.
+const REAL_RACES: Dictionary = {
+	[&"irohazaka", RaceRule.Direction.DOWNHILL]: {
+		&"fujiwara": "res://resources/notes/irohazaka_dh_ae86_ways.tres",
+		&"nakazato": "res://resources/notes/irohazaka_dh_r32_ways.tres",
+	},
+}
+
 var track_builder: TougeTrackBuilder = null
 var track_query: TrackQueryService = null
 var vehicle_a: TougeVehicle = null
@@ -271,6 +279,13 @@ func start_race(
 	brain_a.set_match_context(tension, can_stalk)
 	brain_b.set_match_context(tension, can_stalk)
 
+	var real := is_real_race(driver_a, driver_b, rule)
+	if real:
+		var notes: Dictionary = REAL_RACES[[rule.track.track_id, rule.direction]]
+		vehicle_a.race_really(vehicle_b, load(notes[driver_a.driver_id]) as PractisedWays, load(notes[driver_b.driver_id]) as PractisedWays, seed_value)
+	for brain: AIDriverBrain in [brain_a, brain_b]:
+		brain.process_mode = Node.PROCESS_MODE_DISABLED if real else Node.PROCESS_MODE_INHERIT
+
 	var all_smoke: Array[GPUParticles3D] = []
 	all_smoke.append_array(vehicle_a.get_smoke_particles())
 	all_smoke.append_array(vehicle_b.get_smoke_particles())
@@ -287,6 +302,11 @@ func start_race(
 	game_flow.enter_grid_intro()
 	Jukebox.play(WorldSim.track_data.track_id)
 	EventBus.race_started.emit(rule, WorldSim.track_data, driver_a, driver_b)
+
+
+static func is_real_race(driver_a: DriverProfile, driver_b: DriverProfile, rule: RaceRule) -> bool:
+	var notes: Dictionary = REAL_RACES.get([rule.track.track_id if rule.track != null else &"", rule.direction], {})
+	return driver_a != driver_b and notes.has(driver_a.driver_id) and notes.has(driver_b.driver_id)
 
 
 ## The new physics, one car alone: Takumi's AE86 by the notes of this road. No race, no rules, nothing is remembered.

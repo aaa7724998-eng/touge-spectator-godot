@@ -155,6 +155,14 @@ class Fighter(Racer):
         self.first_bend = facts['bends'][0]               # the one in front goes first into the first bend: that is how a chase begins
         self.wheelbase, self.bend = w, np.where(abs(k) > BEND, np.sign(k), 0).astype(int)
 
+    def begin_on(self, side):
+        """on the grid on this half of the road"""
+        D, r = self.D, self.D.r
+        self.W[:], self.side = SIDE[side], side
+        D.lat = lat = self.line_at(self.W[0], 0)
+        h = r.get('h', D.s)
+        D.z[0], D.z[1], D.z[2] = r.get('x', D.s) - np.sin(h) * lat, r.get('y', D.s) + np.cos(h) * lat, h
+
     # what they want to drive
     def decide(self):
         D, F, k = self.D, self.F, self.k
@@ -378,11 +386,14 @@ class Fighter(Racer):
         self.out.append(np.r_[row, self.nerves.level, D.effort, behind, ahead, D.holds, self.side])
 
 
-def chase(front, rear, Ps, seed, make=Fighter):
+def chase(front, rear, Ps, seed, make=Fighter, ahead=AHEAD_M):
+    """ahead: metres between the two on the grid; 0: a standing start side by side, front on the left half and rear on the right one"""
     rng = np.random.default_rng(seed).spawn(2)
-    A, B = (make(n, *Ps[n], r, d) for n, r, d in ((front, rng[0], AHEAD_M), (rear, rng[1], 0.)))
+    A, B = (make(n, *Ps[n], r, d) for n, r, d in ((front, rng[0], ahead), (rear, rng[1], 0.)))
     for a in (A, B):
         a.woven, a.D.lat = -1e9, a.D.N[0, 3]
+    if not ahead:
+        A.begin_on(-1); B.begin_on(1)
     t = 0.
     while t < 400 and (A.on or B.on):
         t += 1 / fo.TICK_HZ

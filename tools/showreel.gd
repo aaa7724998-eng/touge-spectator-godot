@@ -3,6 +3,7 @@ extends Node
 ## Films a piece of the app as numbered pictures (needs a display, e.g. xvfb; ffmpeg makes the film).
 ## Args: --out=DIR --pair=fujiwara,nakazato --track=akina --seconds=12
 ##   --screens: hub, versus, tape. Otherwise a race: --from=1500 waits (drawing nothing) until the leader is there.
+##     --rule=1: which of the road's rules. --log: where both are, every two seconds
 ##   --drive: the test drive of the new car, from the hub's button on. --mode=2 one camera (BroadcastDirector.CameraMode).
 ##     --way=1: the way to drive (RaceStage.TEST_DRIVES). --notes=irohazaka_dh_ae86_drift: other notes than the buttons'. --seed=12: which drive
 ##   --cut_in: shows the panel for a pass at once, passed or not (to look at the panel).
@@ -22,7 +23,8 @@ func _ready() -> void:
 	var ids := String(_args.get("pair", "fujiwara,nakazato")).split(",")
 	var a := WorldSim.get_driver_by_id(StringName(ids[0]))
 	var b := WorldSim.get_driver_by_id(StringName(ids[1]))
-	var rule := WorldSim.get_rules_for(WorldSim.get_track_by_id(StringName(_args.get("track", "akina"))))[0]
+	var rules := WorldSim.get_rules_for(WorldSim.get_track_by_id(StringName(_args.get("track", "akina"))))
+	var rule := rules[int(_args.get("rule", "0")) % rules.size()]
 	WorldSim.auto_challenges_enabled = false
 	if _args.has("screens"):
 		await _film(2.5)
@@ -64,7 +66,9 @@ func _ready() -> void:
 		var from := float(_args.get("from", "0"))
 		while maxf(stage.vehicle_a.track_progress_m, stage.vehicle_b.track_progress_m) < from:
 			await get_tree().process_frame
-			if Engine.get_process_frames() % 300 == 0:
+			if _args.has("log") and Engine.get_process_frames() % 60 == 0:
+				print("LOG %d %d" % [stage.vehicle_a.track_progress_m, stage.vehicle_b.track_progress_m])
+			elif Engine.get_process_frames() % 300 == 0:
 				print("SHOWREEL at %.0f m, state %d, %d s" % [stage.vehicle_a.track_progress_m, stage.rule_controller.state, Time.get_ticks_msec() / 1000])
 		get_viewport().disable_3d = false
 		stage.hud.visible = true

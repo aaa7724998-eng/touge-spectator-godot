@@ -10,7 +10,7 @@ extends RefCounted
 ## the inside of the next. In front: one block per bend, over once the other one's nose is at the rear wheel. Then he gets his half.
 ## Everybody sees with a delay: a door can be shut too late, and what a knock does then is up to the two cars (RealCar.meet_car).
 
-const SEES_TICKS: int = 30         # until they notice what the other one does
+const SEES_S: float = 0.25         # until they notice what the other one does
 const CROSS: float = 3.5           # going over to another line: m/s2 sideways at most on a straight, and at least so many metres
 const CROSS_M: float = 24.0
 const EASY: float = 7.0            # m/s2 sideways they allow themselves on the way over, or what the lines themselves ask
@@ -48,6 +48,8 @@ var side: int = 0                  # the half they keep to: 1 right, -1 left, 0 
 var near: bool = false
 var knock_mps: float = 0.0         # what this car got from the other one in this tick
 var always_guards: bool = false    # for the test: no dice
+var moves: int = 0                 # how often they changed sides, and why the last time (TougeVehicle tells the spectators)
+var why: String = ""
 var took: PackedStringArray = PackedStringArray()      # for the test: every change of sides, "metre:side:why"
 
 var _driver: NoteDriver
@@ -66,7 +68,7 @@ var _blocked: int = -1
 var _rests: int = -1               # rows: until there no new attack, no other change of sides
 var _crossed: int = -1
 var _looked_s: float = -1.0
-var _seen: PackedFloat64Array = PackedFloat64Array()      # what the other one did: place, side
+var _seen: PackedFloat64Array = PackedFloat64Array()      # what the other one did: place, side, when
 var _pulls: float
 
 
@@ -96,6 +98,21 @@ func _init(driver: NoteDriver, who: StringName, rng: RandomNumberGenerator) -> v
 ## Can they fight at all: have the two halves been practised with this car?
 static func knows_how(known: PractisedWays) -> bool:
 	return known.right != null and known.left != null and not known.crossings.is_empty()
+
+
+## On the grid on this half of the road, for a start side by side.
+func begin_on(p_side: int) -> void:
+	side = p_side
+	for i in range(_count):
+		_weights[i * 2] = 1.0 if side == 1 else 0.0
+		_weights[i * 2 + 1] = 1.0 if side == -1 else 0.0
+	forget_line()
+
+
+## Do they go for the inside of the next bend?
+func is_inside() -> bool:
+	var at := _starts[_here()]
+	return at < _count and side == _known.bend_sides[at]
 
 
 func forget_line() -> void:
@@ -129,10 +146,9 @@ func prepare() -> void:
 ## What to do about the other one. -> m/s to hold back
 func look(other: RoadNerves, now_s: float) -> float:
 	var there := other._driver
-	_seen.append(there.lat_m)
-	_seen.append(other.fight.side)
-	if _seen.size() > SEES_TICKS * 2:
-		_seen = _seen.slice(2)
+	_seen.append_array([there.lat_m, other.fight.side, now_s])
+	while now_s - _seen[2] > SEES_S - 0.004:
+		_seen = _seen.slice(3)
 	if there._stands_s > 0.0:
 		return 0.0
 	var his_side := int(_seen[1]) if absf(_seen[0]) > 0.3 else 0
@@ -207,7 +223,7 @@ func get_words(other: RoadNerves) -> String:
 
 
 ## Over to that half (0: the own line), if they have practised it from here. Those who must, or have time, go as soon as it can be done. -> do they go?
-func go(to_side: int, why: String, must: bool = false) -> bool:
+func go(to_side: int, p_why: String, must: bool = false) -> bool:
 	if to_side == side:
 		return true
 	var now := _here()
@@ -239,7 +255,9 @@ func go(to_side: int, why: String, must: bool = false) -> bool:
 				side = to_side
 				forget_line()
 				_settled = i + n + RESTS / 2
-				took.append("%d:%d:%s" % [int(_driver.at_m), side, why])
+				took.append("%d:%d:%s" % [int(_driver.at_m), side, p_why])
+				moves += 1
+				why = p_why
 				return true
 		if not must and to_side != 0:
 			return false
