@@ -79,14 +79,14 @@ func _ready() -> void:
 	_nerves.custom_minimum_size = Vector2(0.0, 178.0)
 	column.add_child(_nerves)
 
+	_hands = TestDriveGauges.new()
+	_hands.custom_minimum_size = Vector2(0.0, 230.0)
+	column.add_child(_hands)
 	var air := Control.new()
 	air.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	air.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(air)
 
-	_hands = TestDriveGauges.new()
-	_hands.custom_minimum_size = Vector2(0.0, 230.0)
-	column.add_child(_hands)
 
 	var ways: HBoxContainer = null
 	for i in RaceStage.TEST_DRIVES.size():
