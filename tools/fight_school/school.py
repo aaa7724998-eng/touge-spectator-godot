@@ -1,6 +1,6 @@
 """Everybody learns every road by eye (by_eye.py: the line, four_eye.go: hands and feet, grip only). A line in seconds, then lap after lap: a bend where nothing went wrong a little
 faster, one where it did back to what went well. No notes. -> data/school/ROAD_CAR.npz: place on the road, share of the grip, row by row (2 m).
-school.py all | ROAD CAR [LAPS]     half ROAD: the two lines that keep to one half of the road, the same for everybody (data/school/ROAD_half.npz)"""
+school.py all | ROAD CAR [LAPS]     surer ROAD CAR METRE     half ROAD: the two lines that keep to one half of the road, the same for everybody (data/school/ROAD_half.npz)"""
 import glob, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 argv, sys.argv = sys.argv, sys.argv[:1]
@@ -30,16 +30,17 @@ class Pupil:
         elif self.m.get('driven_front', 0) == 1:
             self.pulls[1] = G * .95 * (self.m['front_weight'] - .08)
         self.grip[:] = .74 * self.slick
+        self.left = np.ones(len(self.y))                         # of the grip: a race takes some of it (slides.py)
         self.known, self.foot = {}, np.ones(len(self.y))         # foot: how light the right foot has to be here
 
     def rows(self, share=1.):
         v, k = np.zeros(len(self.y)), np.zeros(len(self.y))
-        eye.profile(self.y, self.r.curv, self.r.slope, self.grip * share, np.array([1e5, 99., 0.]), 0, len(v), 75., v, k)
+        eye.profile(self.y, self.r.curv, self.r.slope, self.grip * self.left * share, np.array([1e5, 99., 0.]), 0, len(v), 75., v, k)
         real = v.copy(); real[:14] = 3.
         for i in range(14, len(v)):
             real[i] = min(v[i], np.sqrt(real[i - 1] ** 2 + 2 * STEP * min(4.5, self.pulls[0] / real[i - 1])))
         gear, _ = notes.pick(dict(engine=self.e, model=self.m), real[14:], True)
-        return np.vstack([self.y, self.xi, self.k, v, np.r_[np.zeros(14), gear], np.full(len(v), self.slick), np.full(len(v), self.pulls[1]) * self.foot]).T.copy()
+        return np.vstack([self.y, self.xi, self.k, v, np.r_[np.zeros(14), gear], self.slick * self.left, np.full(len(v), self.pulls[1]) * self.foot]).T.copy()
 
     def lap(self, share=1., late=0.):
         d = fo.Drive.__new__(fo.Drive); d.r, d.first, d.N = self.r, 28., np.array([[0, 0, 0, self.y[14], self.xi[14]]])
@@ -109,6 +110,14 @@ def learn(job):
     return '%-14s %-6s first %.1f s, best %s, sure %s after %d turns, bends %.2f | %.0f s' % (name, car, first, '%.1f' % best[0], np.round(T, 1), turn, np.median(P.grip[abs(P.k) > .01]) / P.slick, time.time() - t0)
 
 
+def surer(job):
+    """touches something on worn tires in the game: the same lap with more taken off where it does"""
+    name, car, at = job; f = HERE + '%s_%s.npz' % (name, car); q = dict(np.load(f)); row = np.arange(len(q['grip'])) * 2.
+    q['grip'] = (q['grip'] * (1 - .035 * np.clip(1.4 - abs(row - at + 25) / 70, 0, 1))).astype(np.float32)
+    np.savez_compressed(f, **q)
+    return '%s %s: a little less around %.0f m' % job
+
+
 def half(name):
     """the fastest line that stays on one half, side 1 right, -1 left"""
     r = dr.Road(name, 0., 1e6); m, e = dr.who('ae86'); out = {}
@@ -127,7 +136,7 @@ def half(name):
 
 def job(j):
     try:
-        return half(j[1]) if j[0] == 'half' else learn(j)
+        return half(j[1]) if j[0] == 'half' else surer(j) if isinstance(j[2], float) else learn(j)
     except Exception as e:
         return 'FAILED %s: %r' % (j, e)
 
@@ -139,6 +148,8 @@ if __name__ == '__main__':
         jobs = [j for j in jobs if not os.path.exists(HERE + ('%s_half.npz' % j[1] if j[0] == 'half' else '%s_%s.npz' % j[:2]))]
     elif argv[1] == 'half':
         jobs = [('half', argv[2])]
+    elif argv[1] == 'surer':
+        jobs = [(argv[2], argv[3], float(argv[4]))]
     else:
         jobs = [(argv[1], c, int(argv[3]) if len(argv) > 3 else 26) for c in argv[2].split(',')]
     with Pool(int(os.environ.get('JOBS', 4))) as pool:

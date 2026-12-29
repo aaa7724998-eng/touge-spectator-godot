@@ -65,7 +65,7 @@ func _build_ui() -> void:
 	svb.alignment = BoxContainer.ALIGNMENT_CENTER
 	svb.add_theme_constant_override("separation", 30)
 	stats_card.add_child(svb)
-	for sk: String in ["TAPE_STAT_POWER", "TAPE_STAT_AGILITY", "TAPE_STAT_GRIP", "TAPE_STAT_BRAKE", "TAPE_STAT_FOCUS"]:
+	for sk: String in ["TAPE_STAT_POWER", "TAPE_STAT_AGILITY", "TAPE_STAT_GRIP", "TAPE_STAT_TIRES", "TAPE_STAT_FOCUS"]:
 		svb.add_child(_build_stat_row(LocaleManager.tr_key(sk)))
 
 	# The road they race on, and what decides it.
@@ -177,10 +177,10 @@ func _build_stat_row(title: String) -> Control:
 func _compute_stats(d: DriverProfile, v: VehicleSpec) -> Array[float]:
 	var pwr := clampf(v.power_ps / v.mass_kg * 300.0 + 15.0, 35.0, 99.0)
 	var agi := clampf((1550.0 - v.mass_kg) / 550.0 * 48.0 + 48.0, 35.0, 99.0)
-	var grp := clampf((v.circle_g - 0.90) * 300.0 + 45.0, 35.0, 99.0)
-	var brk := clampf((48.0 - v.stops_in_m) * 6.0 + 45.0, 35.0, 99.0)
+	var grp := clampf((v.circle_g - 0.80) / 0.07 * 50.0 + 45.0, 35.0, 99.0)
+	var lasts := clampf((v.tires_last - 0.85) / 0.10 * 50.0 + 45.0, 35.0, 99.0)
 	var foc := clampf((d.focus * 0.55 + d.composure_under_pressure * 0.45) * 100.0, 40.0, 99.0)
-	return [pwr, agi, grp, brk, foc]
+	return [pwr, agi, grp, lasts, foc]
 
 
 func show_tape(da: DriverProfile, db: DriverProfile, rule: RaceRule, auto_countdown: bool = true) -> void:

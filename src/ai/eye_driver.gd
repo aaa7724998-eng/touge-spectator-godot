@@ -10,6 +10,7 @@ const SLIDE: int = 18            # numbers for each bend, RoadNotes.slides: from
 #                                  trail braking, over so many m, swing the other way, over so many m, slip of the rear tires, gas, foot, back, hands,
 #                                  front, quick (m), loose, deep (m)
 const NO_SLIDE: PackedFloat32Array = [1e9, 1e9, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0]
+const WIDE_M: float = 0.45       # beside the line on the outside of a bend: from here on they lift
 const SCARED: float = 0.15       # rad the rear tires slip: from there somebody who grips begins to catch the car
 const SEES_S: float = 0.12
 const CALM_S: float = 0.50
@@ -113,9 +114,14 @@ func tick(delta: float) -> void:
 	var steer := minf(minf(maxf(maxf(nose + phi, _steer - turns), -FULL_LOCK), _steer + turns), FULL_LOCK)
 	# later on the brake than the bend asks for: that speed is braked off inside it
 	var m := f - b[17] * clampf((x + 5.0 - f) / 5.0, 0.0, 1.0) if may_slide and f > x - 90.0 and f < y else f
-	planned_mps = maxf(_at(m, 0) - holds_mps, 0.0)
+	# the nose pushes out of the bend: lift, before the barrier does it
+	var wide := 0.0
+	if catches and want_tail == 0.0 and absf(bend) > 0.004:
+		var turning := signf(_at(s, 2))
+		wide = clampf((-turning * off - WIDE_M) / 1.0, 0.0, 1.0) * clampf((-turning * way + 0.03) / 0.04, 0.0, 1.0)
+	planned_mps = maxf(_at(m, 0) * (1.0 - 0.18 * wide) - holds_mps, 0.0)
 	var ahead := maxf(0.10 * v, 2.0)
-	var soon := maxf(_at(m + ahead, 0) - holds_mps, 0.0)
+	var soon := maxf(_at(m + ahead, 0) * (1.0 - 0.18 * wide) - holds_mps, 0.0)
 	var acc := (soon * soon - planned_mps * planned_mps) / 2.0 / ahead + 2.5 * (planned_mps - v)
 	var left := sqrt(maxf(1.0 - pow(minf(absf(asks), 1.0), 2.0), 0.06))
 	var fastest := maxf(maxf(z[RealCar.WHEEL], z[RealCar.WHEEL + 1]), maxf(z[RealCar.WHEEL + 2], z[RealCar.WHEEL + 3])) / v - 1.0
@@ -144,6 +150,7 @@ func tick(delta: float) -> void:
 		gas = minf(gas, _most_gas(s, left))
 	brake *= 1.0 - 0.8 * scared
 	if want_tail == 0.0:
+		gas *= 1.0 - 0.7 * wide
 		gas *= 1.0 - 0.7 * scared
 		gas *= 1.0 - clampf((fastest - HOLDS) / LETS_GO, 0.0, 1.0)
 	brake *= 1.0 - clampf((-slowest - HOLDS) / LETS_GO, 0.0, 1.0)

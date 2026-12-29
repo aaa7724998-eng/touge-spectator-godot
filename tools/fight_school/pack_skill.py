@@ -32,7 +32,7 @@ def main():
             eye.profile(y, r.curv, r.slope, grip * J['holds'], np.array(pulls[c]), 0, n, 3., v, k)
             gear, _ = notes.pick(dict(engine=e, model=m), v[14:], True)
             slide = grip.copy()
-            s = school.HERE + '%s_%s_slides.npz' % (road, c)
+            s = os.environ.get('SLIDES', school.HERE) + '%s_%s_slides.npz' % (road, c)
             if os.path.exists(s):
                 S = np.load(s); slide = S['grip'].astype(float); J['slides'][cars.FILES[c]] = np.round(S['slides'].ravel(), 4).tolist()
             J['cars'][cars.FILES[c]] = b64(np.round(np.c_[y * 5000, grip * 1000, np.minimum(q['foot'] * 100, 32000), np.r_[np.zeros(14), gear], slide * 1000]))

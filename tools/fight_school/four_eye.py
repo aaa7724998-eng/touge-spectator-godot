@@ -72,6 +72,8 @@ def go(z, s, was, launched, end, car, road, slope, width, L, Bs, late, box):
         f, far = s - late, max(eye.CALM_S * v, 5.)
         off, way = lat - at(L, s, 0), xi + beta - at(L, s, 1)
         bend = at(L, s + eye.SEES_S * v, 2) - off / far ** 2 - way / far * 1.6
+        if L.shape[1] > 5:
+            slick = at(L, s, 5); ones[:] = slick                    # and how much of the rubber is left by then
         asks = bend * v * v / (G * .95 * ROAD_GRIP * slick)
         nose = np.arctan2(z[4] + p[41] * z[5], max(z[3], 1.))
         inside = turn_at <= f < y + 25

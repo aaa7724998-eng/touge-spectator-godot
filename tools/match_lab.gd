@@ -2,7 +2,7 @@ extends Node
 
 ## Races without stage, rules or pictures, as fast as the computer can: the drivers and cars of the game (RaceDriver, RoadDuel) and nothing else.
 ## godot --headless --path . res://tools/match_lab.tscn -- --track=irohazaka_dh [--solo] [--a=fujiwara --b=nakazato] [--seeds=2] [--from=1] [--part=0/4] [--log] [--sample=14: that many pairs]
-## --solo [--fresh: nothing wears]: every driver alone, calm and flawless (does the lap of the school come out? is anything hit?), else everybody against everybody, each once in front.
+## --solo [--fresh: nothing wears] [--effort=0.8]: every driver alone, calm and flawless (does the lap of the school come out? is anything hit?), else everybody against everybody, each once in front.
 ## One line a race: MATCH road front behind seed winner gap passes, seconds within 10 m, seconds side by side, knocks, hardest, barriers a b, spins a b, us per tick
 
 var _args: Dictionary = {"track": "irohazaka_dh", "seeds": "1", "from": "1", "part": "0/1", "ahead": "8"}
@@ -72,7 +72,7 @@ func _make(who: DriverProfile, skill: RoadSkill, seed_value: int) -> RaceDriver:
 func _alone(road: String, who: DriverProfile, skill: RoadSkill) -> void:
 	var driver := _make(who, skill, 1)
 	driver.is_flawless = true
-	driver.effort = 1.0
+	driver.effort = float(_args.get("effort", "1.0"))
 	if _args.has("fresh"):
 		driver.car._p[47] = 0.0
 		driver.car._p[48] = 0.0
@@ -88,7 +88,7 @@ func _alone(road: String, who: DriverProfile, skill: RoadSkill) -> void:
 			if worst == "":
 				worst = "first at %.0f m" % driver.at_m
 		if _args.has("log") and ticks % int(_args.get("every", "60")) == 0:
-			print("%.0f m %.0f km/h of %.0f, off %.2f, angle %.0f, gas %.2f brake %.2f%s" % [driver.at_m, driver.car.get_speed() * 3.6, driver.planned_mps * 3.6, driver.lat_m - driver._at(driver.at_m, 3), rad_to_deg(driver.car.get_angle()), driver.car.z[RealCar.GAS], driver.car.z[RealCar.BRAKE], " DRAIN" if driver.is_hooked else ""])
+			print("%.0f m %.0f km/h of %.0f, off %.2f, angle %.0f, gas %.2f brake %.2f, front %.2f rear %.2f, wheel %.0f%s" % [driver.at_m, driver.car.get_speed() * 3.6, driver.planned_mps * 3.6, driver.lat_m - driver._at(driver.at_m, 3), rad_to_deg(driver.car.get_angle()), driver.car.z[RealCar.GAS], driver.car.z[RealCar.BRAKE], (driver.car.rub[0] + driver.car.rub[1]) / 2.0, (driver.car.rub[2] + driver.car.rub[3]) / 2.0, rad_to_deg(driver._steer), " DRAIN" if driver.is_hooked else ""])
 	var left := driver.car.get_left()
 	print("SOLO %s %s %.1f s (school %.1f), barrier %d ticks %s, spins %d, tires %.2f brakes %.2f, %d us" % [road, who.driver_id, driver.car.z[RealCar.TIME], skill.laps[who.default_vehicle_id], hits, worst, driver.spins, left.x, left.y, (Time.get_ticks_usec() - from) / ticks])
 
@@ -135,6 +135,6 @@ func _duel(road: String, a: DriverProfile, b: DriverProfile, skill: RoadSkill, s
 				told[i] = both[i].moves
 				print("  %.0f m, gap %.1f: %s %s, side %d" % [both[i].at_m, gap, both[i].who.driver_id, both[i].why, both[i].side])
 		if _args.has("log") and ticks % 240 == 0:
-			print("%.0f m gap %.1f (%.0f | %.0f km/h) off %.1f %.1f, nerves %.2f %.2f" % [both[0].at_m, gap, both[0].car.get_speed() * 3.6, both[1].car.get_speed() * 3.6, both[0].lat_m - both[0]._at(both[0].at_m, 3), both[1].lat_m - both[1]._at(both[1].at_m, 3), both[0].level, both[1].level])
+			print("%.0f m gap %.1f (%.0f | %.0f km/h) off %.1f %.1f, nerves %.2f %.2f, effort %.2f %.2f" % [both[0].at_m, gap, both[0].car.get_speed() * 3.6, both[1].car.get_speed() * 3.6, both[0].lat_m - both[0]._at(both[0].at_m, 3), both[1].lat_m - both[1]._at(both[1].at_m, 3), both[0].level, both[1].level, both[0].effort, both[1].effort])
 	cost.sort()
 	print("MATCH %s %s %s %d %s %.1f %d %.0f %.0f %d %.1f %d %d %d %d %d/%d %.1f" % [road, a.driver_id, b.driver_id, seed_value, both[front].who.driver_id, absf(both[0].at_m - both[1].at_m), passes, close / 120.0, beside / 120.0, knocks, hardest, walls[0], walls[1], both[0].spins, both[1].spins, cost[cost.size() / 2], cost[-100], ticks / 120.0])

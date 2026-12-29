@@ -16,3 +16,5 @@ power_ps = 280.0
 idle_rpm = 950.0
 redline_rpm = 7600.0
 has_turbo = true
+circle_g = 0.84
+tires_last = 0.88

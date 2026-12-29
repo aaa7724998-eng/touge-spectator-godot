@@ -23,9 +23,9 @@ enum Drivetrain { FR, FF, AWD, MR }
 ## Misfiring system: fuel burns in the exhaust while the throttle is shut and keeps the turbo spinning.
 @export var anti_lag: bool = false
 
-@export_group("Measured (tools/fight_school/cars_check.py)")
-@export var circle_g: float = 1.0          # round a circle of 60 m
-@export var stops_in_m: float = 42.0       # from 100 km/h
+@export_group("Measured, for the screens only")
+@export var circle_g: float = 0.85         # round a circle of 60 m (tools/fight_school/cars_check.py)
+@export var tires_last: float = 0.90       # of the grip that is left at the top of Akina (tools/run_match_gate.sh solo akina_uh)
 
 
 func get_drivetrain_key() -> String:

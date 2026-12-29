@@ -1,7 +1,7 @@
 """Four-wheel drift by eye for whole roads and many cars, on top of what school.py found. The owner's conditions stand above the clock (four_eye.right: begun by the weight and the
 brake, no hand brake, front and rear tires used up, the foot steers, the angle brakes, on the line, no water spilled). Bend after bend from how the car really arrives there: habits
 that worked in other hairpins are tried first, small changes to the best, and then again with feet that are early or late and a little too fast. A bend where no right one is found
-stays grip. slides.py ROAD CAR | all     -> data/school/ROAD_CAR_slides.npz: slides (18 numbers each), grip row by row when sliding"""
+stays grip. On tires as worn as they are by then in a race (WORN): a slide learned on new ones loses the car on worn ones. slides.py ROAD CAR | all     -> data/school/ROAD_CAR_slides.npz: slides (18 numbers each), grip row by row when sliding"""
 import glob, os, pickle, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 argv, sys.argv = sys.argv, sys.argv[:1]
@@ -9,8 +9,10 @@ from multiprocessing import Pool
 import numpy as np
 import cars, four_eye as f4, school
 
+OUT = os.environ.get('OUT', school.HERE)
 DRIFTERS = {'ae86': 'dh', 'sw20': 'dh uh', 'fc3s': 'dh uh', 'evo3': 'dh uh'}        # Takumi downhill only, Kogashiwa, Ryosuke, Kyoichi: DriverProfile.four_wheel_drift
-TRIES = int(os.environ.get('TRIES', 150))
+TRIES = int(os.environ.get('TRIES', 100))
+WORN = .985, .90                  # of the grip that is left at the start and at the end of a road (the game: .86 to .94 at the end)
 COSTS = .45                       # s against grip: a slide that costs more is not worth it to anybody who races
 KNOWN = np.array([b[3:] for b in pickle.load(open(f4.HERE + 'irohazaka_dh_ae86_four.pkl', 'rb'))['B'][:-1]])      # what 20 bends of Irohazaka taught
 
@@ -30,6 +32,9 @@ class Slider:
             if len(q) > 6:
                 self.bends.append(dict(a=a, b=b, x=q[0] * 2., y=q[-1] * 2., side=np.sign(P.k[a:b][np.argmax(abs(P.k[a:b]))])))
         self.base = P.grip.copy()
+        self.fade = np.linspace(*WORN, len(P.y)); P.left = self.fade.copy()
+        f = school.HERE + '%s_%s_slides.npz' % (name, car)
+        self.before = np.load(f)['slides'] if os.path.exists(f) else np.zeros((0, 3 + f4.LEAST.size))        # what was learned last time is tried first
 
     def run(self, state, end, B, late=0., quick=1.):
         P = self.P; z = state[0].copy(); z[3] *= quick; z[6:10] *= quick
@@ -37,7 +42,8 @@ class Slider:
         o, s, was = f4.go(z, state[1], state[2], state[3], end, P.car, P.road, P.r.slope, P.width, self.L, B, late, P.box)
         return o, (z, s, was, True)
 
-    def lay(self, b=None, h=None):
+    def lay(self, b=None, h=None, more=0.):
+        self.P.left = self.fade + more
         if b is not None:
             self.P.grip[max(b['a'] - 2, 0):b['b'] + 2] = h[0]
         self.L = self.P.rows()
@@ -61,16 +67,23 @@ class Slider:
         P, rng, done, says = self.P, np.random.default_rng(seed), [], []
         d = school.fo.Drive.__new__(school.fo.Drive); d.r, d.first, d.N = P.r, 28., np.array([[0, 0, 0, P.y[14], P.xi[14]]])
         self.lay(); state = (d.grid(), 28., 0., False); pool = list(KNOWN)
-        for n, b in enumerate(self.bends):
+        n, stays, was = -1, set(), {}                              # bends that stay grip; how they came to every other one
+        while n + 1 < len(self.bends):
+            n += 1; b = self.bends[n]
+            if n in stays: continue
             begin = max(b['x'] - 118., self.bends[n - 1]['y'] + 14. if n else 0., state[1])
             end = min(b['y'] + 70., self.bends[n + 1]['x'] - 10. if n + 1 < len(self.bends) else 1e9, P.r.length - 42)
             if end < b['y'] + 6 or begin > b['x'] - 34:            # the one before is too near: this one stays grip
                 begin = max(state[1], b['x'] - 34.); says.append('%.0f near' % b['x']); continue
             if begin > state[1] + 1:
                 o, state = self.run(state, begin, done)
+                if o[-1, 1] < begin - 1 and done:               # the last slide was good alone, but what comes after it goes wrong: grip there
+                    x = done.pop()[0]; m = next(i for i, q in enumerate(self.bends) if q['x'] == x); q = self.bends[m]
+                    P.grip[max(q['a'] - 2, 0):q['b'] + 2] = self.base[max(q['a'] - 2, 0):q['b'] + 2]
+                    self.lay(); state = was[m]; stays |= set(range(m, n)); n = m - 1; says.append('%.0f given up' % x); continue
                 if o[-1, 1] < begin - 1:
                     return None, says + ['lost at %.0f' % o[-1, 1]]
-            keep = P.grip.copy()
+            keep = P.grip.copy(); was[n] = state
             o, _ = self.run(state, end, done); o = o[o[:, 1] > b['x'] - 110]
             plain = o[-1, 0] - o[0, 0] - o[-1, 2] * .08
 
@@ -79,11 +92,18 @@ class Slider:
                 r = self.cost(b, h, state, end, done, plain)
                 if not sure or r[0] > 100: return r
                 more = [self.cost(b, h, state, end, done, plain, *x) for x in ((.7, 1.), (-.7, 1.), (0., 1.012))]
+                for left in (.035, -.045):                    # rubber that has lasted better, or worse
+                    self.lay(more=left); more.append(self.cost(b, h, state, end, done, plain))
+                self.lay()
                 Js = [r[0]] + [x[0] for x in more]
                 return .6 * np.mean(Js) + .4 * max(Js), r[1] + [w for x in more for w in x[1] if w in ('lost', 'barrier')], r[2], r[3]
-            tried = sorted(((score(h), tuple(h)) for h in pool[-34:]), key=lambda t: t[0][0])
+            own = [q[3:] for q in self.before if abs(q[0] - b['x']) < 6]
+            tried = sorted(((score(h), tuple(h)) for h in pool[-34:] + own), key=lambda t: t[0][0])
             best = [(*score(np.array(h), True)[:3], np.array(h)) for _, h in tried[:3]]; best.sort(key=lambda t: t[0]); step = .5
-            for turn in range(TRIES):
+            for turn in range(2 * TRIES):          # a bend that goes well is left alone sooner, one that does not is practised longer
+                fine = not best[0][1] and best[0][2] < COSTS
+                if fine and (turn > TRIES or turn > TRIES // 2 and best[0][2] < .06):
+                    break
                 m = best[0 if rng.random() < .7 else rng.integers(len(best))][3]
                 h = m + rng.normal(size=len(m)) * f4.WIDE * step * (rng.random(len(m)) < .5)
                 if rng.random() < .25: h = .5 * (h + pool[rng.integers(len(pool))])
@@ -103,10 +123,10 @@ class Slider:
                 self.lay(b, h); done.append(np.r_[b['x'], b['y'], b['side'], h]); pool.append(h); says.append('%.0f DRIFT %+.2f s' % (b['x'], took))
         return done, says
 
-    def whole(self, done, late=0.):
+    def whole(self, done, late=0., more=0.):
         P = self.P
         d = school.fo.Drive.__new__(school.fo.Drive); d.r, d.first, d.N = P.r, 28., np.array([[0, 0, 0, P.y[14], P.xi[14]]])
-        self.lay(); o, _ = self.run((d.grid(), 28., 0., False), P.r.length - 40, done, late)
+        self.lay(more=more); o, _ = self.run((d.grid(), 28., 0., False), P.r.length - 40, done, late)
         T = np.interp(P.r.length - 45, o[:, 1], o[:, 0]) if o[-1, 1] > P.r.length - 45 else 999.
         good = 0
         for b in done:
@@ -124,8 +144,8 @@ def learn(job):
             return 'FAILED %s %s: %s' % (name, car, says)
         for _ in range(12):               # in one go, with feet that are early or late: a slide that loses the car there is given up
             bad = None
-            for late in (0., .6, -.6):
-                o, T, good = X.whole(done, late)
+            for late, more in ((0., 0.), (.6, 0.), (-.6, 0.), (0., .035), (0., -.045), (.6, -.045), (-.6, -.045)):
+                o, T, good = X.whole(done, late, more)
                 hit = np.flatnonzero(o[:, 10] > .05)
                 if T > 900 or len(hit):
                     bad = o[hit[0], 1] if len(hit) else o[-1, 1]; break
@@ -136,7 +156,7 @@ def learn(job):
             q = next(x for x in X.bends if x['x'] == b[0]); X.P.grip[max(q['a'] - 2, 0):q['b'] + 2] = X.base[max(q['a'] - 2, 0):q['b'] + 2]
         o, T, good = X.whole(done)
         if done and T < 900:
-            np.savez_compressed(school.HERE + '%s_%s_slides.npz' % (name, car), slides=np.array(done), grip=(X.P.grip / X.P.slick).astype(np.float32))
+            np.savez_compressed(OUT + '%s_%s_slides.npz' % (name, car), slides=np.array(done), grip=(X.P.grip / X.P.slick).astype(np.float32))
         return '%-13s %-5s %d of %d hairpins sideways, %d right in one go, %.1f s, grip %.1f s | %.0f s | %s' % (name, car, len(done), len(X.bends), good, T, T0, time.time() - t0, ', '.join(says))
     except Exception as e:
         import traceback; return 'FAILED %s: %s' % (job, traceback.format_exc()[-300:])
@@ -145,7 +165,7 @@ def learn(job):
 if __name__ == '__main__':
     jobs = [(r, c) for c, ways in DRIFTERS.items() for r in school.ROADS if r[-2:] in ways and r[:-3] not in school.SLICK] if argv[1] == 'all' else [(argv[1], c) for c in argv[2].split(',')]
     if argv[1] == 'all':
-        jobs = [j for j in jobs if not os.path.exists(school.HERE + '%s_%s_slides.npz' % j) and os.path.exists(school.HERE + '%s_%s.npz' % j)]
+        jobs = [j for j in jobs if not os.path.exists(OUT + '%s_%s_slides.npz' % j) and os.path.exists(school.HERE + '%s_%s.npz' % j)]
     with Pool(int(os.environ.get('JOBS', 4))) as pool:
         for x in pool.imap_unordered(learn, jobs, 1):
             print(x, flush=True)

@@ -28,6 +28,11 @@ const AFTER: float = 0.15            # left of it after a bend that went wrong
 const SAVED: float = 0.4
 const SETTLES_S: float = 3.0         # after the start nobody thinks about the other one yet
 
+# how much of what they can do they use
+const EASY: float = 0.80
+const EASE_S: float = 1.8            # lights this far back do not matter
+const PRESSED_S: float = 0.7
+
 # two cars
 const NOTICES_S: float = 0.25        # until they notice what the other one does
 const CROSS: float = 3.5             # going over to another line, m/s2 sideways
@@ -38,7 +43,6 @@ const LIFTS: float = 8.0
 const MOST_HOLD_MPS: float = 6.0
 const HARD: float = 5.0              # m/s2: when it takes more than that not to run into him, everything else is forgotten
 const TRIES_S: float = 0.9           # closer than this to the car in front they think of passing
-const HUNTS_S: float = 2.5
 const INSIDE_M: float = 3.2          # so much of him (centre to centre) may still be in front when he turns in
 const OUTSIDE_M: float = 0.8
 const SURE_M: float = 1.5
@@ -49,7 +53,7 @@ const SEES_BEND_M: float = 110.0
 const REACH: int = 100               # rows they reckon ahead
 const LEAVES_M: float = 1.85         # sideways between the middles of two cars that pass each other
 const TOUCH_M: float = 6.0
-const STRANGER: float = 0.93          # of the grip: who has never been on this road
+const STRANGER: float = 0.94          # of the grip: who has never been on this road
 const DARK_S: float = 3.0            # with the lights off, and how much later the other one notices
 const DARK_NOTICES_S: float = 0.45
 
@@ -111,6 +115,7 @@ var _crossed: int = -1
 var _passed: PackedFloat64Array = PackedFloat64Array()       # when they were at every metre, and how fast
 var _fast: PackedFloat64Array = PackedFloat64Array()
 var _still_s: float = 0.0
+var _most: float = 1.0                # effort when everything is given
 var _dark_till_s: float = -1.0
 var _has_been_dark: int = 0
 var _thought_of_gamble: bool = false
@@ -133,7 +138,8 @@ func _init(p_who: DriverProfile, numbers: CarNumbers, p_skill: RoadSkill, query:
 	super(made, query)
 	car.drive_on(skill.holds)
 	holds = skill.holds
-	effort = _dares()
+	_most = _dares()
+	effort = _most
 	may_slide = false
 	_fast_right.resize(_count)
 	_fast_left.resize(_count)
@@ -217,10 +223,6 @@ func _bend_of(line: PackedFloat64Array, i: int) -> float:
 
 
 # What sort of driver -----------------------------------------------------------------------------------------------------------------------------
-
-func _cruise() -> float:
-	return lerpf(0.93, 0.965, who.focus)
-
 
 ## What they get out of the car at most: what they once managed here, less what they cannot feel and what they do not know of the road.
 func _dares() -> float:
@@ -359,13 +361,13 @@ func _reckon_speeds(line: PackedFloat64Array, a: int, b: int, began: float, v: P
 		g.resize(b - a)
 	var share := holds * effort * GRAVITY
 	var share_sliding := holds * maxf(effort, 0.985) * GRAVITY
-	var power := _numbers.pulls[0]
+	var power := _numbers.pulls[0] * minf(effort / _most, 1.0)      # in no hurry: the foot does not go to the floor either
 	var hold := _numbers.pulls[1] / GRAVITY
 	var air := _numbers.pulls[2]
 	var brakes := 0.92 * car.get_brake_g() * brakes_left        # hot brakes only matter when they give less than the tires hold
 	for i in range(a, b):
 		var bend := (_curv[i] + (line[i + 1] - 2.0 * line[i] + line[i - 1]) / 4.0) / maxf(1.0 - _curv[i] * line[i], 0.3)
-		var grip := _grip_sliding[i] * share_sliding if may_slide else _grip[i] * share
+		var grip := _grip_sliding[i] * share_sliding if may_slide and _grip_sliding[i] != _grip[i] else _grip[i] * share
 		k[i] = bend
 		g[i - a] = grip
 		v[i] = minf(sqrt(grip / maxf(absf(bend), 1e-4)), FASTEST)
@@ -435,9 +437,11 @@ func think(now_s: float, delta: float) -> void:
 		behind_s = now_s - _passed[int(other.at_m)]
 	if now_s > SETTLES_S:
 		_feel(delta)
-	var wants := lerpf(_cruise(), _dares(), minf(2.0 * level, 1.0))
-	if at_m > finish_m - RaceRuleController.LAST_SPURT_M or side != 0 and near or ahead_s < HUNTS_S:
-		wants = _dares()
+	# who leads and sees no lights in the mirror drives at eight tenths; the closer the lights, the less is kept. Who is behind keeps nothing, and at the end nobody does
+	var pushes := maxf(clampf((EASE_S - behind_s) / (EASE_S - PRESSED_S), 0.0, 1.0), level) if ahead_s == INF else 1.0
+	if at_m > finish_m - RaceRuleController.LAST_SPURT_M:
+		pushes = 1.0
+	var wants := _dares() * lerpf(EASY, 1.0, pushes)
 	_have_ideas(now_s)
 	if is_gambling:
 		wants = 1.0
@@ -643,7 +647,7 @@ func _cross(i: int, n: int, to_side: int) -> void:
 
 func _after_bend() -> int:
 	var row := _here()
-	return row + 20 if _starts[row] - row >= REACH else _ends[_starts[row]]
+	return row + 20 if _starts[row] - row >= REACH or _starts[row] >= _count else _ends[_starts[row]]
 
 
 ## Which half gets them beside him before the bend, 0: neither
