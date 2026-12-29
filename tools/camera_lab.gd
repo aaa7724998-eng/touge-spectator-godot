@@ -3,7 +3,7 @@ extends Node
 ## Does the picture shake? Screenshots cannot show it, so this films a race without a picture and measures, frame by
 ## frame, how the view jerks: the change of the change of where the camera looks and where the car sits in the picture.
 ## Smooth motion gives almost nothing. In pixels of a 1080 wide screen. Frames come at uneven times, as on a phone.
-## Args: --mode=1 (BroadcastDirector.CameraMode) --track=irohazaka --seconds=40 [--spurt]; run with --fixed-fps 90
+## Args: --mode=1 (BroadcastDirector.CameraMode) --track=irohazaka --seconds=40 [--spurt] [--rival=nakazato: with irohazaka the new physics]; run with --fixed-fps 90
 
 const PIXELS_PER_RADIAN: float = 1080.0 / 0.9
 
@@ -33,7 +33,7 @@ func _process(delta: float) -> void:
 	if _frames == 10:
 		var rule := WorldSim.rules[3].on_track(WorldSim.get_track_by_id(StringName(_args.get("track", "irohazaka"))))
 		rule.enable_dramatic_slowmo = false
-		_stage.start_race(WorldSim.drivers[0], WorldSim.drivers[3], rule, 5, false)
+		_stage.start_race(WorldSim.drivers[0], WorldSim.get_driver_by_id(StringName(_args.get("rival", WorldSim.drivers[3].driver_id))), rule, 5, false)
 		_stage.rule_controller.begin_race_immediately()
 		_stage.broadcast_director.set_grid_intro_mode(false)
 		_stage.broadcast_director.set_mode(int(_args.get("mode", "1")))
@@ -76,4 +76,4 @@ func _jerk(points: Array[Vector2]) -> String:
 		all.append(change.length())
 		sum += change.length_squared()
 	all.sort()
-	return "%.2f (1 in 100: %.1f)" % [sqrt(sum / all.size()), all[int(all.size() * 0.99)]]
+	return "%.2f (half: %.2f, 1 in 100: %.1f, worst %.0f)" % [sqrt(sum / all.size()), all[all.size() / 2], all[int(all.size() * 0.99)], all[-1]]
