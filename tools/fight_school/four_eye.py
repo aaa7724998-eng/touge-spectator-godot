@@ -1,5 +1,6 @@
-"""The four-wheel drift as the owner wants it (2026-12-29), driven by eye. Nothing here may be given up for time:
-1 begun by the weight of the car (brake let go while turning in, or a swing the other way first), never by the hand brake
+"""The four-wheel drift as the owner wants it (2026-12-29), driven by eye: THE LINE OF GRIP, but with a slip angle, front and rear tires at their best
+at the same time: the most the car can hold sideways. The angle is what comes of it (5 degrees where it is fast), never the aim.
+1 begun by trail braking: what the front tires do not need for turning they brake with, the weight stays on the nose and the tail comes; never the hand brake
 2 so fast into the bend that the front tires are used up
 3 while they are, the right foot steers: it holds the angle   4 the angle is the brake   5 when the front tires hold again, the hands take over
 6 the weight flows: water in a cup goes round along the rim and is not spilled
@@ -12,14 +13,14 @@ from by_eye import G, ROAD_GRIP
 from skill import at
 
 HERE = skill.HERE
-NAMES = 'grip turn trail trail_m swing swing_m tail gas foot back nose front place course'.split()
+NAMES = 'grip turn trail trail_m swing swing_m tail gas foot back nose front quick loose deep'.split()
 #   speed (grip share); hands turn in so many m before the bend; brake then, and m until it is let go; swing the other way first (share of what the front holds), m; tail, rad;
-#   gas it is held with; foot per rad; m before the end from where the tail comes back; hands per rad once they have the say; front tires worked so far past their best; place; rad more tail per m too wide
-# where the search begins is what weight.py found: a quick swing of 0.4 s, turned in 20 m early, the brake let go slowly
-MEAN = np.array([.85, 20., .36, 30., 1., 9., .26, .35, 2.5, 6., 2., 1.1, 0., .05])
-WIDE = np.array([.08, 5., .12, 6., .25, 2.5, .06, .15, 1.2, 6., 1., .12, .3, .04])
-LEAST = np.array([.66, 0., 0., 4., .1, 5., .12, .0, .3, -12., .5, .8, -1.5, 0.])
-MOST = np.array([1.4, 34., .9, 40., 1.3, 20., .60, 1., 9., 25., 7., 1.5, 1.5, .25])
+#   gas it is held with; foot per rad; m before the end from where the tail comes back; hands per rad once they have the say; front tires worked so far past their best; so many m at the start of the turn with all the front tires can do, to throw the weight over; how far past its best the rear may slide before the foot comes up;
+#   and so many m later on the brake than the bend asks for: that speed is braked off inside it
+MEAN = np.array([.98, 4., .80, 18., .05, 9., .17, .35, 3., 6., 1., 1.1, 3., 1.4, 5.])
+WIDE = np.array([.06, 4., .15, 6., .10, 2.5, .03, .15, 1.2, 6., .7, .12, 3., .15, 4.])
+LEAST = np.array([.55, -4., .3, 6., 0., 5., .12, .0, .3, -12., 0., .8, 0., 1.05, 0.])
+MOST = np.array([1.5, 28., 1.2, 40., 1.3, 16., .30, 1., 9., 25., 5., 1.5, 16., 2., 18.])
 CUP = np.sqrt(9.81 * 1.84 / .035), .06          # how water swings in a paper cup 7 cm wide (first mode of a round cup), and how fast it calms down
 
 
@@ -54,13 +55,14 @@ def go(z, s, was, launched, end, car, road, slope, width, L, Bs, late, box):
             which, slid = j, 0.
             b = Bs[j]
             x, y, side = b[0], b[1], b[2]
-            speed, turn_m, trail, trail_m, swing, swing_m, tail, gas0, foot, back, nose_k, front, away_m, course = b[3:17]
+            speed, turn_m, trail, trail_m, swing, swing_m, tail, gas0, foot, back, nose_k, front, quick_m, loose, deep_m = b[3:18]
             turn_at = x - turn_m
         v = max(np.sqrt(z[3] ** 2 + z[4] ** 2), 1.)
-        beta = np.arctan2(z[4], z[3]); tail_out = -side * beta
+        beta = np.arctan2(z[4], z[3])
+        # how far the rear tires themselves slip sideways: in a tight bend the middle of the car points elsewhere, by 6 degrees in a hairpin
+        tail_out = -side * np.arctan2(z[4] - p[2] * p[3] * z[5], max(z[3], 1.))
         f, far = s - late, max(eye.CALM_S * v, 5.)
-        away = side * away_m * min(max((s - x + 15) / 15, 0.), 1.) * min(max((y + 10 - s) / 15, 0.), 1.)
-        off, way = lat - at(L, s, 0) - away, xi + beta - at(L, s, 1)
+        off, way = lat - at(L, s, 0), xi + beta - at(L, s, 1)
         bend = at(L, s + eye.SEES_S * v, 2) - off / far ** 2 - way / far * 1.6
         asks = bend * v * v / (G * .95 * ROAD_GRIP)
         nose = np.arctan2(z[4] + p[41] * z[5], max(z[3], 1.))
@@ -68,22 +70,23 @@ def go(z, s, was, launched, end, car, road, slope, width, L, Bs, late, box):
         # how far out the tail should be: comes in as the car turns, further if it runs wide, goes home at the end
         want_tail = 0.
         if inside:
-            want_tail = min(max(tail * min((f - turn_at) / 14., 1.) + course * max(-side * off, -1.), 0.), 1.5 * tail) * min(max((y - back + 16 - s) / 16., 0.), 1.)
+            want_tail = tail * min((f - turn_at) / 14., 1.) * min(max((y - back + 16 - s) / 16., 0.), 1.)
         # what the front tires still have to give decides who steers
         used = min(max((side * asks - .70) / .25, 0.), 1.) if inside and want_tail > 0 else 0.
         phi = .62 * asks * p[45] + .22 * (bend * v - z[5])
         if inside:
-            phi += .22 * nose_k * (beta + side * want_tail) * (1 - used if tail_out < want_tail else 1.)        # too far out is always for the hands
-            slid = max(slid, min(tail_out / (.6 * tail), 1.))
-            fresh = (1 - slid) * min(max((turn_at + 34 - f) / 6., 0.), 1.)      # turning in: the front gets all it can hold until the tail has come
-            phi = phi * (1 - fresh) + fresh * side * front * p[45] * min((f - turn_at) / 4. + .1, 1.)
+            phi += .22 * nose_k * side * (want_tail - tail_out) * (1 - used if tail_out < want_tail else 1.)        # too far out is always for the hands
+            if (row[18] + row[19]) / 2 >= 1.05 and tail_out > .1:       # the rear tires are past their best and the tail is out: the weight has done it
+                slid = 1.
+            fresh = min(max((turn_at + quick_m - f) / 3., 0.), 1.) * (1 - slid)
+            phi = phi * (1 - fresh) + fresh * side * front * p[45]
         most = p[45] * (front if inside else 1.)
         phi = min(max(phi, -most), most)
         if turn_at - swing_m <= f < turn_at:
             q = (f - turn_at + swing_m) / swing_m
             phi = phi * (1 - swing) - side * swing * p[45] * np.sin(np.pi * q)
         steer = min(max(nose + phi, was - body.WHEEL_RATE / 120, -body.FULL_LOCK), was + body.WHEEL_RATE / 120, body.FULL_LOCK)
-        m = f
+        m = f - deep_m * min(max((x + 5 - f) / 5., 0.), 1.) if f > x - 90 and f < y else f
         want, soon = at(L, m, 3), at(L, m + max(.10 * v, 2.), 3)
         acc = (soon ** 2 - want ** 2) / 2 / max(.10 * v, 2.) + 2.5 * (want - v)
         left = np.sqrt(max(1 - min(abs(asks), 1.) ** 2, .06))
@@ -92,15 +95,22 @@ def go(z, s, was, launched, end, car, road, slope, width, L, Bs, late, box):
         gas = min(max(.25 + acc / 4., 0.), 1.) if acc > -.4 else 0.
         brake = min(-acc / (9.5 * ROAD_GRIP), 1.) if acc <= -.4 else 0.
         if inside:
-            if f < turn_at + trail_m and slid < 1:
-                brake, gas = trail * (1 - (f - turn_at) / trail_m) * (1 - slid), 0.        # once it is out the angle is the brake
+            # once the weight has brought the tail out the angle takes over from the brake: a foot still on it keeps the front tires busy and the tail comes home
+            stays = min(max((tail_out / max(want_tail, .01) - .6) / .4, 0.), 1.) * (1 - min(max((tail_out - want_tail) / .10, 0.), 1.)) if slid >= 1 else 1.
+            if f < turn_at + trail_m and stays > 0:
+                # trail braking: what the front tires do not need for turning they brake with, so they stay at their best from the straight into the bend,
+                # the weight stays on the nose and the tail comes light
+                turns = min(abs(z[23]), .97 * ROAD_GRIP) / ROAD_GRIP
+                brake, gas = trail * np.sqrt(1 - turns ** 2) * min((turn_at + trail_m - f) / 5., 1.) * min(max((v - at(L, f, 3) + .5) / 1.5, 0.), 1.) * stays, 0.
             else:
                 brake = 0.                                      # from here on the angle is the brake
                 rate = -side * (z[23] * G / v - z[5])          # how fast the tail goes out
                 holds = gas0 + foot * (want_tail - tail_out) - .25 * rate
                 away_ = 1 - .85 * min(max((tail_out - want_tail - .03) / .12, 0.), 1.)
-                came = slid >= 1 or f > turn_at + 34            # not before the weight has done it
-                gas = 0. if not came else used * holds + (1 - used) * max(gas, .35 if want_tail > 0 else 0.) * away_
+                came = slid >= 1 or f > (x + y) / 2            # not before the weight has done it
+                rub = (row[18] + row[19]) / 2
+                away_ *= 1 - min(max((rub - loose) / .8, 0.), 1.)       # a rear tire past its best holds less: the foot feels it
+                gas = 0. if not came else used * holds * (1 - min(max((rub - loose) / .8, 0.), 1.)) + (1 - used) * max(gas, .35 if want_tail > 0 else 0.) * away_
         elif p[36] == 0:
             gas = min(gas, max(1.15 * left, .15))
         if want_tail == 0.:
@@ -127,7 +137,7 @@ def go(z, s, was, launched, end, car, road, slope, width, L, Bs, late, box):
         fr, re, wide = lat + box[0] * np.sin(xi), lat - box[1] * np.sin(xi), box[2] * abs(np.cos(xi))
         deep = max(abs(fr), abs(re)) + wide - (width[i] + t * (width[i + 1] - width[i])) / 2
         o = out[n]; n += 1
-        o[0], o[1], o[2], o[3], o[4], o[5], o[6], o[7] = z[30], s, v, tail_out, off, steer, gas, brake
+        o[0], o[1], o[2], o[3], o[4], o[5], o[6], o[7] = z[30], s, v, -side * beta, off, steer, gas, brake
         o[8], o[9], o[10], o[11], o[12], o[13], o[14] = (row[16] + row[17]) / 2, (row[18] + row[19]) / 2, deep, z[22], z[23], used, lat
         launched = launched or v > 6
         if launched and v < 2.5 or abs(beta) > 1.3 or deep > .6 or not v < 200:
@@ -155,7 +165,16 @@ def judge(o, b, tail):
     stays = (np.arange(len(o)) >= (first[0] if len(first) else len(o))) & (o[:, 1] < y - 10)
     # what the slide does to the speed with no foot on the brake
     free = slides & (o[:, 7] < .02) & (o[:, 11] < 0)
-    return dict(stays=np.degrees(float(o[stays, 3].min())) if stays.sum() > 5 else -5., tail=np.degrees(top(o[q, 3])), by_weight=np.degrees(top(o[before, 3])), kmh=float(np.interp(x, o[:, 1], o[:, 2]) * 3.6), sideways=float(slides.sum() / max((q & (o[:, 1] > x) & (o[:, 1] < y)).sum(), 1)), front=float(o[entry, 8].mean()) if entry.any() else 0., front_top=top(o[q, 8]),
+    bend = (o[:, 1] > x) & (o[:, 1] < y)
+    both = np.minimum(o[bend, 8], o[bend, 9]) if bend.any() else np.zeros(1)
+    held = np.hypot(o[bend, 11], o[bend, 12]) if bend.any() else np.zeros(1)
+    started = np.flatnonzero(q & (o[:, 9] > 1))
+    late = bend & (o[:, 1] > (x + y) / 2)
+    on = np.arange(len(o)) >= (started[0] if len(started) else len(o))
+    on &= o[:, 1] < y - 10
+    whole = (o[:, 1] > x) & (o[:, 1] < y - 8)
+    return dict(short=float(np.maximum(1 - o[whole, 9], 0).mean()) if whole.any() else 1., rear_least=float(np.convolve(o[on, 9], np.ones(9) / 9, 'valid').min()) if on.sum() > 20 else 0., line=top(abs(o[late, 4])), into=top(abs(o[(o[:, 1] > x - 40) & (o[:, 1] < y), 4])), full=float(np.minimum(both, 1).mean()), held=float(held.mean()), rear=float(o[bend, 9].mean()) if bend.any() else 0., rear_top=top(o[bend, 9]),
+        weight=float(o[started[0], 6] < .1) if len(started) else 0., rear_by_weight=top(o[before, 9]), stays=np.degrees(float(o[stays, 3].min())) if stays.sum() > 5 else -5., tail=np.degrees(top(o[q, 3])), by_weight=np.degrees(top(o[before, 3])), kmh=float(np.interp(x, o[:, 1], o[:, 2]) * 3.6), sideways=float(slides.sum() / max((q & (o[:, 1] > x) & (o[:, 1] < y)).sum(), 1)), front=float(o[entry, 8].mean()) if entry.any() else 0., front_top=top(o[q, 8]),
         foot=float(foot.sum() / 120), scrubs=float(-o[free, 11].sum() * G / 120 * 3.6), both=float((slides & (o[:, 8] > .95)).sum() / 120),
         water=top(high), over=float(top(high) - top(calm)), begun_gas=float(o[e[0], 6]) if len(e) else 1., wag=float(np.abs(np.diff(o[q, 3])).sum() - 2 * top(o[q, 3])) if q.sum() > 2 else 9.)
 
@@ -163,14 +182,30 @@ def judge(o, b, tail):
 def right(j, o, length):
     """is it one? -> what is missing"""
     no = []
-    if j['by_weight'] < 6 or j['begun_gas'] > .1: no.append('not begun by weight')
-    if j['front'] < .9: no.append('front not used up')
-    if j['foot'] < .6: no.append('foot does not steer')
-    if j['stays'] < 4: no.append('tail comes back on the way')
+    if not j['weight']: no.append('not begun by weight')
+    if j['front'] < .7: no.append('front not used up')
+    if j['rear'] < .95: no.append('rear not used up')
+    if j['short'] > .1: no.append('tail comes back on the way')
+    if j['rear'] > 1.8: no.append('rear only spins')
+    if j['line'] > 1. or j['into'] > 2.: no.append('off the line')
     if j['water'] > 1.2: no.append('water spilled')
     if o[:, 10].max() > 0: no.append('barrier')
-    if o[-1, 3] > .1 or abs(o[-1, 4]) > 1.5 or j['tail'] > 40: no.append('not clean')
+    if o[-1, 3] > .1 or abs(o[-1, 4]) > 1.: no.append('not clean')
     return no
+
+
+def set_bend(E, b, h):
+    """how fast they go there; and on the straight before it they brake as hard as somebody does who means it"""
+    E.grip[max(b['a'] - 2, 0):b['b'] + 2] = h[0] * ROAD_GRIP
+    for i in range(max(b['a'] - 3, 0), max(b['a'] - 40, 0), -1):
+        if abs(E.k[i]) > .008:
+            break
+        E.grip[i] = 1. * ROAD_GRIP
+
+
+# what the first two bends that came out right taught (2096 m and 448 m of Irohazaka): with this the others begin
+HAIRPIN = np.array([.64, 20.7, .97, 38., .65, 8.7, .13, .10, .6, -1.3, .7, 1.1, 2.3, 1.15, 1.])
+FAST = np.array([.88, 3.5, 1., 20., .03, 10., .15, .5, 3., -5., 1.4, 1.1, 11., 1.1, 2.])
 
 
 class Four:
@@ -184,42 +219,44 @@ class Four:
         o, state = self.K.drive(self.K.start(), max(b['x'] - back, 30.))
         return state
 
-    def learn(self, b, tries, seed=1, tail=12., state=None, known=None, end=None, hurry=4.):
+    def learn(self, b, tries, seed=1, tail=12., state=None, known=None, end=None, hurry=10., before=()):
         """hurry: what a second counts against the owner's conditions. Those come first: whatever breaks one costs more than any time it saves"""
         E, rng = self.E, np.random.default_rng(seed)
         state = state or self.arrive(b)
-        row, end = slice(max(b['a'] - 2, 0), b['b'] + 2), end or min(b['b'] * 2 + 45., E.r.length - 40)
+        end = end or min(b['b'] * 2 + 45., E.r.length - 40)
         grip = E.grip.copy()
         # metres late, speed, metres beside the line: a real car never arrives twice the same
         rob, kept = ((0., 1., 0.), (1., 1., 0.), (-1., 1., 0.), (0., 1.015, 0.), (0., .99, .25), (0., 1., -.25)), {}
 
         def attempt(h, late=0., quick=1., beside=0.):
             if h[0] not in kept:
-                kept.clear(); E.grip[row] = h[0] * ROAD_GRIP; kept[h[0]] = self.K.rows()
+                kept.clear(); set_bend(E, b, h); kept[h[0]] = self.K.rows()
             B = np.r_[b['x'], b['y'], b['side'], h]
             z = state[0].copy(); z[3] *= quick; z[6:10] *= quick
             z[0] -= np.sin(z[2]) * beside; z[1] += np.cos(z[2]) * beside
-            o = go(z, state[1], state[2], True, end, E.car, E.road, E.r.slope, self.K.width, kept[h[0]], B[None], late, self.K.box)[0]
+            o = go(z, state[1], state[2], True, end, E.car, E.road, E.r.slope, self.K.width, kept[h[0]], np.array([*before, B]), late, self.K.box)[0]
+            o = o[o[:, 1] > b['x'] - 110]
             j = judge(o, B, tail)
             J = hurry * (o[-1, 0] - o[0, 0] - o[-1, 2] * .08)
             if o[-1, 1] < end - 1:
-                J += 60 + (end - o[-1, 1]) * .3
+                J += 200 + (end - o[-1, 1]) * .5
             settled = o[o[:, 1] > min(b['y'] + 28, end - 12)]
             J += 40 * max(o[:, 10].max() + .15, 0.)
             if len(settled):
                 J += 5 * max(abs(settled[:, 4]).max() - .7, 0.) + 20 * max(abs(settled[:, 3]).max() - .08, 0.)
-            J += .6 * max(tail - j['tail'], 0) + .3 * max(j['tail'] - 20, 0) + 1. * max(.5 * tail - j['stays'], 0) + 5 * max(1. - j['sideways'], 0) + 25 * max(.95 - j['front'], 0) + 4 * max(j['front_top'] - 1.6, 0)
-            J += 5 * max(.8 - j['foot'], 0) + 1.2 * max(.7 * tail - j['by_weight'], 0) + 5 * max(j['begun_gas'] - .05, 0) + 20 * max(j['water'] - 1.12, 0) + 5 * max(j['wag'] - .06, 0)
+            J += 15 * max(j['line'] - .6, 0) + 10 * max(j['into'] - (1.2 if b['hair'] else .7), 0) + 12 * max(.85 - j['front'], 0) + 12 * max(1. - j['rear'], 0) + 8 * max(j['rear'] - 1.3, 0) + 1. * max(j['front_top'] - 1.5, 0)
+            J += 3 * (1 - j['weight']) + 40 * max(1.1 - j['rear_by_weight'], 0) + 60 * max(j['short'] - .02, 0) + 20 * max(j['water'] - 1.12, 0) + 5 * max(j['wag'] - .06, 0)
             return J, o, j
 
         def sure(h):
             Js = [attempt(h, *r)[0] for r in rob]
             return .6 * np.mean(Js) + .4 * max(Js)
         n, lam, best = len(MEAN), 24, (1e9, MEAN)
-        starts = np.array([known]) if known is not None else np.clip(MEAN + rng.normal(size=(tries // 6, n)) * WIDE * 1.8, LEAST, MOST)
+        begin_with = HAIRPIN if b['hair'] else FAST
+        starts = np.array([known]) if known is not None else np.clip(begin_with + rng.normal(size=(tries // 6, n)) * WIDE * (1. if seed % 2 else 1.8), LEAST, MOST)
         F = np.array([attempt(h)[0] for h in starts])
         for m in starts[F.argsort()[:2]]:                    # CMA-ES from the two best of many
-            mean, C, sg, pc, ps, k = m / WIDE, np.eye(n), .5 if known is None else .15, np.zeros(n), np.zeros(n), n
+            mean, C, sg, pc, ps, k = m / WIDE, np.eye(n), .4 if known is None else .15, np.zeros(n), np.zeros(n), n
             mu = lam // 2; w = np.log(mu + .5) - np.log(np.arange(1, mu + 1)); w /= w.sum(); me = 1 / (w ** 2).sum()
             cc, cs, c1 = 4 / (k + 4), (me + 2) / (k + me + 5), 2 / ((k + 1.3) ** 2 + me)
             cm, chi = min(1 - c1, 2 * (me - 2 + 1 / me) / ((k + 2) ** 2 + me)), np.sqrt(k)
@@ -246,7 +283,7 @@ class Four:
 def tell(b, best, o, j, plain):
     g = lambda c, k=1.: (np.interp(np.arange(b['x'] - 30, b['y'] + 25, 6.), o[:, 1], o[:, c]) * k)
     side = b['side']
-    print('%4.0f m %s, %.0f m long | J %.2f | %.2f s, by grip %.2f s | %s' % (b['x'], 'right' if side > 0 else 'left', b['y'] - b['x'], best[0], o[-1, 0] - o[0, 0], plain[-1, 0] - plain[0, 0], ' '.join('%s %.2f' % a for a in j.items())))
+    print('%4.0f m %s, %.0f m long | J %.2f | %.2f s, by grip %.2f s | %s' % (b['x'], 'right' if side > 0 else 'left', b['y'] - b['x'], best[0], o[-1, 0] - o[0, 0], plain[-1, 0] - plain[0, 0], ' '.join('%s %.2f' % (k, j[k]) for k in 'tail line into rear_by_weight short full held front rear rear_top weight foot water kmh'.split())))
     print('  tail %s\n  km/h %s\n  hand %s\n  gas  %s\n  brk  %s\n  frnt %s\n  rear %s\n  foot %s\n  gx   %s\n  gy   %s\n  off  %s' % tuple(np.round(a, d) for a, d in ((g(3, 57.3), 0), (g(2, 3.6), 0), (g(5, 57.3 * side), 0), (g(6), 1), (g(7), 1), (g(8), 1), (g(9), 1), (g(13), 1), (g(11), 1), (g(12, side), 1), (g(4, side), 1))))
     print('  ' + ' '.join('%s %.2f' % a for a in zip(NAMES, best[1])), 'barrier %.2f' % o[:, 10].max(), flush=True)
 

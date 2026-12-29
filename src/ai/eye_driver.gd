@@ -2,12 +2,13 @@ class_name EyeDriver
 extends NoteDriver
 
 ## Drives the new car by eye (tools/fight_school/four_eye.py, line by line): a line, a speed for every metre, and what hands and feet are used to
-## do in a bend. No answers metre by metre: it looks a little ahead and steers. The four-wheel drift as the owner wants it: begun by the weight of the
-## car, never by the hand brake; while the front tires are used up the right foot holds the angle, and the angle is the brake; when they hold again the
-## hands take over.
+## do in a bend. No answers metre by metre: it looks a little ahead and steers. The four-wheel drift as the owner wants it: the line of grip with a
+## slip angle, front and rear tires at their best at once. Trail braking brings the tail out, never the hand brake; then the angle is the brake; while
+## the front tires are used up the right foot holds the angle; when they hold again the hands take over.
 
-const SLIDE: int = 17            # numbers for each bend, RoadNotes.slides: from, to, side | speed (already in the rows), turn in so many m before,
-#                                  brake, let go over so many m, swing the other way, over so many m, tail, gas, foot, back, hands, front, place, course
+const SLIDE: int = 18            # numbers for each bend, RoadNotes.slides: from, to, side | speed (already in the rows), turn in so many m before,
+#                                  trail braking, over so many m, swing the other way, over so many m, slip of the rear tires, gas, foot, back, hands,
+#                                  front, quick (m), loose, deep (m)
 const SEES_S: float = 0.12
 const CALM_S: float = 0.50
 const GRAVITY: float = 9.81
@@ -63,37 +64,41 @@ func tick(delta: float) -> void:
 	var swing := b[7]
 	var swing_m := b[8]
 	var tail := b[9]
-	var tail_out := -side * beta
+	# how far the rear tires themselves slip sideways: in a tight bend the middle of the car points elsewhere, by 6 degrees in a hairpin
+	var tail_out := -side * atan2(z[RealCar.ACROSS] - (car.wheelbase_m - car.front_m) * z[RealCar.TURNING], maxf(z[RealCar.AHEAD], 1.0))
+	var rear := (car.rub[2] + car.rub[3]) / 2.0
 	var far := maxf(CALM_S * v, 5.0)
-	var away := side * b[15] * clampf((s - x + 15.0) / 15.0, 0.0, 1.0) * clampf((y + 10.0 - s) / 15.0, 0.0, 1.0)
-	var off := lat_m - _at(s, 3) - away
+	var off := lat_m - _at(s, 3)
 	var way := direction_rad + beta - _at(s, 4)
 	var bend := _at(s + SEES_S * v, 2) - off / (far * far) - way / far * 1.6
 	var asks := bend * v * v / (GRAVITY * 0.95)
 	var nose := atan2(z[RealCar.ACROSS] + car.front_m * z[RealCar.TURNING], maxf(z[RealCar.AHEAD], 1.0))
 	var inside := turn_at <= f and f < y + 25.0
-	# how far out the tail should be: comes in as the car turns, further if it runs wide, goes home at the end
+	# how far out the tail should be: comes in as the car turns, goes home at the end
 	var want_tail := 0.0
 	if inside:
-		want_tail = clampf(tail * minf((f - turn_at) / 14.0, 1.0) + b[16] * maxf(-side * off, -1.0), 0.0, 1.5 * tail) * clampf((y - b[12] + 16.0 - s) / 16.0, 0.0, 1.0)
+		want_tail = tail * minf((f - turn_at) / 14.0, 1.0) * clampf((y - b[12] + 16.0 - s) / 16.0, 0.0, 1.0)
 	# what the front tires still have to give decides who steers
 	foot_steers = clampf((side * asks - 0.70) / 0.25, 0.0, 1.0) if inside and want_tail > 0.0 else 0.0
 	var phi := 0.62 * asks * car.grabs_rad + 0.22 * (bend * v - z[RealCar.TURNING])
 	var most := car.grabs_rad
 	if inside:
-		phi += 0.22 * b[13] * (beta + side * want_tail) * (1.0 - foot_steers if tail_out < want_tail else 1.0)
-		_slid = maxf(_slid, minf(tail_out / (0.6 * tail), 1.0))
-		var fresh := (1.0 - _slid) * clampf((turn_at + 34.0 - f) / 6.0, 0.0, 1.0)      # turning in: the front gets all it can hold until the tail has come
+		phi += 0.22 * b[13] * side * (want_tail - tail_out) * (1.0 - foot_steers if tail_out < want_tail else 1.0)
+		if rear >= 1.05 and tail_out > 0.1:        # the rear tires are past their best and the tail is out: the weight has done it
+			_slid = 1.0
+		var fresh := clampf((turn_at + b[15] - f) / 3.0, 0.0, 1.0) * (1.0 - _slid)
+		phi = phi * (1.0 - fresh) + fresh * side * b[14] * car.grabs_rad
 		most *= b[14]
-		phi = phi * (1.0 - fresh) + fresh * side * most * minf((f - turn_at) / 4.0 + 0.1, 1.0)
 	phi = clampf(phi, -most, most)
 	if turn_at - swing_m <= f and f < turn_at:
 		phi = phi * (1.0 - swing) - side * swing * car.grabs_rad * sin(PI * (f - turn_at + swing_m) / swing_m)
 	var turns := WHEEL_RATE * delta
 	var steer := minf(minf(maxf(maxf(nose + phi, _steer - turns), -FULL_LOCK), _steer + turns), FULL_LOCK)
-	planned_mps = _at(f, 0)
+	# later on the brake than the bend asks for: that speed is braked off inside it
+	var m := f - b[17] * clampf((x + 5.0 - f) / 5.0, 0.0, 1.0) if f > x - 90.0 and f < y else f
+	planned_mps = _at(m, 0)
 	var ahead := maxf(0.10 * v, 2.0)
-	var soon := _at(f + ahead, 0)
+	var soon := _at(m + ahead, 0)
 	var acc := (soon * soon - planned_mps * planned_mps) / 2.0 / ahead + 2.5 * (planned_mps - v)
 	var left := sqrt(maxf(1.0 - pow(minf(absf(asks), 1.0), 2.0), 0.06))
 	var fastest := maxf(maxf(z[RealCar.WHEEL], z[RealCar.WHEEL + 1]), maxf(z[RealCar.WHEEL + 2], z[RealCar.WHEEL + 3])) / v - 1.0
@@ -101,16 +106,23 @@ func tick(delta: float) -> void:
 	var gas := clampf(0.25 + acc / 4.0, 0.0, 1.0) if acc > -0.4 else 0.0
 	var brake := minf(-acc / 9.5, 1.0) if acc <= -0.4 else 0.0
 	if inside:
-		if f < turn_at + trail_m and _slid < 1.0:
-			brake = b[5] * (1.0 - (f - turn_at) / trail_m) * (1.0 - _slid)      # once it is out the angle is the brake
+		# once the weight has brought the tail out the angle takes over from the brake: a foot still on it keeps the front tires busy
+		var stays := 1.0
+		if _slid >= 1.0:
+			stays = clampf((tail_out / maxf(want_tail, 0.01) - 0.6) / 0.4, 0.0, 1.0) * (1.0 - clampf((tail_out - want_tail) / 0.10, 0.0, 1.0))
+		if f < turn_at + trail_m and stays > 0.0:
+			# trail braking: what the front tires do not need for turning they brake with
+			var used_up := minf(absf(z[RealCar.G_SIDE]), 0.97)
+			brake = b[5] * sqrt(1.0 - used_up * used_up) * minf((turn_at + trail_m - f) / 5.0, 1.0) * clampf((v - _at(f, 0) + 0.5) / 1.5, 0.0, 1.0) * stays
 			gas = 0.0
 		else:
 			brake = 0.0
 			var goes_out := -side * (z[RealCar.G_SIDE] * GRAVITY / v - z[RealCar.TURNING])
 			var holds := b[10] + b[11] * (want_tail - tail_out) - 0.25 * goes_out
 			var eases := 1.0 - 0.85 * clampf((tail_out - want_tail - 0.03) / 0.12, 0.0, 1.0)
-			var came := _slid >= 1.0 or f > turn_at + 34.0                # not before the weight has done it
-			gas = foot_steers * holds + (1.0 - foot_steers) * maxf(gas, 0.35 if want_tail > 0.0 else 0.0) * eases if came else 0.0
+			var came := _slid >= 1.0 or f > (x + y) / 2.0                # not before the weight has done it
+			var grabs := 1.0 - clampf((rear - b[16]) / 0.8, 0.0, 1.0)        # a rear tire past its best holds less: the foot feels it
+			gas = foot_steers * holds * grabs + (1.0 - foot_steers) * maxf(gas, 0.35 if want_tail > 0.0 else 0.0) * eases * grabs if came else 0.0
 	elif not car.drives_front():
 		gas = minf(gas, maxf(1.15 * left, 0.15))
 	if want_tail == 0.0:
