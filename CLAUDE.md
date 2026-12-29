@@ -59,6 +59,12 @@ The programs: `tire.py`, `car.py`, `body.py`, `test_car.py` (second by second), 
   angle; the angle is the brake; when the front holds again the hands take over; the weight flows (water in a cup goes round the rim, none spilled). `four_eye.right()` measures it. `_way_four` uses the hand brake: kept, but not this.
   Watch the slip of the rear tires, not the angle of the car: in a hairpin the middle of the car points 6 degrees elsewhere. Not judged by the owner yet: 18 of 32 bends slide, 14 of them right in one go from the grid,
   264.9 s in the game (263.0 s by eye with grip, 256.6 s by notes). Worst: close hairpins from 3400 to 4310 m, feet .7 m early
+- **The limit by mathematics, and driven** (not judged by the owner yet; buttons 極限 四輪 範例 / 四輪 實開): `fight_school/limit.py ROAD four|grip|real` is optimal control with the approved tire and car, no hand brake.
+  Irohazaka to the finish line: four-wheel drift in all 32 bends 251.3 s, grip .4 s slower: equal in practice. Begun by trail braking, rear axle 8 to 13 degrees, the car 8, wheel nearly straight, gas from the middle.
+  範例 (`limit_shown`, `ReplayDriver`) only shows the lap that was reckoned out from a rolling start, nobody drives it. 實開 (`limit_real`) is the real car from the grid by notes: 254.74 s, no barrier, the fastest AE86 so far.
+  At the limit itself the front tires have nothing left for corrections and the car is lost; `real` never asks them for more than their best (`TAKES`), 1.2 s slower. Notes in 2 m steps are a little wrong at the
+  same places every time: `fight_school/settle.py` practises that away (256.8 to 254.7 s), stretch by stretch. In order: `limit.py ROAD four`, `limit.py ROAD real`, stretches again with less, `tools/export_limit.py ROAD`. About ten minutes in all.
+  It is by notes, fresh tires, no mistakes: by eye it is 264.9 s
 - The first drift (`fight_school/drift.py`): one hairpin of Irohazaka, notes `irohazaka_dh_ae86_drift*.tres`, driven by the same `NoteDriver`. No button yet.
   The owner chose `_drift`; step 2 has three ways in (`_hand`, `_brake`, `_flick`; `way_in.py`).
   A search that stops has found the best nearby, not the limit: shake it with `better_way.py` from several starts before saying how fast a technique is.

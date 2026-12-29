@@ -681,7 +681,12 @@ func become_real(notes: RoadNotes, ways: PractisedWays = null, person_id: String
 		person = RoadPerson.new(ways)
 		person.make_plan(person_id, _get_person_rng())
 	_person_id = person_id
-	note_driver = NoteDriver.new(notes, track_query, person) if notes.slides.is_empty() else EyeDriver.new(notes, track_query)
+	if not notes.shown.is_empty():
+		note_driver = ReplayDriver.new(notes, track_query)
+	elif not notes.slides.is_empty():
+		note_driver = EyeDriver.new(notes, track_query)
+	else:
+		note_driver = NoteDriver.new(notes, track_query, person)
 	place_on_track(note_driver.at_m, note_driver.lat_m)
 	gravity_scale = 0.0
 	collision_layer = 0          # its barrier is NoteDriver's, and there is nobody else on the road

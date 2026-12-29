@@ -16,6 +16,9 @@ const TEST_DRIVES: Array[Array] = [
 	["res://resources/notes/irohazaka_dh_r32_ways.tres", "TEST_DRIVE_WAY_F_CHASES_N", "TEST_DRIVE_BOTH", &"nakazato", "res://resources/notes/irohazaka_dh_ae86_ways.tres", &"fujiwara"],
 	# no notes: a line and a way to drive (EyeDriver)
 	["res://resources/notes/irohazaka_dh_ae86_eye_four.tres", "TEST_DRIVE_WAY_EYE_FOUR", "TEST_DRIVE_BY_EYE"],
+	# the fastest four-wheel drift there is, by mathematics: as it was reckoned out, and really driven
+	["res://resources/notes/irohazaka_dh_ae86_limit_shown.tres", "TEST_DRIVE_WAY_LIMIT_SHOWN", "TEST_DRIVE_LIMIT"],
+	["res://resources/notes/irohazaka_dh_ae86_limit_real.tres", "TEST_DRIVE_WAY_LIMIT_DRIVEN", "TEST_DRIVE_LIMIT"],
 ]
 
 ## Races with the new physics: road, direction, who against whom with which notes. Everything else still has the old one.

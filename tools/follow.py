@@ -3,6 +3,7 @@ car is a little off (speed, angle, turning, place, direction) they do a little m
 metre, from the car itself (learn). The game does exactly this (src/ai/note_driver.gd); here it is tried and checked.
 
 It looks at the car TICK_HZ times a second, SUBSTEPS steps of the car in between, like the game."""
+import multiprocessing, os
 import math
 
 import numba as nb
@@ -310,18 +311,27 @@ class Drive:
         return self.answer()
 
     def feel(self):
-        """What a little of everything does to the car 2 m on."""
+        """What a little of everything does to the car 2 m on. On all cores: every row by itself"""
+        n, cores = len(self.N), int(os.environ.get('JOBS', 4))
+        if cores < 2 or multiprocessing.current_process().daemon:
+            self.A, self.B = self.feel_rows(range(n - 2))
+            return
+        with multiprocessing.get_context('fork').Pool(cores) as pool:
+            parts = [pool.apply_async(self.feel_rows, (range(k, n - 2, cores),)) for k in range(cores)]
+            self.A, self.B = [sum(x) for x in zip(*[p.get() for p in parts])]
+
+    def feel_rows(self, which):
         n = len(self.N)
         A, B = np.zeros((n, 5, 5)), np.zeros((n, 5, 2))
         eps, eu, none = np.array([.05, .004, .02, .02, .004]), np.array([.004, .03]), np.zeros(2)
-        for i in range(n - 2):
+        for i in which:
             for j in range(5):
                 d = np.zeros(5); d[j] = eps[j]
                 A[i, :, j] = (self._state(self.begin(i, d), i, none) - self._state(self.begin(i, -d), i, none)) / 2 / eps[j]
             for j in range(2):
                 u = np.zeros(2); u[j] = eu[j]
                 B[i, :, j] = (self._state(self.begin(i), i, u) - self._state(self.begin(i), i, -u)) / 2 / eu[j]
-        self.A, self.B = A, B
+        return A, B
 
     def answer(self):
         A, B, n = self.A, self.B, len(self.N)

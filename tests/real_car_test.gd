@@ -22,7 +22,7 @@ func _ready() -> void:
 	if part in ["", "ways"]:
 		for way in RaceStage.TEST_DRIVES:
 			if way.size() < 4 and (only == "" or way[0].contains(only)):
-				failed += 0 if _drive_down(way[0]) else 1
+				failed += 0 if (_shows_the_limit(way[0]) if way[0].contains("_shown") else _drive_down(way[0])) else 1
 	if part in ["", "people"]:
 		for car: String in ["ae86", "r32"]:
 			failed += 0 if _person_drives(car) else 1
@@ -163,7 +163,7 @@ func _drive_down(path: String) -> bool:
 	var each := float(Time.get_ticks_usec() - from) / tick
 	var arrived := line_s > 0.0
 	# a slide is moved a little by the last digit of the reckoning: 1 m is .05 s; front and rear past the limit at once a little more
-	var room := 3.0 if path.ends_with("_four.tres") else 2.0 if path.contains("_way_") else 1.0
+	var room := 3.0 if path.ends_with("_four.tres") else 2.0 if path.contains("_way_") or path.contains("_limit_") else 1.0
 	# by eye second gear is pulled out on every straight, so the sum says nothing: stuck there is what must not happen. And nobody follows notes: they look
 	# and correct, a slide may end a little beside the one in Python as long as it does not grow
 	var by_eye := not notes.slides.is_empty()
@@ -171,6 +171,31 @@ func _drive_down(path: String) -> bool:
 	var good := worst < 0.5 * room and worst_side < side_room and arrived and hits == 0 and regrets == 0 and (longest * TICK < 3.0 if by_eye else screams * TICK < 5.0)
 	builder.queue_free()
 	print("%s the whole road %s: line after %.2f s (notes %.2f), ends at %.0f of %.0f m, %d ticks at the barrier, %d shifts taken back, %.1f s at the end of the revs (%.1f in one go), at most %.3f m along and %.3f m across from Python, %.0f microseconds a tick" % ["PASS" if good else "FAIL", path.get_file(), line_s, notes.planned_s, driver.at_m, driver.road.length_m, hits, regrets, screams * TICK, longest * TICK, worst, worst_side, each])
+	return good
+
+
+## The lap that was only reckoned out is shown as it is: on time at the line, on the road, never jumping.
+func _shows_the_limit(path: String) -> bool:
+	var notes := load(path) as RoadNotes
+	var builder := TougeTrackBuilder.new()
+	add_child(builder)
+	builder.build_track(WorldSim.get_track_by_id(notes.track_id))
+	builder.query_service.set_direction(notes.direction as RaceRule.Direction)
+	var driver := ReplayDriver.new(notes, builder.query_service)
+	var line_s := -1.0
+	var jump := 0.0
+	var beside := -INF
+	while not driver.is_over() and driver.car.z[RealCar.TIME] < 900.0:
+		var was := Vector2(driver.car.z[RealCar.X], driver.car.z[RealCar.Y])
+		driver.tick(TICK)
+		var went := was.distance_to(Vector2(driver.car.z[RealCar.X], driver.car.z[RealCar.Y]))
+		jump = maxf(jump, absf(went - driver.car.get_speed() * TICK))
+		beside = maxf(beside, absf(driver.lat_m) + 0.8 - driver.road.width_at(driver.at_m) / 2.0)
+		if line_s < 0.0 and driver.at_m >= driver.finish_m:
+			line_s = driver.car.z[RealCar.TIME]
+	builder.queue_free()
+	var good := absf(line_s - notes.planned_s) < 0.05 and jump < 0.05 and beside < 0.0
+	print("%s the limit as it was reckoned out: line after %.2f s (reckoned %.2f), jumps at most %.3f m, %.2f m of room" % ["PASS" if good else "FAIL", line_s, notes.planned_s, jump, -beside])
 	return good
 
 
