@@ -55,7 +55,7 @@ class Practised:
 # How the ways are left: grip drives save themselves by their notes when the car runs wide, a slide does not
 PATIENCE = dict(grip=2.0, power=1.0, fast=1.5, hold=1.0, four=1.4)
 EVERYDAY, TRIES = (.35, .12, .10), 16          # errors to try a way with: metres late, m/s, metres beside
-UNFIT = .5             # m: two ways do not go together in a bend when the second begins further off than this
+UNFIT = .5             # m: two ways do not go together in a bend when the second begins further off than this; on a car that wears s: when it takes so much longer
 # Habits: how much they like a way, and how much a tenth of a second matters to them. The rest is judging: how far off a normal bend is (metres with
 # the feet, m/s, metres beside), how often a bend goes wrong and by how many metres then
 PEOPLE = {
@@ -99,18 +99,12 @@ def drive(P, facts, todo, **k):
     return D, D.run(standing=True, **k)
 
 
-def find_facts(P):
-    """where the ways change, what each costs against the fastest there, and which do not go together. Takes a minute"""
-    import sys
-    os.environ['CAR'] = P.who; sys.path.insert(0, HERE + '/fight_school')
-    import whole as w
-    cuts, bends = [float(w.stretch(k)[0]) for k in range(len(w.BENDS))], [float(x[0][0]) for x in w.BENDS]
+took = lambda o, a, b: np.interp(b, o[:, 1], o[:, 0]) - np.interp(a, o[:, 1], o[:, 0])
+
+
+def find_unfit(P, cuts, bends, own):
+    """(bend, way before, way that cannot follow)"""
     ends, unfit = cuts[1:] + [bends[-1] + 150], []
-    own = {n: D.run(standing=True) for n, D in P.drives.items()}
-    took = lambda o, a, b: np.interp(b, o[:, 1], o[:, 0]) - np.interp(a, o[:, 1], o[:, 0])
-    costs = {n: [took(o, a, b) for a, b in zip(cuts, ends)] for n, o in own.items()}
-    best = np.min(list(costs.values()), 0)
-    costs = {n: [float(x) for x in np.array(c) - best] for n, c in costs.items()}
     for a, D in P.drives.items():
         state = None
         for k in range(1, len(cuts)):
@@ -121,8 +115,29 @@ def find_facts(P):
                 z = ends[k] + 30
                 o = P.drive([28, cuts[k]], [a, b]).run(end=z, state=state)
                 at = np.arange(cuts[k], z - 2); y = lambda q: np.interp(at, q[:, 1], q[:, 5])
-                if o[-1, 1] < z - 2 or o[:, 20].any() or abs(y(o) - y(own[b])).max() > UNFIT:
+                if o[-1, 1] < z - 2:
+                    bad = True
+                elif P.worn:         # tires worn otherwise never bring it to quite the same line: what counts is what becomes of it
+                    bad = o[:, 20].max() > 1. or took(o, cuts[k], z - 3) - took(own[b], cuts[k], z - 3) > UNFIT
+                else:
+                    bad = o[:, 20].any() or abs(y(o) - y(own[b])).max() > UNFIT
+                if bad:
                     unfit.append((k, a, b))
+    return unfit
+
+
+def find_facts(P):
+    """where the ways change, what each costs against the fastest there, and which do not go together. Takes a minute"""
+    import sys
+    os.environ['CAR'] = P.who; sys.path.insert(0, HERE + '/fight_school')
+    import whole as w
+    cuts, bends = [float(w.stretch(k)[0]) for k in range(len(w.BENDS))], [float(x[0][0]) for x in w.BENDS]
+    ends = cuts[1:] + [bends[-1] + 150]
+    own = {n: D.run(standing=True) for n, D in P.drives.items()}
+    costs = {n: [took(o, a, b) for a, b in zip(cuts, ends)] for n, o in own.items()}
+    best = np.min(list(costs.values()), 0)
+    costs = {n: [float(x) for x in np.array(c) - best] for n, c in costs.items()}
+    unfit = find_unfit(P, cuts, bends, own)
     facts = dict(cuts=cuts, bends=bends, costs=costs, unfit=unfit)
     # how often each way goes wrong in each bend by small everyday errors alone: a driver knows such places
     facts['risk'], rng = {}, np.random.default_rng(0)

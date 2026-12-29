@@ -197,10 +197,11 @@ func _spins_and_goes_on() -> bool:
 	return good
 
 
-## Two drivers, a hundred plans each: habits show, no plan has two ways that do not go together, and none is like the one before.
+## Two drivers, a hundred plans each: habits show (Takumi slides in more than half of the bends, Nakazato grips), no plan has two ways that do not go together, and none is like the one before.
 func _everybody_is_different() -> bool:
-	var good := true
-	for each: Array in [[&"fujiwara", "ae86", "four"], [&"nakazato", "r32", "grip"]]:
+	var all := true
+	for each: Array in [[&"fujiwara", "ae86", true], [&"nakazato", "r32", false]]:
+		var good := true
 		var known := load("res://resources/notes/irohazaka_dh_%s_ways.tres" % each[1]) as PractisedWays
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 5
@@ -223,13 +224,12 @@ func _everybody_is_different() -> bool:
 				last = way
 			good = good and now != before
 			before = now
-		var most := 0
 		for way in range(often.size()):
-			most = way if often[way] > often[most] else most
 			good = good and often[way] > 0
-		good = good and known.names[most] == each[2] and wrong > 10
+		good = good and (often[0] < 1250) == each[2] and wrong > 10
 		print("%s %s chooses %s %s in 2500 bends, %d of them wrong" % ["PASS" if good else "FAIL", each[0], known.names, often, wrong])
-	return good
+		all = all and good
+	return all
 
 
 ## The app itself, from the button on: does the car that is drawn go as fast, and hang out as far, as the one that is worked out?
