@@ -79,7 +79,10 @@ The programs: `tire.py`, `car.py`, `body.py`, `test_car.py` (second by second), 
   nobody tries to pass yet: that is step 5. Calm they keep a little grip in hand (`cruise`), tense they use it up, never beyond what they practised, and misjudge more; at 1.0 one bend goes wrong ("feet late").
   A slide cannot be driven with something in hand (`IN_HAND`). They choose bend by bend while driving, so `NoteDriver.take_up_plan()` must renew every column of the rows.
   `tools/pair_lab.tscn -- --front=fujiwara --rear=nakazato --from=1 --count=6` plays chases in the game without pictures, `--alone=four --effort=.96` one way: averages must match `pressure.py`.
-  `real_car_test.tscn -- --part=car|ways|people|pair|picture` runs one part. `export_pair.py` after new notes or habits
+  **A slide lost without a mistake is badly practised, not a slip**: `fight_school/sure.py` and `--part=sure` play without mistakes, nothing may be lost or hit.
+  `fight_school/steady.py arrive|table|better|take` practises a slide on the worn car from many arrivals; then delete `person_ae86_worn.pkl`, `export_person.py`, `export_pair.py`.
+  Game and Python differ? `pair_lab -- --write=DIR` / `--choices=DIR` hands the choices over: the same choices must lose the same bends.
+  `real_car_test.tscn -- --part=car|ways|people|sure|pair|picture` runs one part. `export_pair.py` after new notes or habits
 - **Wear** (step 3; the owner let step 4 begin after seeing it): `tools/wear.py`, tread (`TREAD`, larger than life by the owner's word) and brake discs. Only a car with `wears` has it: in the test drive 藤原開 and 中里開,
   the buttons for one way stay fresh. `follow.fit` / `NoteDriver._judge()`: every 40 m the notes are fitted to what is left; a slide cannot just be driven slower, it is practised again
   on the worn car (`fight_school/worn.py`, grip first, then `export_person.py`). After new notes run it again and delete `person_*_worn.pkl`
