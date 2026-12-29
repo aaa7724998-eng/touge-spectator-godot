@@ -131,6 +131,8 @@ var _wall_cooldown: float = 0.0
 var _spark_particles: GPUParticles3D = null
 var _person_rng: RandomNumberGenerator = null
 var _person_id: StringName = &""
+var nerves: RoadNerves = null              # new physics, with somebody else on the road
+var rival: TougeVehicle = null
 var note_driver: NoteDriver = null          # set: this car is the new one (RealCar), and everything below that pushes it is asleep
 var _real_spin: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 var wheel_rub: PackedFloat32Array = PackedFloat32Array()   # for CarSenses, only the new car knows it
@@ -145,6 +147,8 @@ func setup(slot: int, driver: DriverProfile, spec: VehicleSpec, query: TrackQuer
 	wear_multiplier = wear_mult
 
 	note_driver = null
+	nerves = null
+	rival = null
 	wheel_rub = PackedFloat32Array()
 	gravity_scale = 1.0
 	collision_layer = 1
@@ -676,6 +680,16 @@ func become_real(notes: RoadNotes, ways: PractisedWays = null, person_id: String
 	restart_real()
 
 
+## Somebody else is on the road: from now on that weighs on them. ahead_m: how far in front on the grid.
+func become_rival_of(other: TougeVehicle, ahead_m: float) -> void:
+	rival = other
+	nerves = RoadNerves.new(note_driver, _person_id, _get_person_rng())
+	nerves.stand(ahead_m)
+	place_on_track(note_driver.at_m, note_driver.lat_m)
+	global_transform = _get_real_place()
+	reset_physics_interpolation()
+
+
 func _get_person_rng() -> RandomNumberGenerator:
 	if _person_rng == null:
 		_person_rng = RandomNumberGenerator.new()
@@ -710,12 +724,19 @@ func _get_real_place() -> Transform3D:
 func _follow_real_car(delta: float) -> void:
 	var car := note_driver.car
 	if not race_frozen:
-		if note_driver.is_over():      # the road ends here: once more from the grid
+		if nerves != null and rival.nerves != null:
+			if not note_driver.is_over():      # at the end of the road each waits where it is
+				var from_m := note_driver.at_m
+				nerves.think(rival.nerves, delta)
+				note_driver.tick(delta)
+				nerves.remember(from_m)
+		elif note_driver.is_over():      # the road ends here: once more from the grid
 			restart_real()
 			linear_velocity = Vector3.ZERO
 			angular_velocity = Vector3.ZERO
 			return
-		note_driver.tick(delta)
+		else:
+			note_driver.tick(delta)
 	var place := _get_real_place()
 	linear_velocity = (place.origin - global_position) / delta
 	var turn := (place.basis * global_transform.basis.inverse()).orthonormalized().get_rotation_quaternion()

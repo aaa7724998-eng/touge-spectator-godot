@@ -33,6 +33,7 @@ const FIT_EVERY_M: float = 40.0
 const FIT_ROWS: int = 120
 const BENDS_AT: float = 5.0
 const LOOSE: float = 0.08
+const LIFTS_AT: float = 2.0                 # m/s: holding back this much for the car in front, the foot is off the gas
 const DISC_AT_START: float = 150.0
 # rear-wheel drive on worn tires: the tail this much (rad) further out than noted, the foot begins to lift; so much later it is off by TAIL_MOST
 const TAIL_FREE: float = 0.025
@@ -51,6 +52,8 @@ var wall_mps: float = 0.0                  # speed the barrier gave back in this
 var planned_mps: float = 0.0
 var person: RoadPerson = null              # null: a machine that follows the notes
 var is_on_their_own: bool = false          # off the notes, finding the way back
+var effort: float = 1.0                    # share of the grip they use; below 1 they keep some in hand (RoadNerves)
+var holds_mps: float = 0.0                 # they hold back because of a car in front
 var _back_s: float = 0.0
 var tires_left: float = 1.0                # what they feel is left, against new ones
 var brakes_left: float = 1.0
@@ -73,7 +76,8 @@ func _init(p_notes: RoadNotes, query: TrackQueryService, p_person: RoadPerson = 
 	stand()
 
 
-func stand() -> void:
+## p_ahead_m: further on than the notes begin, when somebody else stands behind
+func stand(p_ahead_m: float = 0.0) -> void:
 	_noted = person.rows if person != null else notes.rows
 	_rows = _noted.duplicate() if car.wears() else _noted
 	_used = person.used if person != null else notes.used
@@ -85,9 +89,11 @@ func stand() -> void:
 	is_on_their_own = false
 	_back_s = 0.0
 	_stands_s = 0.0
-	at_m = notes.first_m
+	effort = 1.0
+	holds_mps = 0.0
+	at_m = notes.first_m + p_ahead_m
 	lat_m = _rows[3]
-	direction_rad = _rows[4]
+	direction_rad = _rows[4] if p_ahead_m == 0.0 else 0.0
 	car.stand(road.point_at(at_m, lat_m), road.heading_at(at_m) + direction_rad)
 	car.z[RealCar.CLUTCH] = 1.0
 	car.z[RealCar.SLIPS] = 1.0
@@ -97,6 +103,24 @@ func stand() -> void:
 		car.z[RealCar.DISC + i] = DISC_AT_START
 	launched = false
 	wall_mps = 0.0
+
+
+## They have made up their mind about the next bend.
+func take_up_plan() -> void:
+	var from := clampi(int((at_m - notes.first_m) / RoadNotes.STEP_M), 0, _rows.size() / RoadNotes.ROW - 1) * RoadNotes.ROW
+	var driven := _rows.slice(from, from + RoadNotes.ROW)
+	_noted = person.rows
+	_used = person.used
+	_answers = person.answers
+	_rows = _noted.duplicate()          # hands and line too; _judge() only fits speed and feet
+	for j: int in [0, 2, 6, 7]:         # they do not go faster just here because of it
+		_rows[from + j] = driven[j]
+	_judged_m = -INF
+
+
+## What the notes say about the speed where the car is.
+func get_noted_mps() -> float:
+	return _noted[clampi(int((at_m - notes.first_m) / RoadNotes.STEP_M), 0, _noted.size() / RoadNotes.ROW - 1) * RoadNotes.ROW]
 
 
 ## Nobody can stop from full speed in the 45 m behind the finish line: there the drive is over.
@@ -143,7 +167,7 @@ func tick(delta: float) -> void:
 		now[0] += person.misjudged[wrong + RoadPerson.FAST]
 		now[3] += person.misjudged[wrong + RoadPerson.RIGHT]
 	for j in range(5):
-		var off := now[j] - (wanted_mps if j == 0 else lerpf(_get_row(i, j), _get_row(next, j), t))
+		var off := now[j] + (holds_mps if j == 0 else 0.0) - (wanted_mps if j == 0 else lerpf(_get_row(i, j), _get_row(next, j), t))
 		var a := i * RoadNotes.ANSWERS + j
 		var b := next * RoadNotes.ANSWERS + j
 		wheel_more -= off * lerpf(_answers[a], _answers[b], t)
@@ -183,6 +207,8 @@ func tick(delta: float) -> void:
 		var tail := car.get_angle()
 		var further := (tail - lerpf(_get_row(i, 1), _get_row(next, 1), t)) * (1.0 if tail > 0.0 else -1.0)
 		gas *= 1.0 - TAIL_MOST * clampf((further - TAIL_FREE) / TAIL_OFF, 0.0, 1.0)
+	if holds_mps > 0.0:    # not into the car in front: the foot comes up before it brakes
+		gas *= 1.0 - minf(holds_mps / LIFTS_AT, 1.0)
 	launched = launched or speed >= NOTES_FROM_MPS
 	if person != null and launched and at_m < finish_m:
 		var far := absf(speed - wanted_mps) / GIVES_UP[0]
@@ -252,13 +278,13 @@ func _judge() -> void:
 	brakes_left = left.y
 	var from := maxi(int((at_m - notes.first_m) / RoadNotes.STEP_M), 0)
 	var total := _rows.size() / RoadNotes.ROW
-	var g := tires_left
+	var all := tires_left
 	_press = brakes_left
 	if not _used.is_empty():
 		var then := mini(from, _used.size() / 2 - 1) * 2
-		g /= _used[then]
+		all /= _used[then]
 		_press /= _used[then + 1]
-	g = minf(g, 1.0)
+	all = minf(all, 1.0)
 	var b := minf(_press, 1.0)
 	var n := mini(FIT_ROWS, total - from - 1)
 	if n < 3:
@@ -268,28 +294,30 @@ func _judge() -> void:
 	var a := PackedFloat64Array()
 	var local := PackedFloat64Array()
 	var most := PackedFloat64Array()
-	for each: PackedFloat64Array in [u, a, local, most]:
+	var g := PackedFloat64Array()          # of the grip they want to use, row by row
+	for each: PackedFloat64Array in [u, a, local, most, g]:
 		each.resize(n)
 	for k in range(n):
 		var i := (from + k) * RoadNotes.ROW
 		var v := _noted[i]
 		a[k] = (_noted[i + RoadNotes.ROW] * _noted[i + RoadNotes.ROW] - v * v) / 4.0
-		local[k] = 1.0 - (1.0 - g) * minf(absf(_noted[i + 2]) * v / BENDS_AT, 1.0)
+		g[k] = all * (1.0 - (1.0 - effort) * person.misjudged[(from + k) * RoadPerson.COLUMNS + RoadPerson.IN_HAND]) if person != null else all
+		local[k] = 1.0 - (1.0 - g[k]) * minf(absf(_noted[i + 2]) * v / BENDS_AT, 1.0)
 		u[k] = v * v / 2.0 * local[k]
 	for k in range(n):
 		var hard := 0.0
 		for m in range(k, mini(k + 6, n)):
 			hard = maxf(hard, -a[m])
-		most[k] = minf(hard * g, maxf(brake_g * b - 0.7, 2.0))
+		most[k] = minf(hard * g[k], maxf(brake_g * b - 0.7, 2.0))
 	if from > 0:
 		var now := _rows[from * RoadNotes.ROW]
 		u[0] = minf(u[0], now * now / 2.0)
 	for k in range(1, n):
 		if a[k - 1] > 0.0:
-			u[k] = minf(u[k], u[k - 1] + 2.0 * a[k - 1] * (g if _noted[(from + k) * RoadNotes.ROW + 12] > LOOSE else 1.0))
+			u[k] = minf(u[k], u[k - 1] + 2.0 * a[k - 1] * (g[k] if _noted[(from + k) * RoadNotes.ROW + 12] > LOOSE else 1.0))
 	for k in range(n - 2, -1, -1):
 		if u[k] > u[k + 1]:
-			u[k] = minf(u[k], u[k + 1] + 2.0 * maxf(maxf(most[k], -a[k] * g), 0.5))
+			u[k] = minf(u[k], u[k + 1] + 2.0 * maxf(maxf(most[k], -a[k] * g[k]), 0.5))
 	for k in range(n):
 		var i := (from + k) * RoadNotes.ROW
 		var v := sqrt(2.0 * u[k])

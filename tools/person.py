@@ -55,41 +55,56 @@ class Practised:
 # How the ways are left: grip drives save themselves by their notes when the car runs wide, a slide does not
 PATIENCE = dict(grip=2.0, power=1.0, fast=1.5, hold=1.0, four=1.4)
 EVERYDAY, TRIES = (.35, .12, .10), 16          # errors to try a way with: metres late, m/s, metres beside
+IN_HAND = dict(grip=1., power=1., fast=0., hold=0., four=0.)      # a slide slower than it was practised is no slide any more: there they cannot hold anything back
+ALL_IN = 100.          # m before a slide where they begin to use all of it
 UNFIT = .5             # m: two ways do not go together in a bend when the second begins further off than this; on a car that wears s: when it takes so much longer
 # Habits: how much they like a way, and how much a tenth of a second matters to them. The rest is judging: how far off a normal bend is (metres with
-# the feet, m/s, metres beside), how often a bend goes wrong and by how many metres then
+# the feet, m/s, metres beside), how often a bend goes wrong and by how many metres then. With another car on the road (pressure.py): share of the grip they use when nothing
+# worries them, seconds with somebody right behind until it is too much, and how much more they misjudge then
 PEOPLE = {
     # Takumi knows this kind of road from every night: seldom wrong. Slides, by feeling, never the same twice; the four-wheel drift is his
-    'fujiwara': dict(who='ae86', likes=dict(four=1.0, fast=.55, hold=.2, grip=.3), tenth=.25, care=8., feet=.35, speed=.12, place=.10, wrong=.018, by=(2.5, 5.)),
+    'fujiwara': dict(who='ae86', likes=dict(four=1.0, fast=.55, hold=.2, grip=.3), tenth=.25, care=8., feet=.35, speed=.12, place=.10, wrong=.018, by=(2.5, 5.),
+                     cruise=.96, nerves=160., shaky=.5),
     # Nakazato counts: grip, and the foot down early only where a straight pays for it. Hot-headed: brakes too late, and more often
-    'nakazato': dict(who='r32', likes=dict(grip=1.0, power=1.6), tenth=.8, care=2., feet=.6, speed=.2, place=.08, wrong=.05, by=(3., 7.)),
+    'nakazato': dict(who='r32', likes=dict(grip=1.0, power=1.6), tenth=.8, care=2., feet=.6, speed=.2, place=.08, wrong=.05, by=(3., 7.),
+                     cruise=.94, nerves=60., shaky=1.),
 }
 
 
 def plan(person, facts, rng):
     """what they will do in every bend: way, metres late with the feet, m/s and metres they are wrong about themselves"""
-    p, out, last = PEOPLE[person], [], 'grip'
+    out, last = [], 'grip'
     for k in range(len(facts['cuts'])):
-        ways = [w for w in p['likes'] if (k, last, w) not in facts['unfit']]
-        worth = [p['likes'][w] * np.exp(-p['tenth'] * 10 * facts['costs'][w][k] - p['care'] * facts['risk'][w][k]) for w in ways]
-        way = ways[int(np.searchsorted(np.cumsum(worth) / sum(worth), rng.random()))]
-        late, fast, right = rng.normal(0, p['feet']), rng.normal(0, p['speed']), rng.normal(0, p['place'])
-        if rng.random() < p['wrong']:
-            late = rng.uniform(*p['by'])
-        out.append((way, late, fast, right)); last = way
+        out.append(decide(person, facts, rng, k, last)); last = out[-1][0]
     return out
+
+
+def decide(person, facts, rng, k, last, tense=0., breaks=False):
+    """one bend of it. tense: 0..1, how much the other car weighs on them; breaks: it has become too much, this bend goes wrong (pressure.py)"""
+    p = PEOPLE[person]
+    ways = [w for w in p['likes'] if (k, last, w) not in facts['unfit']]
+    worth = [p['likes'][w] * np.exp(-p['tenth'] * 10 * facts['costs'][w][k] - p['care'] * facts['risk'][w][k]) for w in ways]
+    way = ways[int(np.searchsorted(np.cumsum(worth) / sum(worth), rng.random()))]
+    shaky = 1 + p['shaky'] * tense
+    late, fast, right = rng.normal(0, p['feet'] * shaky), rng.normal(0, p['speed'] * shaky), rng.normal(0, p['place'] * shaky)
+    if rng.random() < p['wrong'] * shaky ** 2 or breaks:
+        late = rng.uniform(*p['by'])
+    return way, late, fast, right
 
 
 def lay_out(D, facts, todo, mistakes=True):
     """the plan as rows beside the notes"""
     s = D.first + 2 * np.arange(len(D.N))
-    J = np.zeros((len(s), 4)); J[:, 3] = PATIENCE['grip']
+    J = np.zeros((len(s), 5)); J[:, 3], J[:, 4] = PATIENCE['grip'], 1.
     for (way, late, fast, right), a, bend, z in zip(todo, facts['cuts'], facts['bends'], list(facts['cuts'][1:]) + [1e9]):
         here, to = (s >= a) & (s < z), min(z, bend + 120)
-        J[here, 3] = PATIENCE[way]
+        J[here, 3], J[here, 4] = PATIENCE[way], IN_HAND[way]
         J[here, 0] = (late * np.clip((s - a) / 10, 0, 1) * np.clip((bend + 4 - s) / 10, 0, 1))[here]      # in the bend they see it
         for c, x in ((1, fast), (2, right)):
             J[here, c] = (x * np.clip((s - a) / 20, 0, 1) * np.clip((to - s) / 20, 0, 1))[here]
+    for (way, *_), a in zip(todo, facts['cuts']):            # a slide begins as fast as it was practised: by then nothing is held back any more
+        if not IN_HAND[way]:
+            J[:, 4] = np.where(s < a, np.minimum(J[:, 4], np.clip((a - s) / ALL_IN, 0, 1)), J[:, 4])
     return J
 
 

@@ -24,6 +24,7 @@ var _tail: Label
 var _does: Label                 # somebody who chooses: what they do in this bend
 var _wrong_till_s: float = -1.0
 var _hands: TestDriveGauges
+var _nerves: NervesPanel          # only with two on the road
 var _camera_btn: Button
 var _at_line_s: float = -1.0
 var _last: Label
@@ -74,6 +75,10 @@ func _ready() -> void:
 	_does = TougeUIStyle.make_label("", 38, TougeUIStyle.PAPER, true)
 	column.add_child(_does)
 
+	_nerves = NervesPanel.new()
+	_nerves.custom_minimum_size = Vector2(0.0, 178.0)
+	column.add_child(_nerves)
+
 	var air := Control.new()
 	air.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	air.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -89,7 +94,7 @@ func _ready() -> void:
 			ways = HBoxContainer.new()
 			ways.add_theme_constant_override("separation", 16)
 			column.add_child(ways)
-			var car_name := TougeUIStyle.make_label(RaceStage.TEST_DRIVES[i][2], 30, TougeUIStyle.YELLOW, true)
+			var car_name := TougeUIStyle.make_label(LocaleManager.tr_key(RaceStage.TEST_DRIVES[i][2]), 30, TougeUIStyle.YELLOW, true)
 			car_name.custom_minimum_size.x = 100.0
 			car_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			ways.add_child(car_name)
@@ -115,6 +120,9 @@ func _add_button(row: HBoxContainer, key: String, what: Callable) -> Button:
 
 
 func watch(car: TougeVehicle, director: BroadcastDirector) -> void:
+	_nerves.cars.assign([car, car.rival] if car.rival != null else [])
+	_nerves.visible = car.rival != null
+	_hands.visible = car.rival == null      # two cars: they need the room
 	_car = car
 	_director = director
 	_at_line_s = -1.0
@@ -133,7 +141,7 @@ func _show_times() -> void:
 	var parts: PackedStringArray = []
 	for i in RaceStage.TEST_DRIVES.size():
 		if _times.has(i):
-			parts.append("%s %s %.2f" % [RaceStage.TEST_DRIVES[i][2], LocaleManager.tr_key(RaceStage.TEST_DRIVES[i][1]), _times[i]])
+			parts.append("%s %s %.2f" % [LocaleManager.tr_key(RaceStage.TEST_DRIVES[i][2]), LocaleManager.tr_key(RaceStage.TEST_DRIVES[i][1]), _times[i]])
 	_last.text = "\n".join(parts)
 
 
@@ -173,12 +181,18 @@ func _show_person(driver: NoteDriver, now_s: float) -> void:
 func _process(_delta: float) -> void:
 	if not visible or _car == null or _car.note_driver == null:
 		return
+	if _car.rival != null:         # watch from behind the one who is behind: both can be seen
+		if _car.rival.track_progress_m < _car.track_progress_m:
+			_car = _car.rival
+		_director.focus_slot = _car.slot_index
+		_nerves.queue_redraw()
 	var driver := _car.note_driver
 	var took := driver.car.z[RealCar.TIME]
 	if _at_line_s < 0.0 and driver.at_m >= driver.finish_m:
 		_at_line_s = took
-		_times[_way] = took
-		_show_times()
+		if _car.rival == null:
+			_times[_way] = took
+			_show_times()
 	elif driver.at_m < driver.finish_m:
 		_at_line_s = -1.0
 	_time.text = "%.1f" % took if _at_line_s < 0.0 else "%.2f" % _at_line_s

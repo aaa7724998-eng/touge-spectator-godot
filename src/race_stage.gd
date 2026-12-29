@@ -11,6 +11,9 @@ const TEST_DRIVES: Array[Array] = [
 	["res://resources/notes/irohazaka_dh_r32.tres", "TEST_DRIVE_WAY_GRIP", "GT-R"],
 	["res://resources/notes/irohazaka_dh_r32_way_power.tres", "TEST_DRIVE_WAY_POWER", "GT-R"],
 	["res://resources/notes/irohazaka_dh_r32_ways.tres", "TEST_DRIVE_WAY_NAKAZATO", "GT-R", &"nakazato"],
+	# two of them: who is in front, and behind them
+	["res://resources/notes/irohazaka_dh_ae86_ways.tres", "TEST_DRIVE_WAY_N_CHASES_F", "TEST_DRIVE_BOTH", &"fujiwara", "res://resources/notes/irohazaka_dh_r32_ways.tres", &"nakazato"],
+	["res://resources/notes/irohazaka_dh_r32_ways.tres", "TEST_DRIVE_WAY_F_CHASES_N", "TEST_DRIVE_BOTH", &"nakazato", "res://resources/notes/irohazaka_dh_ae86_ways.tres", &"fujiwara"],
 ]
 
 var track_builder: TougeTrackBuilder = null
@@ -287,13 +290,10 @@ func start_race(
 
 
 ## The new physics, one car alone: Takumi's AE86 by the notes of this road. No race, no rules, nothing is remembered.
-func start_test_drive(notes_path: String, person_id: StringName = &"") -> void:
+func start_test_drive(notes_path: String, person_id: StringName = &"", behind_path: String = "", behind_id: StringName = &"") -> void:
 	var ways := load(notes_path) as PractisedWays       # a person who chooses among them, or the notes of one way
 	var notes := ways.notes[0] if ways != null else load(notes_path) as RoadNotes
-	var driver := WorldSim.drivers[0]
-	for each in WorldSim.drivers:
-		if each.default_vehicle_id == notes.vehicle_id:
-			driver = each
+	var driver := _get_owner_of(notes.vehicle_id)
 	rule_controller.abort_match()
 	SimClock.reset_immediate()
 	use_track(WorldSim.get_track_by_id(notes.track_id))
@@ -303,14 +303,22 @@ func start_test_drive(notes_path: String, person_id: StringName = &"") -> void:
 	vehicle_b.setup(1, driver, spec, track_query)
 	vehicle_a.become_real(notes, ways, person_id)
 	vehicle_a.race_frozen = false
-	# The other one is needed by nobody here: out of sight and hearing, asleep.
-	vehicle_b.visible = false
 	vehicle_b.race_frozen = false
-	vehicle_b.freeze = true
-	vehicle_b.process_mode = Node.PROCESS_MODE_DISABLED
-	vehicle_b.global_position = Vector3(0.0, -3000.0, 0.0)
+	var is_pair := behind_path != ""
+	vehicle_b.visible = is_pair
+	vehicle_b.freeze = not is_pair
+	vehicle_b.process_mode = Node.PROCESS_MODE_INHERIT if is_pair else Node.PROCESS_MODE_DISABLED
+	if is_pair:
+		var theirs := load(behind_path) as PractisedWays
+		vehicle_b.setup(1, _get_owner_of(theirs.notes[0].vehicle_id), WorldSim.get_vehicle_by_id(theirs.notes[0].vehicle_id), track_query)
+		vehicle_b.become_real(theirs.notes[0], theirs, behind_id)
+		vehicle_b.race_frozen = false
+		vehicle_a.become_rival_of(vehicle_b, RoadNerves.AHEAD_M)
+		vehicle_b.become_rival_of(vehicle_a, 0.0)
+	else:      # needed by nobody here: out of sight and hearing, asleep
+		vehicle_b.global_position = Vector3(0.0, -3000.0, 0.0)
 	ThermalGovernor.register_stage_targets(moon_light, world_env, vehicle_a.get_smoke_particles())
-	broadcast_director.setup(active_camera, vehicle_a, vehicle_a, track_builder, track_query)
+	broadcast_director.setup(active_camera, vehicle_a, vehicle_b if is_pair else vehicle_a, track_builder, track_query)
 	broadcast_director.set_mode(BroadcastDirector.CameraMode.AUTO)
 	broadcast_director.current_shot = BroadcastDirector.CameraMode.CHASE
 	effects.setup(vehicle_a, vehicle_b, active_camera, notes.track_id)
@@ -321,9 +329,20 @@ func start_test_drive(notes_path: String, person_id: StringName = &"") -> void:
 	Jukebox.play(notes.track_id)
 
 
+func _get_owner_of(vehicle_id: StringName) -> DriverProfile:
+	for each in WorldSim.drivers:
+		if each.default_vehicle_id == vehicle_id:
+			return each
+	return WorldSim.drivers[0]
+
+
 func _drive_way(way: int) -> void:
 	_test_way = way
-	start_test_drive(TEST_DRIVES[way][0], TEST_DRIVES[way][3] if TEST_DRIVES[way].size() > 3 else &"")
+	var drive := TEST_DRIVES[way]
+	if drive.size() > 4:
+		start_test_drive(drive[0], drive[3], drive[4], drive[5])
+	else:
+		start_test_drive(drive[0], drive[3] if drive.size() > 3 else &"")
 	test_hud.show_way(way)
 
 
