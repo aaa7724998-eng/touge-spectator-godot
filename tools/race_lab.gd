@@ -1,10 +1,10 @@
 extends Node
 
-## Whole races with the new physics exactly as the game runs them (stage, rules, HUD), without pictures: who wins, what the spectators are told, how long
-## a tick takes. godot --headless --path . --fixed-fps 120 res://tools/race_lab.tscn -- --rule=0 --from=1 --count=2 [--swap] [--speed=2] [--slowmo] [--log]
-## rule: 0 sudden death, 1 alternating (two rounds), 2 standing start. --swap: Nakazato is the first of the two. PASS: every race ended by the rules.
+## Whole races exactly as the game runs them (stage, rules, HUD), without pictures: who wins, what the spectators are told, how long
+## a tick takes. godot --headless --path . --fixed-fps 120 res://tools/race_lab.tscn -- --rule=0 --from=1 --count=2 [--track=akina_uh --a=fujiwara --b=nakazato] [--swap] [--speed=2] [--slowmo] [--log]
+## rule: 0 sudden death, 1 alternating (two rounds), 2 standing start. PASS: every race ended by the rules.
 
-var _args: Dictionary = {"rule": "0", "from": "1", "count": "1", "speed": "1"}
+var _args: Dictionary = {"rule": "0", "from": "1", "count": "1", "speed": "1", "track": "irohazaka_dh", "a": "fujiwara", "b": "nakazato"}
 var _told: Dictionary = {}
 var _passes: int = 0
 var _finished: String = ""
@@ -25,10 +25,12 @@ func _ready() -> void:
 	EventBus.overtake_occurred.connect(func(_slot: int, _kmh: float) -> void: _passes += 1)
 	EventBus.round_started.connect(func(_round: int, _lead: int) -> void: _rounds += 1)
 	EventBus.race_finished.connect(func(slot: int, name_key: String, reason: String) -> void: _finished = "%d %s %s" % [slot, name_key, reason])
-	var drivers := [WorldSim.get_driver_by_id(&"fujiwara"), WorldSim.get_driver_by_id(&"nakazato")]
+	var drivers := [WorldSim.get_driver_by_id(StringName(_args["a"])), WorldSim.get_driver_by_id(StringName(_args["b"]))]
 	if _args.has("swap"):
 		drivers.reverse()
-	var rules := WorldSim.get_rules_for(WorldSim.get_track_by_id(&"irohazaka")).filter(func(r: RaceRule) -> bool: return r.direction == RaceRule.Direction.DOWNHILL)
+	var road: String = _args["track"]
+	var way := RaceRule.Direction.DOWNHILL if road.ends_with("dh") else RaceRule.Direction.UPHILL
+	var rules := WorldSim.get_rules_for(WorldSim.get_track_by_id(StringName(road.left(-3)))).filter(func(r: RaceRule) -> bool: return r.direction == way)
 	var rule: RaceRule = rules.filter(func(r: RaceRule) -> bool: return int(r.format_type) == int(_args["rule"]))[0]
 	var failed := 0
 	for number in range(int(_args["from"]), int(_args["from"]) + int(_args["count"])):

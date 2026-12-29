@@ -144,6 +144,12 @@ func get_gas_for(mps2: float) -> float:
 	return mps2 * _p[29] * _p[0] / (0.9 * _p[23] * gears[int(z[GEAR])] * _p[26])
 
 
+## Something beside the tires pushes the middle of the car: m/s to the right, rad/s with it
+func push_across(mps: float, turns: float) -> void:
+	z[ACROSS] += mps
+	z[TURNING] += turns
+
+
 ## Does this one wear at all? The cars that drive a way alone do not.
 func wears() -> bool:
 	return _p[47] > 0.0 or _p[48] > 0.0

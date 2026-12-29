@@ -139,6 +139,7 @@ var _told_s: float = -9.0
 var _told_moves: int = 0
 var _was_on_their_own: bool = false
 var _was_broken: int = 0
+var _was_dark: bool = false
 var _faded: bool = false
 var note_driver: NoteDriver = null          # set: this car is the new one (RealCar), and everything below that pushes it is asleep
 var _real_spin: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
@@ -717,6 +718,8 @@ func line_up_real(ahead_m: float, side: int = 0) -> void:
 	_told_moves = 0
 	_was_on_their_own = false
 	_was_broken = 0
+	_was_dark = false
+	headlights_on = true
 	_faded = false
 	place_on_track(note_driver.at_m, note_driver.lat_m)
 	global_transform = _get_real_place()
@@ -805,6 +808,16 @@ func _follow_real_car(delta: float) -> void:
 func _tell_race() -> void:
 	var car := note_driver.car
 	pressure = racer.level
+	headlights_on = not racer.is_dark
+	if racer.is_hooked and not is_gutter_hooked and _tells:
+		_say(&"gutter_hook", "MOVE_GUTTER_HOOK", car.z[RealCar.TIME], TELLS_EVERY_S)
+	is_gutter_hooked = racer.is_hooked
+	if racer.is_dark and not _was_dark:
+		_say(&"blind_attack", "MOVE_BLIND_ATTACK", car.z[RealCar.TIME], 0.0)
+	_was_dark = racer.is_dark
+	if racer.is_gambling and not is_gamble_active:
+		_say(&"final_gamble", "MOVE_FINAL_GAMBLE", car.z[RealCar.TIME], 0.0)
+	is_gamble_active = racer.is_gambling
 	if car.wears():
 		tires.front_wear = clampf((1.0 - (car.tire_left(0) + car.tire_left(1)) / 2.0) / RealCar.WEARS_MOST, 0.0, 1.0)
 		tires.rear_wear = clampf((1.0 - (car.tire_left(2) + car.tire_left(3)) / 2.0) / RealCar.WEARS_MOST, 0.0, 1.0)

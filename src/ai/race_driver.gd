@@ -9,7 +9,7 @@ extends EyeDriver
 ## that is really driven, so going over costs what it costs.
 
 const STEP: float = 2.0
-const ROWS: int = 180                # of 2 m that they plan ahead, and how often
+const ROWS: int = 150                # of 2 m that they plan ahead, and how often
 const PLANS_EVERY_M: float = 24.0
 const BRAKES: float = 0.80           # by_eye.BRAKES: share of the grip they dare to brake with
 const FASTEST: float = 75.0
@@ -49,6 +49,14 @@ const SEES_BEND_M: float = 110.0
 const REACH: int = 100               # rows they reckon ahead
 const LEAVES_M: float = 1.85         # sideways between the middles of two cars that pass each other
 const TOUCH_M: float = 6.0
+const DARK_S: float = 3.0            # with the lights off, and how much later the other one notices
+const DARK_NOTICES_S: float = 0.45
+
+# the drain covers of Akina: only who aims for them, and only downhill. The lip carries a part of the cornering like a rail; the tires do the rest
+const DRAIN_BEND: float = 0.035      # 1/m of the road
+const DRAIN_CATCHES_M: float = 2.3    # from the barrier to the middle of the car: the inside wheels are in the drain
+const DRAIN_CARRIES: float = 0.40
+const DRAIN_MOST: float = 5.0        # m/s2
 
 var who: DriverProfile
 var skill: RoadSkill
@@ -64,6 +72,9 @@ var why: String = ""
 var knock_mps: float = 0.0
 var is_flawless: bool = false        # for tests and films: misjudges nothing
 var spins: int = 0
+var is_dark: bool = false            # attacks without lights
+var is_gambling: bool = false        # near the end, behind, everything on one card
+var is_hooked: bool = false          # wheels in the drain
 
 var _rng: RandomNumberGenerator
 var _numbers: CarNumbers
@@ -81,6 +92,9 @@ var _y: PackedFloat64Array = PackedFloat64Array()            # the line as it is
 var _xi: PackedFloat64Array = PackedFloat64Array()
 var _k: PackedFloat64Array = PackedFloat64Array()
 var _v: PackedFloat64Array = PackedFloat64Array()
+var _fast_right: PackedFloat64Array = PackedFloat64Array()   # what either half allows on fresh tires
+var _fast_left: PackedFloat64Array = PackedFloat64Array()
+var _room: PackedFloat64Array = PackedFloat64Array()
 var _starts: PackedInt32Array = PackedInt32Array()           # row by row: where the next bend begins (this row, if it is in one), and the first row after it
 var _ends: PackedInt32Array = PackedInt32Array()
 var _sides: PackedInt32Array = PackedInt32Array()            # +1 a bend to the right
@@ -96,6 +110,10 @@ var _crossed: int = -1
 var _passed: PackedFloat64Array = PackedFloat64Array()       # when they were at every metre, and how fast
 var _fast: PackedFloat64Array = PackedFloat64Array()
 var _still_s: float = 0.0
+var _dark_till_s: float = -1.0
+var _has_been_dark: int = 0
+var _thought_of_gamble: bool = false
+var _drains: PackedByteArray = PackedByteArray()             # 1: here they put the inside wheels into the drain
 
 
 func _init(p_who: DriverProfile, numbers: CarNumbers, p_skill: RoadSkill, query: TrackQueryService, rng: RandomNumberGenerator) -> void:
@@ -113,6 +131,15 @@ func _init(p_who: DriverProfile, numbers: CarNumbers, p_skill: RoadSkill, query:
 	_learn(query)
 	super(made, query)
 	car.drive_on(skill.holds)
+	holds = skill.holds
+	effort = _dares()
+	may_slide = false
+	_fast_right.resize(_count)
+	_fast_left.resize(_count)
+	# once, before the race: how fast either half can be driven
+	_reckon_speeds(_right, 1, _count - 1, FASTEST, _fast_right, _k)
+	_reckon_speeds(_left, 1, _count - 1, FASTEST, _fast_left, _k)
+	may_slide = true
 	catches = true
 
 
@@ -136,6 +163,7 @@ func _learn(query: TrackQueryService) -> void:
 		_grip_sliding[i] = data.decode_s16(at + 8) / 1000.0
 		_right[i] = skill.halves.decode_s16(i * 2) / 5000.0
 		_left[i] = skill.halves.decode_s16((_count + i) * 2) / 5000.0
+	_find_drains(query)
 	var start := _count
 	var end := _count
 	var way := 0
@@ -150,6 +178,35 @@ func _learn(query: TrackQueryService) -> void:
 		_sides[i] = now
 		_starts[i] = start
 		_ends[i] = end
+
+
+## The five hairpins with drain covers: whoever dares goes for the inside there, and the lip of the drain allows more
+func _find_drains(query: TrackQueryService) -> void:
+	_drains.resize(_count)
+	if who.gutter_hook_affinity < 0.5 or skill.direction != RaceRule.Direction.DOWNHILL:
+		return
+	var goes := PackedFloat64Array()
+	goes.resize(_count)
+	for i in range(_count):
+		var sector := query.sample_at(i * STEP)["sector"] as TrackSector
+		if sector == null or sector.gutter_side == TrackSector.GutterSide.NONE or absf(_curv[i]) < DRAIN_BEND:
+			continue
+		var is_there := sector.gutter_side == TrackSector.GutterSide.BOTH or (sector.gutter_side == TrackSector.GutterSide.RIGHT) == (_curv[i] > 0.0)
+		if is_there and float(query.sample_at(i * STEP)["width"]) / 2.0 - _own[i] * signf(_curv[i]) < DRAIN_CATCHES_M - 0.2:
+			goes[i] = signf(_curv[i])
+			_drains[i] = 1
+	for turn in range(2):                       # nothing changes all at once
+		var smooth := goes.duplicate()
+		for i in range(3, _count - 3):
+			var sum := 0.0
+			for j in range(-2, 3):
+				sum += goes[i + j]
+			smooth[i] = sum / 5.0
+		goes = smooth
+	for i in range(_count):
+		if goes[i] != 0.0:
+			_grip[i] *= 1.0 + DRAIN_CARRIES * absf(goes[i])
+			_grip_sliding[i] = _grip[i]
 
 
 func _bend_of(line: PackedFloat64Array, i: int) -> float:
@@ -208,6 +265,12 @@ func line_up(p_ahead_m: float, p_side: int) -> void:
 	_crossed = -1
 	_looked_s = -1.0
 	_still_s = 0.0
+	is_dark = false
+	is_gambling = false
+	is_hooked = false
+	_dark_till_s = -1.0
+	_has_been_dark = 0
+	_thought_of_gamble = false
 	_gap_seen.clear()
 	at_m = notes.first_m + p_ahead_m
 	_passed.resize(int(road.length_m) + 4)
@@ -288,8 +351,9 @@ func _plan() -> void:
 
 ## How fast can this line be driven from row a to b, begun at began? The same as by_eye.profile
 func _reckon_speeds(line: PackedFloat64Array, a: int, b: int, began: float, v: PackedFloat64Array, k: PackedFloat64Array) -> void:
-	var g := PackedFloat64Array()
-	g.resize(b - a)
+	var g := _room
+	if g.size() < b - a:
+		g.resize(b - a)
 	var share := holds * effort * GRAVITY
 	var share_sliding := holds * maxf(effort, 0.985) * GRAVITY
 	var power := _numbers.pulls[0]
@@ -332,6 +396,7 @@ func tick(delta: float) -> void:
 	if at_m > _planned_m + PLANS_EVERY_M:
 		_plan()
 	super.tick(delta)
+	_ride_drain(delta)
 	var angle := car.get_angle()
 	is_on_their_own = launched and (absf(lat_m - _at(at_m, 3)) > 1.7 or absf(angle) > 0.62)
 	# it has come to a stop somewhere it should not, or stands the wrong way round
@@ -342,6 +407,18 @@ func tick(delta: float) -> void:
 		spins += 1
 		_stands_s = GETS_GOING_S
 		_stood = Vector3(at_m, lat_m, direction_rad)
+
+
+## The inside wheels are in the drain: its lip pulls the car round
+func _ride_drain(delta: float) -> void:
+	var i := _here()
+	var inside := signf(_curv[i])
+	is_hooked = _drains[i] == 1 and side == 0 and launched and road.width_at(at_m) / 2.0 - lat_m * inside < DRAIN_CATCHES_M and absf(car.get_angle()) < 0.5
+	if not is_hooked:
+		return
+	var v := car.get_speed()
+	var pull := inside * minf(DRAIN_CARRIES * absf(_k[i]) * v * v, DRAIN_MOST) * delta
+	car.push_across(pull, pull / maxf(v, 5.0))
 
 
 ## Before every tick, when there is another car.
@@ -358,6 +435,9 @@ func think(now_s: float, delta: float) -> void:
 	var wants := lerpf(_cruise(), _dares(), minf(2.0 * level, 1.0))
 	if at_m > finish_m - RaceRuleController.LAST_SPURT_M or side != 0 and near or ahead_s < HUNTS_S:
 		wants = _dares()
+	_have_ideas(now_s)
+	if is_gambling:
+		wants = 1.0
 	if absf(wants - effort) > 0.004:
 		effort = move_toward(effort, wants, delta * 0.05)
 	holds_mps = _look(now_s)
@@ -372,6 +452,23 @@ func remember(from_m: float) -> void:
 	for m in range(int(from_m) + 1, mini(int(at_m) + 1, _passed.size())):
 		_passed[m] = car.z[RealCar.TIME]
 		_fast[m] = car.get_speed()
+
+
+## Lights off for a pass nobody sees coming; and close to the end somebody who is behind may put everything on one card
+func _have_ideas(now_s: float) -> void:
+	if is_dark and (now_s > _dark_till_s or other.at_m < at_m - 3.0):
+		is_dark = false
+	var left := finish_m - at_m
+	if not _thought_of_gamble and left < 600.0 and other.at_m > at_m:
+		_thought_of_gamble = true
+		is_gambling = ahead_s < 1.6 and _rng.randf() < 0.65 * who.risk_tolerance
+
+
+func _go_dark(now_s: float) -> void:
+	if not is_dark and _has_been_dark < 2 and _rng.randf() < 0.45 * who.blind_attack_affinity:
+		is_dark = true
+		_has_been_dark += 1
+		_dark_till_s = now_s + DARK_S
 
 
 # Nerves and mistakes -----------------------------------------------------------------------------------------------------------------------------
@@ -395,7 +492,7 @@ func _make_up_mind() -> void:
 	late_m = _rng.randfn(0.0, lerpf(0.75, 0.25, who.focus) * shaky)
 	_wide_m = _rng.randfn(0.0, 0.09 * shaky)
 	var breaks := level >= 1.0
-	if breaks or _rng.randf() < who.base_mistake_probability * 0.5 * shaky * shaky:
+	if breaks or _rng.randf() < who.base_mistake_probability * (1.5 if is_gambling else 0.5) * shaky * shaky:
 		late_m = _rng.randf_range(2.0, 4.5) * (1.3 if breaks else 1.0)
 		if breaks:
 			level = AFTER
@@ -409,7 +506,7 @@ func _make_up_mind() -> void:
 ## What to do about the other one. -> m/s to hold back
 func _look(now_s: float) -> float:
 	_gap_seen.append_array([other.lat_m, other.side, now_s])
-	while now_s - _gap_seen[2] > NOTICES_S - 0.004:
+	while now_s - _gap_seen[2] > NOTICES_S + (DARK_NOTICES_S if other.is_dark else 0.0) - 0.004:
 		_gap_seen = _gap_seen.slice(3)
 	if other._stands_s > 0.0 or _stands_s > 0.0:
 		near = false
@@ -449,6 +546,8 @@ func _look(now_s: float) -> float:
 			var to := _reckon(his_side)
 			if to != 0:
 				go(to, "attacks")
+				if side != 0:
+					_go_dark(now_s)
 		if is_apart and (side != 0 or his_side != 0):
 			return 0.0
 		var keep := NOSE_M + NOSE_S * v
@@ -551,7 +650,7 @@ func _reckon(his_side: int) -> int:
 	if at - row >= REACH or at >= _count - 5:
 		return 0
 	var inside := _sides[at]
-	var bold := lerpf(-0.8, 1.0, who.overtaking_appetite)
+	var bold := lerpf(-0.8, 1.0, who.overtaking_appetite) + (1.2 if is_gambling else 0.0)
 	if inside != his_side and _comes_to(inside, at) < INSIDE_M + bold + (SURE_M if inside == side else 0.0):
 		return inside
 	if -inside != his_side and _comes_to(-inside, at) < OUTSIDE_M + bold + (SURE_M if -inside == side else 0.0):
@@ -569,21 +668,17 @@ func _comes_to(to_side: int, at: int) -> float:
 	while j < at:                              # when is he there
 		t += STEP / maxf(other._v[j], 3.0)
 		j += 1
-	var v := PackedFloat64Array()
-	var k := PackedFloat64Array()
-	v.resize(_count)
-	k.resize(_count)
-	var b := mini(at + 40, _count - 1)
-	var dared := effort
-	effort = _dares()
-	_reckon_speeds(_right if to_side > 0 else _left, i, b, car.get_speed(), v, k)
-	effort = dared
+	var lane := _fast_right if to_side > 0 else _fast_left
+	var share := sqrt(tires_left)
+	var v := car.get_speed()
 	var s := at_m
-	while t > 0.0 and i < b - 1:               # and how far do I get until then
-		t -= STEP / maxf(v[i], 3.0)
+	while t > 0.0 and i < at + 30:             # and how far do I get until then
+		var pull := minf(_numbers.pulls[0] / maxf(v, 5.0), _numbers.pulls[1] * holds) - _numbers.pulls[2] * v * v - GRAVITY * road.slopes[i]
+		v = minf(lane[i] * share, sqrt(maxf(v * v + 4.0 * pull, 9.0)))
+		t -= STEP / maxf(v, 3.0)
 		s += STEP
 		i += 1
-	return at * STEP - s - t * v[i]
+	return at * STEP - s - t * v
 
 
 ## After both have driven: do they touch?
