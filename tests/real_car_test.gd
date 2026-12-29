@@ -8,7 +8,7 @@ const SUBSTEPS: int = 8
 
 
 func _ready() -> void:
-	var part := ""                 # -- --part=car|ways|people|sure|pair|picture: only that, so that they can run side by side
+	var part := ""                 # -- --part=car|ways|people|sure|pair|fight|picture: only that, so that they can run side by side
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--part="):
 			part = arg.trim_prefix("--part=")
@@ -30,6 +30,8 @@ func _ready() -> void:
 			failed += 0 if _sure_without_mistakes(who) else 1
 	if part in ["", "pair"]:
 		failed += 0 if _two_on_one_road() else 1
+	if part in ["", "fight"]:
+		failed += 0 if _two_who_fight() else 1
 	if part in ["", "picture"]:
 		failed += 0 if await _look_at_the_picture() else 1
 	get_tree().quit(1 if failed > 0 else 0)
@@ -219,6 +221,8 @@ func _two_on_one_road() -> bool:
 	var planned := file.get_csv_line()        # when they were at the line in Python
 	both[0].stand(RoadNerves.AHEAD_M)
 	both[1].stand(0.0)
+	both[0].fight = null       # here they only follow; the fight has its own test
+	both[1].fight = null
 	var worst := PackedFloat64Array([0.0, 0.0, 0.0, 0.0])
 	var line := PackedFloat64Array([-1.0, -1.0])
 	var most := 0.0
@@ -247,6 +251,69 @@ func _two_on_one_road() -> bool:
 	builder.queue_free()
 	var good := line[0] > 0.0 and line[1] > 0.0 and absf(line[0] - float(planned[0])) < 0.5 and absf(line[1] - float(planned[1])) < 0.5 and worst[0] < 0.6 and worst[1] < 0.1 and worst[2] < 0.002 and worst[3] < 0.03 and most > 0.2
 	print("%s two on one road: line after %.2f and %.2f s, at most %.2f m along, %.2f m across, %.3f of the nerves and %.3f of the effort from Python in 20 s, most tense %.2f, %.0f microseconds a tick for both" % ["PASS" if good else "FAIL", line[0], line[1], worst[0], worst[1], worst[2], worst[3], most, float(spent) / tick])
+	return good
+
+
+## One fight against tools/export_fight.py. After the first knock the two are no longer the same: up to there state for state, after it only that it is a fight.
+func _two_who_fight() -> bool:
+	var file := FileAccess.open("res://tests/real_fight.txt", FileAccess.READ)
+	var builder := TougeTrackBuilder.new()
+	add_child(builder)
+	var both: Array[RoadNerves] = []
+	var drivers: Array[NoteDriver] = []
+	for each: Array in [[&"fujiwara", "ae86"], [&"nakazato", "r32"]]:
+		var known := load("res://resources/notes/irohazaka_dh_%s_ways.tres" % each[1]) as PractisedWays
+		if drivers.is_empty():
+			builder.build_track(WorldSim.get_track_by_id(known.notes[0].track_id))
+			builder.query_service.set_direction(known.notes[0].direction as RaceRule.Direction)
+		var person := RoadPerson.new(known)
+		person.begin()
+		drivers.append(NoteDriver.new(known.notes[0], builder.query_service, person))
+		both.append(RoadNerves.new(drivers.back(), each[0], RandomNumberGenerator.new()))
+		for k in range(known.cuts.size()):
+			both.back().foreseen.append(_read_bend(file))
+	var did: Array[String] = [file.get_line(), file.get_line()]        # what each did about the other one in Python
+	var knock_s := float(file.get_line())
+	both[0].stand(RoadNerves.AHEAD_M)
+	both[1].stand(0.0)
+	both[0].fight.always_guards = true
+	both[1].fight.always_guards = true
+	var worst := PackedFloat64Array([0.0, 0.0, 0.0])
+	var tick := 0
+	var spent := 0
+	var longest := 0
+	var knocks := 0
+	var first_s := INF
+	while drivers[0].car.z[RealCar.TIME] < 400.0 and not (drivers[0].is_over() and drivers[1].is_over()):
+		tick += 1
+		var from := Time.get_ticks_usec()
+		for i in range(2):
+			if not drivers[i].is_over():
+				var was := drivers[i].at_m
+				both[i].think(both[1 - i], TICK)
+				drivers[i].tick(TICK)
+				both[i].remember(was)
+		RoadFight.touch(both[0], both[1])
+		var took := Time.get_ticks_usec() - from
+		spent += took
+		longest = maxi(longest, took)
+		if both[0].fight.knock_mps > 0.0:
+			knocks += 1
+			first_s = minf(first_s, drivers[0].car.z[RealCar.TIME])
+		if tick % 60 == 0 and tick / 120.0 < knock_s:
+			var row := file.get_csv_line()
+			if row.size() >= 8:
+				for i in range(2):
+					var now: Array[float] = [drivers[i].at_m, drivers[i].lat_m, float(both[i].fight.side)]
+					var then: Array[float] = [float(row[i * 4]), float(row[i * 4 + 1]), float(row[i * 4 + 3])]
+					for j in range(3):
+						if absf(now[j] - then[j]) > worst[j]:
+							worst[j] = absf(now[j] - then[j])
+	builder.queue_free()
+	var good := drivers[0].is_over() and drivers[1].is_over() and worst[0] < 1.0 and worst[1] < 0.2 and worst[2] == 0.0 and absf(first_s - knock_s) < 0.3
+	print("%s two who fight: %.2f m along and %.2f m across from Python until the first knock (%.2f s, there %.2f), %d ticks touching, %.0f microseconds a tick for both, at most %d" % ["PASS" if good else "FAIL", worst[0], worst[1], first_s, knock_s, knocks, float(spent) / tick, longest])
+	for i in range(2):
+		print("  %s: %s\n  Python: %s" % [both[i]._who, ";".join(both[i].fight.took), did[i]])
 	return good
 
 

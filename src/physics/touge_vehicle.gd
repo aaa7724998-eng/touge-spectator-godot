@@ -730,6 +730,8 @@ func _follow_real_car(delta: float) -> void:
 				nerves.think(rival.nerves, delta)
 				note_driver.tick(delta)
 				nerves.remember(from_m)
+				if nerves.fight != null and rival.nerves.fight != null and absf(car.z[RealCar.TIME] - rival.note_driver.car.z[RealCar.TIME]) < delta / 2.0:
+					RoadFight.touch(nerves, rival.nerves)      # both have driven this tick
 		elif note_driver.is_over():      # the road ends here: once more from the grid
 			restart_real()
 			linear_velocity = Vector3.ZERO

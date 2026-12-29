@@ -186,7 +186,7 @@ func look(other: RoadNerves, now_s: float) -> float:
 	elif gap < TRIES_S * v:
 		var at := _starts[row]
 		var metres := (at - row) * RoadNotes.STEP_M
-		if metres < SEES_BEND_M and metres > 20.0 and at > _blocked and not (his_side == _known.bend_sides[at] and gap < 4.0):
+		if at < _count and metres < SEES_BEND_M and metres > 20.0 and at > _blocked and not (his_side == _known.bend_sides[at] and gap < 4.0):
 			_blocked = at + 15
 			if (always_guards or _rng.randf() < _guards) and side != _known.bend_sides[at]:
 				go(_known.bend_sides[at], "shuts the door")
@@ -195,6 +195,15 @@ func look(other: RoadNerves, now_s: float) -> float:
 	elif side != 0:
 		go(0, "clear")
 	return 0.0
+
+
+## For the people who watch: what is this one doing about the other one? "" nothing special
+func get_words(other: RoadNerves) -> String:
+	if near and absf(other._driver.at_m - _driver.at_m) < 4.0:
+		return "TEST_DRIVE_BESIDE"
+	if side == 0:
+		return ""
+	return "TEST_DRIVE_ATTACKS" if other._driver.at_m > _driver.at_m else "TEST_DRIVE_GUARDS"
 
 
 ## Over to that half (0: the own line), if they have practised it from here. Those who must, or have time, go as soon as it can be done. -> do they go?

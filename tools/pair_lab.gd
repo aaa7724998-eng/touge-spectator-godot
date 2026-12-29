@@ -3,7 +3,7 @@ extends Node
 ## Many chases of two people with the new physics, without pictures: who gets there first, how often each has to save it, how tense they get.
 ## godot --headless --path . --fixed-fps 120 res://tools/pair_lab.tscn -- --front=fujiwara --rear=nakazato --from=1 --count=6     (10 s a chase)
 ## --flawless: neither misjudges anything (tools/fight_school/sure.py ... behind): then nobody may lose a bend.
-## Compare with tools/pressure.py: a single drive differs after the first slip, the averages must not.
+## --follow: nobody tries to pass. Compare with tools/fight.py, and with tools/pressure.py when they only follow: a single drive differs after the first slip, the averages must not.
 
 const TICK: float = 1.0 / 120.0
 const CARS: Dictionary = {"fujiwara": "ae86", "nakazato": "r32"}
@@ -47,11 +47,19 @@ func _ready() -> void:
 					bend.right_m = x[3]
 					both[i].foreseen.append(bend)
 			both[i].stand(RoadNerves.AHEAD_M if i == 0 else 0.0)
+		if args.has("follow"):          # they only follow, as in tools/pressure.py
+			both[0].fight = null
+			both[1].fight = null
 		var line: Array[float] = [NAN, NAN]
 		var saves: Array[int] = [0, 0]
 		var most: Array[float] = [0.0, 0.0]
 		var hits: Array[int] = [0, 0]
 		var where: Array[String] = ["", ""]
+		var beside_s := 0.0
+		var knocked_s := -9.0
+		var in_front := 1.0
+		var passes := ""
+		var knocks := ""
 		while drivers[0].car.z[RealCar.TIME] < 400.0 and not (is_finite(line[0]) and is_finite(line[1])):
 			for i in range(2):
 				if drivers[i].is_over():
@@ -69,6 +77,18 @@ func _ready() -> void:
 				hits[i] += 1 if drivers[i].wall_mps > 0.0 else 0
 				if is_nan(line[i]) and drivers[i].at_m >= drivers[i].finish_m:
 					line[i] = drivers[i].car.z[RealCar.TIME]
+			if both[0].fight != null and both[1].fight != null:
+				RoadFight.touch(both[0], both[1])
+				var ds := drivers[0].at_m - drivers[1].at_m
+				beside_s += TICK if absf(ds) < 4.0 else 0.0
+				if both[0].fight.knock_mps > 0.3 and drivers[0].car.z[RealCar.TIME] > knocked_s + 1.0:
+					knocked_s = drivers[0].car.z[RealCar.TIME]
+					knocks += " %d:%.1f" % [int(drivers[0].at_m), both[0].fight.knock_mps]
+				if absf(ds) > 4.0 and signf(ds) != in_front and is_nan(line[0]) and is_nan(line[1]):
+					in_front = signf(ds)
+					passes += " %d:%s" % [int(drivers[0].at_m), args["front"] if ds > 0.0 else args["rear"]]
+		if both[0].fight != null:
+			print("FIGHT %d passes%s | beside %.1f s | knocks%s" % [turn, passes, beside_s, knocks])
 		print("PAIR %d gap %+.2f | %s %.1f s saves %d barrier %d most tense %.2f broke %d%s | %s %.1f s saves %d barrier %d most tense %.2f broke %d%s" % [turn, line[1] - line[0], args["front"], line[0], saves[0], hits[0], most[0], both[0].breaks_at.size(), where[0], args["rear"], line[1], saves[1], hits[1], most[1], both[1].breaks_at.size(), where[1]])
 		if args.has("write"):            # what they chose, as --choices reads it
 			var out := FileAccess.open("%s/dec%d.txt" % [args["write"], turn], FileAccess.WRITE)

@@ -24,6 +24,8 @@ func _draw() -> void:
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * nerves.level, bar.size.y)), color)
 		draw_line(bar.position + Vector2(bar.size.x * 0.5, -4.0), bar.position + Vector2(bar.size.x * 0.5, bar.size.y + 4.0), TougeUIStyle.PAPER, 2.0)
 		var key := "TEST_DRIVE_CALM" if nerves.level < 0.2 else ("TEST_DRIVE_TENSE" if nerves.level < 0.8 else "TEST_DRIVE_BREAKING")
+		if nerves.fight != null and nerves.fight.get_words(order[1 - i].nerves) != "":
+			key = nerves.fight.get_words(order[1 - i].nerves)
 		if order[i].note_driver.is_on_their_own:
 			key = "TEST_DRIVE_SAVES"
 		draw_string(font, Vector2(size.x - 235.0, y + 33.0), LocaleManager.tr_key(key), HORIZONTAL_ALIGNMENT_LEFT, 225.0, 30, color if nerves.level >= 0.5 else TougeUIStyle.TEXT_SECONDARY)

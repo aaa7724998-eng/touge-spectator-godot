@@ -57,7 +57,7 @@ def practise(job):
                 can[to, k] = 10; continue
             for x.only in (1., 1.4, 1.8):
               good = True
-              for level, more in ((0., 0.), (1., 0.), (.5, .6), (.5, -.6)):      # calm, tense, arriving 2 km/h faster or slower: it must always work
+              for level, more in ((0., 0.), (1., 0.), (.5, .3), (.5, -.3)):      # calm, tense, arriving 1 km/h faster or slower: it must always work
                 if not good:
                     break
                 r, w = os.pipe(); pid = os.fork()

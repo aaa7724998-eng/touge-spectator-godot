@@ -53,7 +53,7 @@ func find(x: float, y: float, heading: float, near_m: float) -> Vector3:
 		dy = y - ys[i] - t * (ys[i + 1] - ys[i])
 		if turn < 4:
 			s += dx * cos(h) + dy * sin(h)
-	return Vector3(s, -dx * sin(h) + dy * cos(h), heading - h)
+	return Vector3(s, -dx * sin(h) + dy * cos(h), wrapf(heading - h, -PI, PI))      # whoever has turned once round is not wrong by that
 
 
 ## The same on a curve through the points, for the eye: between two points a hairpin bulges 4 cm, and a car laid on the mountain by the

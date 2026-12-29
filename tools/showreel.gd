@@ -45,6 +45,8 @@ func _ready() -> void:
 			stage.test_hud.way_pressed.emit(int(_args["way"]))
 		if _args.has("mode"):
 			stage.broadcast_director.set_mode(int(_args["mode"]) as BroadcastDirector.CameraMode)
+		if _args.has("log"):
+			EventBus.car_knocked.connect(func(slot: int, strength: float) -> void: print("LOG knock %d %.2f at %.0f m" % [slot, strength, stage.vehicle_a.track_progress_m]))
 		RenderingServer.render_loop_enabled = false     # nobody looks yet: ten times as fast. Needs --fixed-fps
 		while stage.vehicle_a.track_progress_m < float(_args.get("from", "0")):
 			await get_tree().process_frame

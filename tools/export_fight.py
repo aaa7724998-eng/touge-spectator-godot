@@ -20,5 +20,5 @@ if __name__ == '__main__':
             f.write(';'.join('%d:%d:%s' % (m, s, w) for _, m, s, w in a.took) + '\n')
         f.write('%.3f\n' % (A.knocked[0][0] if A.knocked else 999))
         for p, q in zip(A.out[59::60], B.out[59::60]):
-            f.write(','.join('%.8g' % x for o in (p, q) for x in (o[1], o[5], o[2], o[-2])) + '\n')
+            f.write(','.join('%.8g' % x for o in (p, q) for x in (o[1], o[5], o[2], o[-1])) + '\n')
     print(fight.story(A, B), A.took[:6], B.took[:6])

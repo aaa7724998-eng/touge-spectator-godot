@@ -132,6 +132,8 @@ func own_rows() -> void:
 func take_rows(from: int, rows: PackedFloat32Array, answers: PackedFloat32Array, used: PackedFloat32Array) -> void:
 	for i in range(rows.size()):
 		_noted[from * RoadNotes.ROW + i] = rows[i]
+		if i >= RoadNotes.ROW:        # the row they are in stays as it is driven
+			_rows[from * RoadNotes.ROW + i] = rows[i]
 	for i in range(answers.size()):
 		_answers[from * RoadNotes.ANSWERS + i] = answers[i]
 	for i in range(used.size()):
