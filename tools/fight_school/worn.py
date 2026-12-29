@@ -2,7 +2,7 @@
 Grip driving only needs to be slower then (follow.fit); a slide has to be learned anew: the rear tires hold less, and the front brakes fade
 first, so with the old feet the tail goes too far. Every hairpin goes from how it was trained to the worn car a little at a time, then it is
 practised from how the car really arrives, like whole.py join.
-worn.py WAY             -> data/notes/ROAD_WAY_worn.npz: rows N, answers K, and row by row what is left of tires and brakes there: used
+worn.py WAY [METRE...]  -> data/notes/ROAD_WAY_worn.npz: rows N, answers K, and row by row what is left of tires and brakes there: used
 WAY: grip fast hold four, or with CAR=r32 grip power. grip first: the others stand on it"""
 import os, sys, time
 import numpy as np
@@ -72,14 +72,18 @@ def over(b, way, to, worn_car):
     return way, n
 
 
-def slides(style):
-    q = np.load(out('grip')); r = dr.Road('irohazaka_dh', 0., 1e6); m, e = car()
+def slides(style, only=()):
+    """only: those hairpins again, in the road that is there"""
+    q = np.load(out(style if only else 'grip')); r = dr.Road('irohazaka_dh', 0., 1e6); m, e = car()
     G = fo.Drive(w.LAP, r, m, e); G.N, G.K, G.used = q['N'].copy(), q['K'].copy(), q['used'].copy()
     base = report('grip', G)
     t = lambda X, a, z: np.interp(z, X[:, 1], X[:, 0]) - np.interp(a, X[:, 1], X[:, 0])
     last = None
     for k in range(len(w.BENDS)):
-        got, name, t0 = w.load(style, k), w.BENDS[k][0][0], time.time()
+        name, t0 = w.BENDS[k][0][0], time.time()
+        if only and name not in only:
+            continue
+        got = w.load(style, k)
         if got is None:
             print('%d: nothing there' % name); continue
         b, way = got
@@ -93,7 +97,7 @@ def slides(style):
         way, n = over(b, way, then, G.car)
         best = None
         if n == 1:
-            J, way = w.settle(b, way, 10); way = w.cut(b, way)
+            J, way = w.settle(b, way, 30 if only else 10); way = w.cut(b, way)
             H = fo.Drive(d.into_notes(w.LAP, b, way), r, m, e); H.used = G.used.copy()
             i, j = int(np.ceil((b.start - H.first) / 2)), int((b.to - H.first) / 2) + 1
             there = H.N[i:j].copy(); H.N, H.K = G.N.copy(), G.K.copy(); H.N[i:j] = there; H.used[i:j] = g, brakes
@@ -117,6 +121,6 @@ def slides(style):
 
 if __name__ == '__main__':
     way = sys.argv[1]
-    G, used = slower(way) if way in ('grip', 'power') else slides(way)
+    G, used = slower(way) if way in ('grip', 'power') else slides(way, [int(x) for x in sys.argv[2:]])
     report(way, G)
     np.savez(out(way), N=G.N, K=G.K, used=used)
