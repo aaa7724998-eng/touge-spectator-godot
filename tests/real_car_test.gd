@@ -224,7 +224,7 @@ func _two_on_one_road() -> bool:
 					for j in range(4):
 						worst[j] = maxf(worst[j], absf(now[j] - float(row[i * 4 + j])))
 	builder.queue_free()
-	var good := line[0] > 0.0 and line[1] > 0.0 and absf(line[0] - float(planned[0])) < 1.5 and absf(line[1] - float(planned[1])) < 1.5 and worst[0] < 0.6 and worst[1] < 0.1 and worst[2] < 0.002 and worst[3] < 0.03 and most > 0.2
+	var good := line[0] > 0.0 and line[1] > 0.0 and absf(line[0] - float(planned[0])) < 0.5 and absf(line[1] - float(planned[1])) < 0.5 and worst[0] < 0.6 and worst[1] < 0.1 and worst[2] < 0.002 and worst[3] < 0.03 and most > 0.2
 	print("%s two on one road: line after %.2f and %.2f s, at most %.2f m along, %.2f m across, %.3f of the nerves and %.3f of the effort from Python in 20 s, most tense %.2f, %.0f microseconds a tick for both" % ["PASS" if good else "FAIL", line[0], line[1], worst[0], worst[1], worst[2], worst[3], most, float(spent) / tick])
 	return good
 

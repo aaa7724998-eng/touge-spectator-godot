@@ -161,6 +161,8 @@ def find_facts(P):
     facts['unfit'] += [(k, names[a], names[b]) for k in range(1, len(cuts)) for a in range(len(names)) for b in range(1, len(names))
                        if r[k, a, b, 1] > 1 and share(r[k, a, b]) > .4 and (k, names[a], names[b]) not in facts['unfit']]
     facts['risk'] = {n: [float(x) for x in share(r[:, :, b].sum(1))] for b, n in enumerate(names)}
+    # never a way after which nothing goes: grip always does
+    facts['unfit'] = [u for u in facts['unfit'] if u[2] != names[0]]
     return facts
 
 

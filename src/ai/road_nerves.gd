@@ -28,6 +28,7 @@ var behind_s: float = INF          # to the car behind; INF: nobody there
 var ahead_s: float = INF
 var breaks_at: Array[int] = []     # bends that went wrong because it was too much
 var foreseen: Array[RoadPerson.Bend] = []    # for the test: choices made elsewhere
+var is_flawless: bool = false                 # for the test: misjudges nothing
 var _driver: NoteDriver
 var _who: StringName
 var _habits: Dictionary
@@ -120,6 +121,10 @@ func _decide() -> void:
 	var k := person.plan.size()
 	var breaks := level >= 1.0
 	person.plan.append(foreseen[k] if k < foreseen.size() else person.choose(_who, _rng, k, level, breaks))
+	if is_flawless:
+		person.plan[k].late_m = 0.0
+		person.plan[k].fast_mps = 0.0
+		person.plan[k].right_m = 0.0
 	if breaks:
 		level = AFTER
 		breaks_at.append(k)

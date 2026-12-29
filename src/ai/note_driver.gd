@@ -29,6 +29,7 @@ const LEAST_FOOT: float = 0.15
 const SPUN: float = 1.2
 const GETS_GOING_S: float = 2.0
 # Tires that wear and brakes that get hot: the same line, as fast as they still allow (fit in tools/follow.py)
+const LATEST_ROWS: int = 8                # no feet are later than this
 const FIT_EVERY_M: float = 40.0
 const FIT_ROWS: int = 120
 const BENDS_AT: float = 5.0
@@ -107,14 +108,15 @@ func stand(p_ahead_m: float = 0.0) -> void:
 
 ## They have made up their mind about the next bend.
 func take_up_plan() -> void:
-	var from := clampi(int((at_m - notes.first_m) / RoadNotes.STEP_M), 0, _rows.size() / RoadNotes.ROW - 1) * RoadNotes.ROW
-	var driven := _rows.slice(from, from + RoadNotes.ROW)
+	var now := clampi(int((at_m - notes.first_m) / RoadNotes.STEP_M), 0, _rows.size() / RoadNotes.ROW - 1)
+	var driven := _rows
 	_noted = person.rows
 	_used = person.used
 	_answers = person.answers
 	_rows = _noted.duplicate()          # hands and line too; _judge() only fits speed and feet
-	for j: int in [0, 2, 6, 7]:         # they do not go faster just here because of it
-		_rows[from + j] = driven[j]
+	for row in range(maxi(now - LATEST_ROWS, 0), now + 1):       # they do not go faster just here because of it, and late feet are still a little behind
+		for j: int in [0, 2, 6, 7]:
+			_rows[row * RoadNotes.ROW + j] = driven[row * RoadNotes.ROW + j]
 	_judged_m = -INF
 
 

@@ -16,27 +16,34 @@ NAME = os.environ.get('WHO', 'fujiwara')
 KNOTS = 14.                                             # m between two places where the notes are changed
 STEPS = np.array([.35, .02, .15, .015, .06])            # how much at first: speed, tail, place, wheel, foot
 HELD = .9                                               # of the angle it was practised with stays
-MIXED = {.96: .5, 1.: .5}
+TENSE = 1.5                                             # errors as they are with somebody right behind (person.PEOPLE, shaky)
 
 
 def ends(F):
     return list(F['cuts'][1:]) + [F['bends'][-1] + 150]
 
 
+def plan(F, rng, tense):
+    todo, last = [], 'grip'
+    for k in range(len(F['cuts'])):
+        todo.append(person.decide(NAME, F, rng, k, last, tense)); last = todo[-1][0]
+    return todo
+
+
 def arrive(P, F, count, part):
     got = []
     for n in range(count):
-        rng = np.random.default_rng([part, n]); effort = 1. if n % 2 else .96
-        todo = person.plan(NAME, F, rng); D = P.drive(F['cuts'], [x[0] for x in todo])
+        rng = np.random.default_rng([part, n]); tense = (0., .5, 1.)[rng.integers(3)]; effort = (1., .96, .98)[n % 3]
+        todo = plan(F, rng, tense); D = P.drive(F['cuts'], [x[0] for x in todo])
         D.J, D.mind, D.effort = person.lay_out(D, F, todo), np.array([1., 0, 0, 1., 1., 1., 1.]), effort
         state = None
         for k in range(1, len(F['cuts'])):
             # what comes next is not known yet
             D.run(end=F['cuts'][k] - person.ALL_IN, standing=state is None, state=state); state = D.left
             if not D.mind[1]:
-                got.append((k, todo[:k], state, effort, rng.normal(0, person.EVERYDAY)))
+                got.append((k, todo[:k], state, effort, rng.normal(0, person.EVERYDAY) * TENSE))
         if n < 8:
-            got.append((0, [], None, effort, rng.normal(0, person.EVERYDAY)))
+            got.append((0, [], None, effort, rng.normal(0, person.EVERYDAY) * TENSE))
     pickle.dump(got, open('%s/data/arrive_%s_%d.pkl' % (HERE, NAME, part), 'wb'))
 
 
@@ -60,6 +67,8 @@ class Bend:
             D.run(end=self.a - 16, standing=state is None, state=state)
             if not D.mind[1]:
                 self.drives.append((D, D.left, D.mind.copy()))
+        # it also has to leave the car so that the next bend can be driven
+        self.end = min(self.z + 100, P.first + 2 * len(P.drives[way].N) - 60)
         own = P.drives[way]; q = slice(self.i, self.j)
         self.N0, self.tail0 = own.N[q].copy(), np.abs(own.N[q, 1]).mean()
         self.most0 = np.abs(own.N[q, 1]).max()
@@ -78,9 +87,9 @@ class Bend:
         out = []
         for D, state, mind in self.drives:
             D.N[self.i:self.j] = N; D.mind = mind.copy()
-            o = D.run(end=self.z + 24, state=state)
+            o = D.run(end=self.end, state=state)
             q = (o[:, 1] > self.a) & (o[:, 1] < self.z)
-            out.append((o[-1, 0] - o[0, 0], (np.diff(np.r_[0, o[:, 27]]) > 0).any() or o[-1, 1] < self.z + 22, o[:, 20].max(), np.abs(o[q, 3]).mean(), np.abs(o[q, 3]).max()))
+            out.append((o[-1, 0] - o[0, 0], (np.diff(np.r_[0, o[:, 27]]) > 0).any() or o[-1, 1] < self.end - 2, o[:, 20].max(), np.abs(o[q, 3]).mean(), np.abs(o[q, 3]).max()))
         return np.array(out, float)
 
     def worth(self, r):

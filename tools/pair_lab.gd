@@ -2,6 +2,7 @@ extends Node
 
 ## Many chases of two people with the new physics, without pictures: who gets there first, how often each has to save it, how tense they get.
 ## godot --headless --path . --fixed-fps 120 res://tools/pair_lab.tscn -- --front=fujiwara --rear=nakazato --from=1 --count=6     (10 s a chase)
+## --flawless: neither misjudges anything (tools/fight_school/sure.py ... behind): then nobody may lose a bend.
 ## Compare with tools/pressure.py: a single drive differs after the first slip, the averages must not.
 
 const TICK: float = 1.0 / 120.0
@@ -34,6 +35,17 @@ func _ready() -> void:
 			rng.seed = turn * 10 + i
 			drivers.append(NoteDriver.new(known[i].notes[0], builder.query_service, person))
 			both.append(RoadNerves.new(drivers[i], StringName(args["front"] if i == 0 else args["rear"]), rng))
+			both[i].is_flawless = args.has("flawless")
+			if args.has("choices"):          # DIR/decN.txt, one line for each of them: way,late,fast,right;...
+				var said := FileAccess.get_file_as_string("%s/dec%d.txt" % [args["choices"], turn]).split("\n")[i]
+				for each in said.split(";"):
+					var x := each.split_floats(",")
+					var bend := RoadPerson.Bend.new()
+					bend.way = int(x[0])
+					bend.late_m = x[1]
+					bend.fast_mps = x[2]
+					bend.right_m = x[3]
+					both[i].foreseen.append(bend)
 			both[i].stand(RoadNerves.AHEAD_M if i == 0 else 0.0)
 		var line: Array[float] = [NAN, NAN]
 		var saves: Array[int] = [0, 0]
@@ -58,6 +70,13 @@ func _ready() -> void:
 				if is_nan(line[i]) and drivers[i].at_m >= drivers[i].finish_m:
 					line[i] = drivers[i].car.z[RealCar.TIME]
 		print("PAIR %d gap %+.2f | %s %.1f s saves %d barrier %d most tense %.2f broke %d%s | %s %.1f s saves %d barrier %d most tense %.2f broke %d%s" % [turn, line[1] - line[0], args["front"], line[0], saves[0], hits[0], most[0], both[0].breaks_at.size(), where[0], args["rear"], line[1], saves[1], hits[1], most[1], both[1].breaks_at.size(), where[1]])
+		if args.has("write"):            # what they chose, as --choices reads it
+			var out := FileAccess.open("%s/dec%d.txt" % [args["write"], turn], FileAccess.WRITE)
+			for each in drivers:
+				var said := PackedStringArray()
+				for bend in each.person.plan:
+					said.append("%d,%f,%f,%f" % [bend.way, bend.late_m, bend.fast_mps, bend.right_m])
+				out.store_line(";".join(said))
 	get_tree().quit()
 
 
