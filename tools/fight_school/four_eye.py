@@ -19,7 +19,7 @@ NAMES = 'grip turn trail trail_m swing swing_m tail gas foot back nose front qui
 #   and so many m later on the brake than the bend asks for: that speed is braked off inside it
 MEAN = np.array([.98, 4., .80, 18., .05, 9., .17, .35, 3., 6., 1., 1.1, 3., 1.4, 5.])
 WIDE = np.array([.06, 4., .15, 6., .10, 2.5, .03, .15, 1.2, 6., .7, .12, 3., .15, 4.])
-LEAST = np.array([.55, -4., .3, 6., 0., 5., .12, .0, .3, -12., 0., .8, 0., 1.05, 0.])
+LEAST = np.array([.55, -4., .3, 6., 0., 5., .12, .0, 2., -12., 0., .8, 0., 1.05, 0.])
 MOST = np.array([1.5, 28., 1.2, 40., 1.3, 16., .30, 1., 9., 25., 5., 1.5, 16., 2., 18.])
 CUP = np.sqrt(9.81 * 1.84 / .035), .06          # how water swings in a paper cup 7 cm wide (first mode of a round cup), and how fast it calms down
 
@@ -203,8 +203,8 @@ def set_bend(E, b, h):
         E.grip[i] = 1. * ROAD_GRIP
 
 
-# what the first two bends that came out right taught (2096 m and 448 m of Irohazaka): with this the others begin
-HAIRPIN = np.array([.64, 20.7, .97, 38., .65, 8.7, .13, .10, .6, -1.3, .7, 1.1, 2.3, 1.15, 1.])
+# what the first bends that came out right taught (710 m, 1760 m and 448 m of Irohazaka): with this the others begin
+HAIRPIN = np.array([.65, 21.8, .86, 35., .76, 7.8, .15, .42, 4.7, 3., .9, 1.14, 4., 1.23, 0.])
 FAST = np.array([.88, 3.5, 1., 20., .03, 10., .15, .5, 3., -5., 1.4, 1.1, 11., 1.1, 2.])
 
 
@@ -245,7 +245,7 @@ class Four:
             if len(settled):
                 J += 5 * max(abs(settled[:, 4]).max() - .7, 0.) + 20 * max(abs(settled[:, 3]).max() - .08, 0.)
             J += 15 * max(j['line'] - .6, 0) + 10 * max(j['into'] - (1.2 if b['hair'] else .7), 0) + 12 * max(.85 - j['front'], 0) + 12 * max(1. - j['rear'], 0) + 8 * max(j['rear'] - 1.3, 0) + 1. * max(j['front_top'] - 1.5, 0)
-            J += 3 * (1 - j['weight']) + 40 * max(1.1 - j['rear_by_weight'], 0) + 60 * max(j['short'] - .02, 0) + 20 * max(j['water'] - 1.12, 0) + 5 * max(j['wag'] - .06, 0)
+            J += 3 * (1 - j['weight']) + 100 * max((1.3 if b['hair'] else 1.12) - j['rear_by_weight'], 0) + 60 * max(j['short'] - .02, 0) + 20 * max(j['water'] - 1.12, 0) + 5 * max(j['wag'] - .06, 0)
             return J, o, j
 
         def sure(h):
