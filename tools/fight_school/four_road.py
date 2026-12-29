@@ -65,7 +65,7 @@ def main(name, car, tries, rounds):
     E.grip[:] = pickle.load(open(f4.HERE + '%s_%s_grip.pkl' % (name, car), 'rb'))['grip']; grip = E.grip.copy()
     bends = [b for b in F.K.bends if b['hair'] or b['y'] - b['x'] > 24]
     out = f4.HERE + '%s_%s_four.pkl' % (name, car)
-    known = {b['x']: h for b, h in pickle.load(open(out, 'rb'))['slides']} if os.path.exists(out) else {}
+    known = {b['x']: h for b, h in pickle.load(open(out, 'rb'))['slides'] if len(h) == len(f4.MEAN)} if os.path.exists(out) else {}        # habits of an older way are of no use
 
     def lay(known):
         E.grip[:] = grip
