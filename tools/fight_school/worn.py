@@ -81,6 +81,9 @@ def slides(style, only=()):
     last = None
     for k in range(len(w.BENDS)):
         name, t0 = w.BENDS[k][0][0], time.time()
+        if -name in only:                    # -METRE: back to grip there
+            b, q = w.make(style, k)[0], np.load(out('grip')); i, j = int(np.ceil((b.start - G.first) / 2)), int((b.to - G.first) / 2) + 1
+            G.N[i:j], G.K[i:j], G.used[i:j] = q['N'][i:j], q['K'][i:j], q['used'][i:j]
         if only and name not in only:
             continue
         got = w.load(style, k)
@@ -114,6 +117,10 @@ def slides(style, only=()):
         ok = best is not None and o[-1, 1] > far - 1 and not o[:, 20].any() and best[0] < 12
         print('%d: %s over %.2f off %.1f, %s, tail %.0f, tires %.3f, %.0f s of work' % (name, 'good' if ok else 'STAYS GRIP', n, best[0] if best else 99, '%+.2f s to grip' % (t(o, b.start + 1, b.to) - t(base, b.start + 1, b.to)) if ok else '',
               np.degrees(abs(o[q, 3])).max() if ok else 0, g, time.time() - t0), flush=True)
+        if ok and only:                      # the bends after it were practised for another arrival: is the road still driven as far as before?
+            before, after = [X.run(standing=True) for X in (G, H)]
+            if after[-1, 1] < before[-1, 1] - 5 or (after[:, 20] > 0).sum() > (before[:, 20] > 0).sum() + 20:
+                print('   not taken: then it ends at %d, not %d' % (after[-1, 1], before[-1, 1])); ok = False
         if ok:
             G.N, G.K, G.used = *best[1:], H.used
     return G, G.used
