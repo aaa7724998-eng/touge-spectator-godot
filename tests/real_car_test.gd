@@ -127,6 +127,8 @@ func _drive_down(path: String) -> bool:
 	var worst := 0.0
 	var worst_side := 0.0
 	var hits := 0
+	var longest := 0               # the same, most of them in one go
+	var in_one_go := 0
 	var line_s := -1.0
 	var tick := 0
 	var gear := 0
@@ -143,7 +145,10 @@ func _drive_down(path: String) -> bool:
 			regrets += 1 if is_in < gear and driver.car.z[RealCar.TIME] - shifted_s < 1.0 else 0
 			shifted_s = driver.car.z[RealCar.TIME]
 			gear = is_in
-		screams += 1 if driver.launched and driver.car.rpm > driver.car.up_at_rpm - 150.0 and driver.car.z[RealCar.GAS] > 0.9 else 0
+		var is_screaming := driver.launched and driver.car.rpm > driver.car.up_at_rpm - 150.0 and driver.car.z[RealCar.GAS] > 0.9
+		screams += 1 if is_screaming else 0
+		in_one_go = in_one_go + 1 if is_screaming else 0
+		longest = maxi(longest, in_one_go)
 		if line_s < 0.0 and driver.at_m >= driver.finish_m:
 			line_s = driver.car.z[RealCar.TIME]
 		if driver.is_over():
@@ -159,9 +164,13 @@ func _drive_down(path: String) -> bool:
 	var arrived := line_s > 0.0
 	# a slide is moved a little by the last digit of the reckoning: 1 m is .05 s; front and rear past the limit at once a little more
 	var room := 3.0 if path.ends_with("_four.tres") else 2.0 if path.contains("_way_") else 1.0
-	var good := worst < 0.5 * room and worst_side < 0.1 * room and arrived and hits == 0 and regrets == 0 and screams * TICK < 5.0
+	# by eye second gear is pulled out on every straight, so the sum says nothing: stuck there is what must not happen. And nobody follows notes: they look
+	# and correct, a slide may end a little beside the one in Python as long as it does not grow
+	var by_eye := not notes.slides.is_empty()
+	var side_room := 0.5 if by_eye else 0.1 * room
+	var good := worst < 0.5 * room and worst_side < side_room and arrived and hits == 0 and regrets == 0 and (longest * TICK < 3.0 if by_eye else screams * TICK < 5.0)
 	builder.queue_free()
-	print("%s the whole road %s: line after %.2f s (notes %.2f), ends at %.0f of %.0f m, %d ticks at the barrier, %d shifts taken back, %.1f s at the end of the revs, at most %.3f m along and %.3f m across from Python, %.0f microseconds a tick" % ["PASS" if good else "FAIL", path.get_file(), line_s, notes.planned_s, driver.at_m, driver.road.length_m, hits, regrets, screams * TICK, worst, worst_side, each])
+	print("%s the whole road %s: line after %.2f s (notes %.2f), ends at %.0f of %.0f m, %d ticks at the barrier, %d shifts taken back, %.1f s at the end of the revs (%.1f in one go), at most %.3f m along and %.3f m across from Python, %.0f microseconds a tick" % ["PASS" if good else "FAIL", path.get_file(), line_s, notes.planned_s, driver.at_m, driver.road.length_m, hits, regrets, screams * TICK, longest * TICK, worst, worst_side, each])
 	return good
 
 

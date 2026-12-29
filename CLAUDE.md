@@ -54,9 +54,11 @@ The programs: `tire.py`, `car.py`, `body.py`, `test_car.py` (second by second), 
   `godot --headless --path . --fixed-fps 120 res://tests/real_car_test.tscn` compares it with Python, state for state
 - **Driving by eye** (the owner's choice on 2026-12-29: notes for every metre took hours per road). `fight_school/by_eye.py` finds the line in seconds, `skill.py` / `four_eye.py` are hands and feet that look at the
   road, `EyeDriver` is `four_eye.go()` line by line (change both), `RoadNotes.slides` its habits per bend. `four_road.py ROAD CAR` practises a whole road, then `export_eye.py`. Test: `real_car_test -- --part=ways --way=eye`.
-  **A four-wheel drift has to be a right one; the owner gives up time for it, never this:** begun by the weight, no hand brake; so fast in that the front tires are used up; while they are, the gas holds the
-  angle; the angle is the brake; when the front holds again the hands take over; the weight flows (water in a cup goes round the rim, none spilled). `four_eye.right()` measures all six. `_way_four` uses the hand brake: kept, but not this.
-  Unfinished: slow (279.7 s against 263 s by grip) and it gets lost at 3340 m in the game, so that test fails
+  **A four-wheel drift has to be a right one; the owner gives up time for it, never this:** almost the line of grip, but with a slip angle: the most the car can hold sideways, so front and rear tires at their best
+  at once; the angle is what comes of it, never the aim. Trail braking is the base of grip and drift alike and brings the tail out, no hand brake; so fast in that the front tires are used up; while they are, the gas holds the
+  angle; the angle is the brake; when the front holds again the hands take over; the weight flows (water in a cup goes round the rim, none spilled). `four_eye.right()` measures it. `_way_four` uses the hand brake: kept, but not this.
+  Watch the slip of the rear tires, not the angle of the car: in a hairpin the middle of the car points 6 degrees elsewhere. Not judged by the owner yet: 18 of 32 bends slide, 14 of them right in one go from the grid,
+  264.9 s in the game (263.0 s by eye with grip, 256.6 s by notes). Worst: close hairpins from 3400 to 4310 m, feet .7 m early
 - The first drift (`fight_school/drift.py`): one hairpin of Irohazaka, notes `irohazaka_dh_ae86_drift*.tres`, driven by the same `NoteDriver`. No button yet.
   The owner chose `_drift`; step 2 has three ways in (`_hand`, `_brake`, `_flick`; `way_in.py`).
   A search that stops has found the best nearby, not the limit: shake it with `better_way.py` from several starts before saying how fast a technique is.
