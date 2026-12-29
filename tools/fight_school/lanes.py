@@ -28,7 +28,7 @@ def piece(job):
     w = np.array(q['width']) / 2 - CLEAR
     X[3] = LANE * np.clip(LANE * X[3], 1.1, w - 1.1)
     first = X[0, 0] if a == no.GRID else X[0, 0] * .85
-    X[0] *= .85; X[0, 0] = first; U[8:] *= .72; best = None
+    X[0] *= .85; X[0, 0] = first; U[8:] *= .72; best = found = None
     for n in range(7):
         new = bl.solve(q, (X, U), gear, clutch, step=no.STEP, clear=CLEAR, start=first, tries=350 if CAR == 'ae86' else 600, calm=1e-3, hand_brake=False, full=FULL, lane=LANE, seconds=150)
         wrong = no.misfits(q, new, gear, a == no.GRID)
@@ -39,14 +39,18 @@ def piece(job):
         if new['ok'] and wrong <= 3:
             break
         if new['ok']:
-            X, U = new['X'], new['U']; gear, clutch = no.pick(q, X[0], a == no.GRID)
+            X, U = new['X'], new['U']; gear, clutch = no.pick(q, X[0], a == no.GRID); found = new
+        elif found:                          # it was driven, only the gears were wrong: slower along the same line, in the new ones
+            slow = (.93, .85, .75, .65)[min(n // 2, 3)]
+            X, U = found['X'].copy(), found['U'].copy(); X[0] *= slow; X[0, 0] = first; U[8:] *= slow ** 2
         elif n % 2 == 0 and new['t'][-1] < 1.4 * (FREE['t'][j - 1] - FREE['t'][i]):       # nearly: on from there
             X, U = new['X'], new['U']
         else:
             X, U = FREE['X'][:, i:j].copy(), FREE['U'][:, i:j].copy(); X[0] *= .6; X[0, 0] = first; U[8:] *= .36; X[3] = LANE * w / 2; X[1] = 0
             gear, clutch = no.pick(q, FREE['X'][0, i:j] * (.93, .88, .97, .84)[n // 2], a == no.GRID)      # narrower is slower: other gears
     out = dict(best or dict(new, wrong=wrong), at=s)
-    if best:
+    out['ok'] = out['ok'] and out['wrong'] <= 5          # in another gear than the notes the car arrives at another speed
+    if out['ok']:
         os.makedirs(os.path.dirname(kept), exist_ok=True); pickle.dump(out, open(kept, 'wb'))
     return out
 
