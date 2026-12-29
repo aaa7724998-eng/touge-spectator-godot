@@ -1,5 +1,5 @@
 """One car alone, nobody makes a mistake, and it changes sides now and then: is it lost? Whoever cannot do that alone cannot fight.
-cross.py PERSON table          practise it: from every 20 m, from each of the three lines to each other one -> data/notes/..._crossings.npy, where it can be done
+cross.py PERSON table          practise it: from every 10 m, from each of the three lines to each other one -> data/notes/..._crossings.npy, where it can be done
 cross.py PERSON FROM COUNT     -> every place where the notes were lost: which change had begun how far before"""
 import multiprocessing, os, sys
 import numpy as np
@@ -23,7 +23,7 @@ class Nobody:
 
 
 class Tries(fight.Fighter):
-    """stays on one line all the way; every 20 m a copy of them (a child process) tries to change from there"""
+    """stays on one line all the way; every 10 m a copy of them (a child process) tries to change from there"""
     def look(self, you, t):
         return 0.
 
@@ -46,23 +46,31 @@ def practise(job):
     x = Tries(name, P, F, np.random.default_rng(0)); x.known, x.woven, x.D.lat, x.nerves.level = None, -1e9, 0., .5
     x.W[60:], x.side = fight.SIDE[side], side
     fight.over(x.W, 20, 39, fight.SIDE[side]); Nobody.D.s = 0.; t = 0.
-    n = int(5140 / fight.EVERY_M) + 1; can, own = np.zeros((3, n), bool), []
-    for k in range(6, n - 4):
+    n = int(5140 / fight.EVERY_M) + 1; can, own = np.zeros((3, n), np.int8), []
+    for k in range(12, n - 8):
         while x.on and x.D.s < k * fight.EVERY_M:
             t += 1 / fo.TICK_HZ; was = x.D.mind[1]; x.step(Nobody, t)
             if x.D.mind[1] > was or x.out[-1][20] > .15:
                 own.append(int(x.D.s))
         for to in (0, 1, -1):
             if to == side:
-                can[to, k] = True; continue
-            r, w = os.pipe(); pid = os.fork()
-            if not pid:
-                ok = x.D.mind[1] == 0 and x.go(to, 'tries', t)
-                if ok:
-                    z = np.flatnonzero(abs(x.W[1:] - x.W[:-1]).sum(1) > 1e-6)[-1] * 2 + 28
-                    ok = drives(x, t, min(z + 70, 5088))[1]
-                os.write(w, b'1' if ok else b'0'); os._exit(0)
-            os.close(w); can[to, k] = os.read(r, 1) == b'1'; os.close(r); os.waitpid(pid, 0)
+                can[to, k] = 10; continue
+            for x.only in (1., 1.4, 1.8):
+              good = True
+              for level, more in ((0., 0.), (1., 0.), (.5, .6), (.5, -.6)):      # calm, tense, arriving 2 km/h faster or slower: it must always work
+                if not good:
+                    break
+                r, w = os.pipe(); pid = os.fork()
+                if not pid:
+                    x.nerves.level = level; x.nerves.feel = lambda *a: None; x.D.z[3] += more
+                    ok = x.D.mind[1] == 0 and x.go(to, 'tries', t)
+                    if ok:
+                        z = np.flatnonzero(abs(x.W[1:] - x.W[:-1]).sum(1) > 1e-6)[-1] * 2 + 28
+                        ok = drives(x, t, min(z + 70, 5088))[1]
+                    os.write(w, b'1' if ok else b'0'); os._exit(0)
+                os.close(w); good = good and os.read(r, 1) == b'1'; os.close(r); os.waitpid(pid, 0)
+              if good:
+                  can[to, k] = round(10 * x.only); break
     return can, own
 
 
@@ -73,7 +81,7 @@ if __name__ == '__main__' and sys.argv[2] == 'table':
     can = np.array([x[0] for x in r])
     np.save(fight.crossings_of(P.who), can)
     for s, (c, own) in zip((0, 1, -1), r):
-        print('%s on %+d all the way: something wrong at %s | can change from there to %s' % (sys.argv[1], s, sorted({x // 10 * 10 for x in own}), {to: '%.0f %%' % (100 * c[to][6:-4].mean()) for to in (0, 1, -1) if to != s}))
+        print('%s on %+d all the way: something wrong at %s | can change from there to %s' % (sys.argv[1], s, sorted({x // 10 * 10 for x in own}), {to: '%.0f %%' % (100 * (c[to][12:-8] > 0).mean()) for to in (0, 1, -1) if to != s}))
 elif __name__ == '__main__':
     name, a0, n = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
     P, F = fight.practised(name); bad, km, times = [], 0, []

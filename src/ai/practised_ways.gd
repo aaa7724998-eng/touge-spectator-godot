@@ -10,4 +10,8 @@ extends Resource
 @export var bends: PackedFloat64Array = PackedFloat64Array()   # and where the hairpin itself begins
 @export var costs: PackedFloat64Array = PackedFloat64Array()   # way by way, a number per bend: seconds against the fastest way there
 @export var risk: PackedFloat64Array = PackedFloat64Array()    # how often everyday errors alone spoil it
+@export var right: RoadNotes = null                            # the whole road on the right half of it, and on the left one: beside somebody (RoadFight)
+@export var left: RoadNotes = null
+@export var bend_sides: PackedInt32Array = PackedInt32Array()  # row by row: 1 the inside is on the right, -1 on the left, 0 no bend
+@export var crossings: PackedInt32Array = PackedInt32Array()   # from (own line, right, left), to, every 10 m: how long they take to change (tenths), 0 it cannot be done
 @export var unfit: PackedInt32Array = PackedInt32Array()       # threes: bend, way before, way that cannot follow

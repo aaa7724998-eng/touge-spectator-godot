@@ -6,6 +6,7 @@ import os, pickle, sys, time
 from multiprocessing import Pool
 import numpy as np
 CAR, SIDE = sys.argv[1], sys.argv[2]
+LESS = float(os.environ.get('LESS', 0))         # so much less of the tires: fast bends that are lost when somebody drives them
 ARGS, sys.argv = sys.argv[3:], [sys.argv[0], 'irohazaka_dh', '.8' if CAR == 'r32' else '.85', '1.0' if CAR == 'r32' else '1.1', '.2', CAR]
 import notes as no
 import best_lap as bl, drive as dr, person
@@ -22,6 +23,8 @@ def piece(job):
     a, b = job; kept = KEPT % (CAR, SIDE, a)
     if os.path.exists(kept) and not ARGS:
         return pickle.load(open(kept, 'rb'))
+    global FULL, CLEAR
+    FULL, CLEAR = (FULL[0] - LESS, FULL[1] - LESS), CLEAR + LESS * 2
     s, t0 = np.arange(a, b + .1, no.STEP), time.time(); q = no.ask(ROAD, s)
     i = int(round((a - FREE['at'][0]) / 2)); j = i + len(s)
     X, U, gear, clutch = FREE['X'][:, i:j].copy(), FREE['U'][:, i:j].copy(), FREE['gear'][i:j], FREE['clutch'][i:j]
@@ -51,7 +54,9 @@ def piece(job):
     out = dict(best or dict(new, wrong=wrong), at=s)
     out['ok'] = out['ok'] and out['wrong'] <= 5          # in another gear than the notes the car arrives at another speed
     if out['ok']:
-        os.makedirs(os.path.dirname(kept), exist_ok=True); pickle.dump(out, open(kept, 'wb'))
+        os.makedirs(os.path.dirname(kept), exist_ok=True)
+        if not ARGS:
+            pickle.dump(out, open(kept, 'wb'))
     return out
 
 
@@ -63,7 +68,7 @@ if __name__ == '__main__':
     if ARGS or not all(p['ok'] for p in parts):
         for p, (a, b) in zip(parts, jobs):          # a shorter one of a piece that is never found (START END): kept in its place
             k = ON * round((a - no.GRID) / ON) + no.GRID
-            if ARGS and p['ok'] and not os.path.exists(KEPT % (CAR, SIDE, k)):
+            if ARGS and p['ok'] and (LESS or not os.path.exists(KEPT % (CAR, SIDE, k))):
                 pickle.dump(p, open(KEPT % (CAR, SIDE, k), 'wb'))
         print(CAR, SIDE, 'not found:', [int(p['at'][0]) for p in parts if not p['ok']]); sys.exit()
     lap = dict(no.join(parts, lambda s: road.get('curv', s)), road=ROAD, full=FULL, clear=CLEAR, lane=LANE)

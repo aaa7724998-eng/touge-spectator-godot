@@ -59,6 +59,7 @@ var _back_s: float = 0.0
 var tires_left: float = 1.0                # what they feel is left, against new ones
 var brakes_left: float = 1.0
 var _press: float = 1.0                    # what is left of the brakes against when the notes were practised
+var tires_against_notes: float = 1.0       # what is left of the tires against when the notes were practised
 var _judged_m: float = -INF
 var _noted: PackedFloat32Array             # the notes as they were practised; _rows: as they are driven
 var _used: PackedFloat32Array
@@ -118,6 +119,29 @@ func take_up_plan() -> void:
 		for j: int in [0, 2, 6, 7]:
 			_rows[row * RoadNotes.ROW + j] = driven[row * RoadNotes.ROW + j]
 	_judged_m = -INF
+
+
+## From now on somebody writes into the notes while they are driven: they must not be those of the person.
+func own_rows() -> void:
+	_noted = person.rows.duplicate()
+	_answers = person.answers.duplicate()
+	_used = person.used.duplicate()
+
+
+## Other notes from this row on, for the line they have chosen beside somebody (RoadFight); fitted at once to what is left.
+func take_rows(from: int, rows: PackedFloat32Array, answers: PackedFloat32Array, used: PackedFloat32Array) -> void:
+	for i in range(rows.size()):
+		_noted[from * RoadNotes.ROW + i] = rows[i]
+	for i in range(answers.size()):
+		_answers[from * RoadNotes.ANSWERS + i] = answers[i]
+	for i in range(used.size()):
+		_used[from * 2 + i] = used[i]
+	_judged_m = -INF
+
+
+## How fast they mean to be at that row, as far as they have thought ahead.
+func get_planned_mps(row: int) -> float:
+	return _rows[mini(row * RoadNotes.ROW, _rows.size() - RoadNotes.ROW)]
 
 
 ## What the notes say about the speed where the car is.
@@ -286,6 +310,7 @@ func _judge() -> void:
 		var then := mini(from, _used.size() / 2 - 1) * 2
 		all /= _used[then]
 		_press /= _used[then + 1]
+	tires_against_notes = all
 	all = minf(all, 1.0)
 	var b := minf(_press, 1.0)
 	var n := mini(FIT_ROWS, total - from - 1)

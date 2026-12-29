@@ -88,6 +88,8 @@ var front_m: float                         # how far the front wheels are ahead 
 var grabs_rad: float                       # between the front wheels and the way they go: there they hold best, further only makes them push
 var nose_lift: float                       # so much less gas for every rad the hands want and the nose does not take
 var half_width: float
+var nose_m: float                          # from the centre of gravity to the front end
+var wheelbase_m: float
 var tail_m: float                          # from the middle to the end of the car
 var up_from_rpm: float
 var up_at_rpm: float
@@ -104,6 +106,8 @@ func _init(p: PackedFloat64Array, p_gears: PackedFloat64Array, p_curve_x: Packed
 	nose_lift = _p[46]
 	half_width = _p[40] + 0.02
 	tail_m = _p[39]
+	nose_m = _p[38]
+	wheelbase_m = _p[2]
 	up_from_rpm = _p[42]
 	up_at_rpm = _p[43]
 	down_to_rpm = _p[44]
@@ -442,6 +446,10 @@ func meet_wall(road: NoteRoad, near_m: float) -> float:
 			z[TURNING] += (blow * xn + rubs * xt) / inertia
 			hit = maxf(hit, blow)
 	return hit
+
+
+func get_mass() -> float:
+	return _p[0]
 
 
 ## Two cars that touch push each other apart: equal and opposite, at the corner that is inside the other car (knocks.bump). -> how much speed

@@ -133,6 +133,16 @@ func lay_bend(k: int, from_m: float = 0.0) -> void:
 		misjudged[at + IN_HAND] = CAN_WAIT[way]
 
 
+## Not that way there after all, but grip: somebody is beside them.
+func make_grip(k: int, from_m: float) -> void:
+	plan[k].way = 0
+	var first_m := known.notes[0].first_m
+	for i in range(maxi(int((from_m - first_m) / RoadNotes.STEP_M), 0), clampi(ceili((known.cuts[k] - first_m) / RoadNotes.STEP_M), 0, misjudged.size() / COLUMNS)):
+		var bend := get_bend_at(first_m + i * RoadNotes.STEP_M)      # nothing to be fast for any more: again as much in hand as before
+		misjudged[i * COLUMNS + IN_HAND] = CAN_WAIT[known.names[bend.way]] if bend != null else 1.0
+	lay_bend(k, from_m)
+
+
 func get_bend_at(metre: float) -> Bend:
 	var k := known.cuts.bsearch(metre, false) - 1
 	return plan[k] if k >= 0 and k < plan.size() else null

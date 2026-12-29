@@ -1,8 +1,8 @@
 class_name RoadNerves
 extends RefCounted
 
-## Two of them on one road, and what that does to their heads. The same as tools/pressure.py; change it there first. They do not touch yet, and
-## nobody tries to pass.
+## Two of them on one road, and what that does to their heads. The same as tools/pressure.py; change it there first. What they do
+## about each other is in RoadFight, when both know how to fight; otherwise nobody tries to pass.
 ##
 ## Alone and calm they keep something in hand (RoadPerson.PEOPLE, cruise). A leader with lights in the mirror, and a chaser who sees the other one get
 ## away, begin to use it up: they get faster, never faster than they have practised, and they misjudge more. When it is too much a bend goes wrong:
@@ -29,6 +29,7 @@ var ahead_s: float = INF
 var breaks_at: Array[int] = []     # bends that went wrong because it was too much
 var foreseen: Array[RoadPerson.Bend] = []    # for the test: choices made elsewhere
 var is_flawless: bool = false                 # for the test: misjudges nothing
+var fight: RoadFight = null        # null: they only follow
 var _driver: NoteDriver
 var _who: StringName
 var _habits: Dictionary
@@ -62,11 +63,19 @@ func stand(ahead_m: float) -> void:
 	_fast.fill(0.0)
 	for m in range(int(_driver.at_m) + 1):
 		_passed[m] = 0.0
+	fight = null
+	if RoadFight.knows_how(_driver.person.known):
+		fight = RoadFight.new(_driver, _who, _rng)
+		_driver.own_rows()
 
 
 func get_effort() -> float:
 	var cruise := float(_habits["cruise"])
 	return cruise + (1.0 - cruise) * minf(2.0 * level, 1.0)      # half way to too much they already give all
+
+
+func was_fast(metre: int) -> float:
+	return _fast[mini(metre, _fast.size() - 1)]
 
 
 func was_at(metre: int) -> float:
@@ -92,6 +101,14 @@ func think(other: RoadNerves, delta: float) -> void:
 	if now > SETTLES_S:
 		_feel(delta)
 	_driver.effort = get_effort()
+	if fight != null and other.fight != null:
+		_driver.holds_mps = fight.look(other, now)
+		if fight.side != 0 and fight.near:
+			_driver.effort = 1.0
+		elif ahead_s < RoadFight.HUNTS_S:
+			_driver.effort = maxf(_driver.effort, RoadFight.HUNTS)
+		fight.prepare()
+		return
 	_driver.holds_mps = 0.0
 	var is_in_trouble := there.is_on_their_own or there.car.get_speed() < 0.75 * there.get_noted_mps()
 	if ahead_s < 2.0 * KEEPS_S and now > SETTLES_S and not is_in_trouble:
@@ -129,4 +146,7 @@ func _decide() -> void:
 		level = AFTER
 		breaks_at.append(k)
 	person.lay_bend(k, _driver.at_m)
-	_driver.take_up_plan()
+	if fight != null:
+		fight.check_bend(k)
+	else:
+		_driver.take_up_plan()
