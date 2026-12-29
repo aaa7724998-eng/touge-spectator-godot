@@ -45,13 +45,18 @@ owner taught about passing and defending, how to run everything, and what the ol
 The programs: `tire.py`, `car.py`, `body.py`, `test_car.py` (second by second), `best_lap.py`, `drive.py`, `knocks.py` (car on car, barrier).
 `export_roads.tscn` writes the roads of the game to `tools/roads` for them: run it after changing a road.
 - The order of everything that is left is in `tools/fight_school/README.md` (做到底的順序): two cars on one road through the whole chain first, then more cars and roads
-- Link 1, the tire (`tools/tire.py`: curve, width, size, heat): **approved by the owner on 2026-12-27. Do not change it without asking.**
+- Link 1, the tire (`tools/tire.py`: curve, width, size, heat): **approved by the owner on 2026-12-27. Do not change it without asking.** On 2026-12-29: how it works stays, its numbers may be tuned
 - Link 2, the car (`tools/car.py`, `tools/fight_school/car_check.py`: a factory AE86 against a road test of 1984): **approved by the owner on 2026-12-27. Do not change it without asking.**
 - The new car is in the game for one drive to judge by eye: hub button "TEST_DRIVE_BTN", AE86 alone down Irohazaka. No race uses it.
   `RealCar` is `test_car.py` line by line (never tune it, change Python and copy), `NoteDriver` is `follow.py`: hands and feet from notes made
   on the computer, small errors corrected, no thinking on the phone. `TougeVehicle.become_real()` lays it on the road.
   New notes: `fight_school/notes.py` (fastest lap with a little in reserve), then `export_notes.py`.
   `godot --headless --path . --fixed-fps 120 res://tests/real_car_test.tscn` compares it with Python, state for state
+- **Driving by eye** (the owner's choice on 2026-12-29: notes for every metre took hours per road). `fight_school/by_eye.py` finds the line in seconds, `skill.py` / `four_eye.py` are hands and feet that look at the
+  road, `EyeDriver` is `four_eye.go()` line by line (change both), `RoadNotes.slides` its habits per bend. `four_road.py ROAD CAR` practises a whole road, then `export_eye.py`. Test: `real_car_test -- --part=ways --way=eye`.
+  **A four-wheel drift has to be a right one; the owner gives up time for it, never this:** begun by the weight, no hand brake; so fast in that the front tires are used up; while they are, the gas holds the
+  angle; the angle is the brake; when the front holds again the hands take over; the weight flows (water in a cup goes round the rim, none spilled). `four_eye.right()` measures all six. `_way_four` uses the hand brake: kept, but not this.
+  Unfinished: slow (279.7 s against 263 s by grip) and it gets lost at 3340 m in the game, so that test fails
 - The first drift (`fight_school/drift.py`): one hairpin of Irohazaka, notes `irohazaka_dh_ae86_drift*.tres`, driven by the same `NoteDriver`. No button yet.
   The owner chose `_drift`; step 2 has three ways in (`_hand`, `_brake`, `_flick`; `way_in.py`).
   A search that stops has found the best nearby, not the limit: shake it with `better_way.py` from several starts before saying how fast a technique is.

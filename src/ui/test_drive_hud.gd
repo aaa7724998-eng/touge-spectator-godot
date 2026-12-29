@@ -24,11 +24,13 @@ var _tail: Label
 var _does: Label                 # somebody who chooses: what they do in this bend
 var _wrong_till_s: float = -1.0
 var _hands: TestDriveGauges
+var _cup: WaterCup
 var _nerves: NervesPanel          # only with two on the road
 var _camera_btn: Button
 var _at_line_s: float = -1.0
 var _last: Label
 var _ways: Array[Button] = []
+var _all_ways: VBoxContainer
 var _way: int = 0
 var _times: Dictionary = {}  # way -> seconds of the last run, to compare
 
@@ -71,6 +73,10 @@ func _ready() -> void:
 	beside.add_child(_gear)
 	_tail = TougeUIStyle.make_label("", 38, TougeUIStyle.YELLOW, true)
 	beside.add_child(_tail)
+	_cup = WaterCup.new()
+	_cup.custom_minimum_size = Vector2(170.0, 170.0)
+	_cup.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
+	numbers.add_child(_cup)
 
 	_does = TougeUIStyle.make_label("", 38, TougeUIStyle.PAPER, true)
 	column.add_child(_does)
@@ -88,12 +94,16 @@ func _ready() -> void:
 	column.add_child(air)
 
 
+	_all_ways = VBoxContainer.new()        # put away while driving: they would hide the car
+	_all_ways.add_theme_constant_override("separation", 14)
+	_all_ways.visible = false
+	column.add_child(_all_ways)
 	var ways: HBoxContainer = null
 	for i in RaceStage.TEST_DRIVES.size():
 		if i == 0 or RaceStage.TEST_DRIVES[i][2] != RaceStage.TEST_DRIVES[i - 1][2]:      # a row for every car
 			ways = HBoxContainer.new()
 			ways.add_theme_constant_override("separation", 16)
-			column.add_child(ways)
+			_all_ways.add_child(ways)
 			var car_name := TougeUIStyle.make_label(LocaleManager.tr_key(RaceStage.TEST_DRIVES[i][2]), 30, TougeUIStyle.YELLOW, true)
 			car_name.custom_minimum_size.x = 100.0
 			car_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -103,6 +113,7 @@ func _ready() -> void:
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 16)
 	column.add_child(buttons)
+	_add_button(buttons, "TEST_DRIVE_WAYS", func() -> void: _all_ways.visible = not _all_ways.visible)
 	_camera_btn = _add_button(buttons, "", _on_camera)
 	_add_button(buttons, "TEST_DRIVE_AGAIN", again_pressed.emit)
 	_add_button(buttons, "TEST_DRIVE_BACK", back_pressed.emit)
@@ -126,12 +137,14 @@ func watch(car: TougeVehicle, director: BroadcastDirector) -> void:
 	_car = car
 	_director = director
 	_at_line_s = -1.0
+	_cup.empty()
 	_show_times()
 	_show_camera()
 	visible = true
 
 
 func show_way(way: int) -> void:
+	_all_ways.visible = false
 	_way = way
 	for i in _ways.size():
 		TougeUIStyle.style_slab_button(_ways[i], i == way, TougeUIStyle.MIN_TOUCH_HEIGHT_PX, 32)
@@ -156,7 +169,11 @@ func _show_camera() -> void:
 
 
 func _show_person(driver: NoteDriver, now_s: float) -> void:
-	_does.visible = driver.person != null
+	var by_eye := driver as EyeDriver
+	_does.visible = driver.person != null or by_eye != null
+	if by_eye != null:
+		_does.text = LocaleManager.tr_key("TEST_DRIVE_FOOT_STEERS" if by_eye.foot_steers > 0.5 and absf(_car.slip_angle_deg) > 3.0 else "TEST_DRIVE_HANDS_STEER")
+		_does.add_theme_color_override("font_color", TougeUIStyle.YELLOW if by_eye.foot_steers > 0.5 else TougeUIStyle.PAPER)
 	if driver.person == null:
 		return
 	var bend := driver.person.get_bend_at(driver.at_m)
@@ -201,5 +218,6 @@ func _process(_delta: float) -> void:
 	_gear.text = LocaleManager.tr_key("TEST_DRIVE_GEAR_FMT") % [_car.drivetrain.current_gear, roundi(_car.drivetrain.current_rpm / 100.0) * 100]
 	_tail.text = LocaleManager.tr_key("TEST_DRIVE_TAIL_FMT") % roundi(absf(_car.slip_angle_deg))
 	_show_person(driver, took)
+	_cup.note_driver = driver
 	_hands.car = _car
 	_hands.queue_redraw()

@@ -22,3 +22,5 @@ const ANSWERS: int = 10  # wheel to each of the first five, then the pedals to e
 @export var answers: PackedFloat32Array = PackedFloat32Array()
 ## A car that wears: what was left of tires and brakes when each row was practised (tools/fight_school/worn.py), two numbers a row. Empty: nothing wears
 @export var used: PackedFloat32Array = PackedFloat32Array()
+## Driven by eye (EyeDriver): the bends taken sideways and how, EyeDriver.SLIDE numbers each. Empty: the notes are followed (NoteDriver)
+@export var slides: PackedFloat32Array = PackedFloat32Array()

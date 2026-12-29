@@ -14,6 +14,8 @@ const TEST_DRIVES: Array[Array] = [
 	# two of them: who is in front, and behind them
 	["res://resources/notes/irohazaka_dh_ae86_ways.tres", "TEST_DRIVE_WAY_N_CHASES_F", "TEST_DRIVE_BOTH", &"fujiwara", "res://resources/notes/irohazaka_dh_r32_ways.tres", &"nakazato"],
 	["res://resources/notes/irohazaka_dh_r32_ways.tres", "TEST_DRIVE_WAY_F_CHASES_N", "TEST_DRIVE_BOTH", &"nakazato", "res://resources/notes/irohazaka_dh_ae86_ways.tres", &"fujiwara"],
+	# no notes: a line and a way to drive (EyeDriver)
+	["res://resources/notes/irohazaka_dh_ae86_eye_four.tres", "TEST_DRIVE_WAY_EYE_FOUR", "TEST_DRIVE_BY_EYE"],
 ]
 
 ## Races with the new physics: road, direction, who against whom with which notes. Everything else still has the old one.

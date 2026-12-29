@@ -4,7 +4,9 @@ An experiment: how much slower than the notes (weeks of computing for all cars a
 by_eye.py ROAD CAR LAPS"""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.argv, ARGS = sys.argv[:1], sys.argv[1:]
+ARGS = sys.argv[1:]
+if __name__ == "__main__":
+    sys.argv = sys.argv[:1]
 import numba as nb, numpy as np
 import body, drive as dr, follow as fo, knocks, notes, test_car as tc
 

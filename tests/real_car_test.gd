@@ -8,17 +8,20 @@ const SUBSTEPS: int = 8
 
 
 func _ready() -> void:
+	var only := ""                 # --way=eye: of the ways only those with this in their name; --trace: where it leaves Python
 	var part := ""                 # -- --part=car|ways|people|sure|pair|fight|picture: only that, so that they can run side by side
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--part="):
 			part = arg.trim_prefix("--part=")
+		if arg.begins_with("--way="):
+			only = arg.trim_prefix("--way=")
 	var failed := 0
 	if part in ["", "car"]:
 		failed += _same_as_python("res://tests/real_car_case.json") + _same_as_python("res://tests/real_car_case_r32.json") + _same_as_python("res://tests/real_car_case_worn.json")
 		failed += 0 if _two_cars_touch() else 1
 	if part in ["", "ways"]:
 		for way in RaceStage.TEST_DRIVES:
-			if way.size() < 4:
+			if way.size() < 4 and (only == "" or way[0].contains(only)):
 				failed += 0 if _drive_down(way[0]) else 1
 	if part in ["", "people"]:
 		for car: String in ["ae86", "r32"]:
@@ -118,7 +121,7 @@ func _drive_down(path: String) -> bool:
 	add_child(builder)
 	builder.build_track(WorldSim.get_track_by_id(notes.track_id))
 	builder.query_service.set_direction(notes.direction as RaceRule.Direction)
-	var driver := NoteDriver.new(notes, builder.query_service)
+	var driver := NoteDriver.new(notes, builder.query_service) if notes.slides.is_empty() else EyeDriver.new(notes, builder.query_service)
 	var file := FileAccess.open("res://tests/real_drive%s.txt" % path.get_file().get_basename().trim_prefix("irohazaka_dh").trim_prefix("_ae86"), FileAccess.READ)
 	file.get_csv_line()
 	var worst := 0.0
@@ -149,6 +152,8 @@ func _drive_down(path: String) -> bool:
 			var row := file.get_csv_line()
 			if row.size() >= 7:
 				worst = maxf(worst, absf(driver.at_m - float(row[1])))
+				if OS.get_cmdline_user_args().has("--trace") and tick % 300 == 0:
+					print("  %.0f m: %.4f along, %.4f across, tail %.2f" % [driver.at_m, driver.at_m - float(row[1]), driver.lat_m - float(row[5]), rad_to_deg(driver.car.get_angle())])
 				worst_side = maxf(worst_side, absf(driver.lat_m - float(row[5])))
 	var each := float(Time.get_ticks_usec() - from) / tick
 	var arrived := line_s > 0.0
@@ -455,12 +460,13 @@ func _look_at_the_picture() -> bool:
 	var seen := car.track_progress_m
 	# the other ways to drive, one after the other on the same screen
 	var ways := true
-	for way: int in [1, 2, 3, 4, 8, 5, 6, 9, 7, 0]:
+	for way: int in [1, 2, 3, 4, 8, 5, 6, 9, 10, 7, 0]:
 		stage.test_hud.way_pressed.emit(way)
 		for tick in range(240):
 			await get_tree().physics_frame
 		ways = ways and (car.note_driver.person.known if car.note_driver.person != null else car.note_driver.notes).resource_path == RaceStage.TEST_DRIVES[way][0] and car.note_driver.launched and car.track_progress_m < 80.0 and stage.test_hud.visible
-		ways = ways and stage.vehicle_b.visible == (way >= 8) and (car.nerves != null) == (way >= 8) and (way < 8 or (stage.vehicle_b.note_driver.launched and stage.vehicle_b.track_progress_m < car.track_progress_m))
+		var pair := RaceStage.TEST_DRIVES[way].size() > 4
+		ways = ways and stage.vehicle_b.visible == pair and (car.nerves != null) == pair and (not pair or (stage.vehicle_b.note_driver.launched and stage.vehicle_b.track_progress_m < car.track_progress_m))
 	stage.test_hud.back_pressed.emit()
 	await get_tree().physics_frame
 	var back := car.note_driver == null and car.wheel_rub.is_empty() and stage.vehicle_b.visible and stage.vehicle_b.can_process() and not stage.test_hud.visible and stage.game_flow.state == GameFlowController.FlowState.HUB_FEED
