@@ -30,7 +30,7 @@ def piece(job):
     first = X[0, 0] if a == no.GRID else X[0, 0] * .85
     X[0] *= .85; X[0, 0] = first; U[8:] *= .72; best = found = None
     for n in range(7):
-        new = bl.solve(q, (X, U), gear, clutch, step=no.STEP, clear=CLEAR, start=first, tries=350 if CAR == 'ae86' else 600, calm=1e-3, hand_brake=False, full=FULL, lane=LANE, seconds=150)
+        new = bl.solve(q, (X, U), gear, clutch, step=no.STEP, clear=CLEAR, start=first, tries=350 if CAR == 'ae86' else 600, calm=float(os.environ.get('CALM', 1e-3)), hand_brake=False, full=FULL, lane=LANE, seconds=150)
         wrong = no.misfits(q, new, gear, a == no.GRID)
         print('%s %s %4.0f to %4.0f m, round %d: %s, %.2f s (free %.2f), %d m in the wrong gear | %d tries, %.0f s' % (CAR, SIDE, a, b, n, 'ok' if new['ok'] else new['why'], new['t'][-1],
               FREE['t'][j - 1] - FREE['t'][i], wrong * 2, new['tries'], time.time() - t0), flush=True)
@@ -61,6 +61,10 @@ if __name__ == '__main__':
     with Pool(int(os.environ.get('JOBS', '4'))) as pool:
         parts = pool.map(piece, jobs, 1)
     if ARGS or not all(p['ok'] for p in parts):
+        for p, (a, b) in zip(parts, jobs):          # a shorter one of a piece that is never found (START END): kept in its place
+            k = ON * round((a - no.GRID) / ON) + no.GRID
+            if ARGS and p['ok'] and not os.path.exists(KEPT % (CAR, SIDE, k)):
+                pickle.dump(p, open(KEPT % (CAR, SIDE, k), 'wb'))
         print(CAR, SIDE, 'not found:', [int(p['at'][0]) for p in parts if not p['ok']]); sys.exit()
     lap = dict(no.join(parts, lambda s: road.get('curv', s)), road=ROAD, full=FULL, clear=CLEAR, lane=LANE)
     pickle.dump(lap, open(out, 'wb'))

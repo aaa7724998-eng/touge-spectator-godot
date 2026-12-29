@@ -101,7 +101,7 @@ def chase(front, rear, Ps, seed):
     while t < 400 and (A.on or B.on):
         t += 1 / fo.TICK_HZ
         for a, b in ((A, B), (B, A)):
-            if a.D.z[30] > t:            # has spun: still being turned round (follow.set_off_again)
+            if a.D.z[30] > t + .5 / fo.TICK_HZ:            # has spun: still being turned round (follow.set_off_again)
                 continue
             if a.on and a.D.s < a.D.first + 2 * (len(a.D.N) - 3):
                 a.step(b, t)

@@ -3,39 +3,45 @@
 What they can drive: the notes of the road for themselves, and the same road practised on the right half and on the left one (fight_school/lanes.py). `weave`
 goes over from one to the other; the speed comes from the line that is really driven, so a change of sides costs what it costs. Nobody gets faster by a fight.
 What they decide (Fighter.look):
-- behind: stay a car length and a little behind; when they could go faster here than the one in front, take the half he leaves free, the inside if both are free;
-  once beside him, stay beside him. Outside of this bend is the inside of the next. Out of touch again: back in line
+- behind: stay a car length and a little behind, as close as that. Before every bend they reckon (comes_to): with my speed on that half and his, where is my nose when
+  he turns in? At his rear wheel is enough for the inside, for the outside it has to be level. If neither, wait for the next bend. Once beside him, stay beside him:
+  outside of this bend is the inside of the next
 - in front: one block per bend, over once the other one's nose is at the rear wheel. From then on they leave him his half
 Everybody sees with a delay (SEES_S): a door can be shut too late, and what a knock does then is up to the two cars.
 python3 tools/fight.py fujiwara nakazato 5 [SEED]     who is in front, who behind, how many"""
-import sys
+import os, sys
 import numba as nb
 import numpy as np
 import follow as fo, knocks, person, pressure
 from pressure import Racer, HOLDS_BACK, SAVED, DECIDES_M, AHEAD_M
 
 SEES_S = .25            # until they notice what the other one does
-CROSS_S, CROSS_M = 1.8, 25.      # going over to another line takes so long, at least so many metres
+CROSS, CROSS_M = 3.5, 24.         # going over to another line: m/s2 sideways at most on a straight, and at least so many metres
 EASY = 7.               # m/s2 sideways they allow themselves on the way over, or what the lines themselves ask
-STOPS = 6.              # m/s2 to slow down for it
+ALL = 8.                # m/s2 the tires have on the way over for everything together: whoever brakes hard cannot also cross
+BRAKES = 9.             # m/s2 with the foot all the way down
+TOO_FAST = .8           # m/s they may be too fast for it where they are
 ROWS = 170              # of 2 m, woven ahead
 NOSE_M, NOSE_S = 1.2, .10       # behind somebody on the same line: metres between nose and tail, and so many seconds more
 LIFTS, MOST_HOLD = 8., 6.        # as in pressure.py
 HARD = 5.               # m/s2: when it takes more than that not to run into him, everything else is forgotten
 TRIES_S = .9            # closer than this to the car in front they think of passing
-GONE_S = 1.3            # further behind again: it was nothing
-FASTER = .6             # m/s they could be faster here than he was: worth a try
-FORGETS_S = 1.5         # how long they look at that
+HUNTS_S, HUNTS = 2.5, .99       # somebody that close in front: they use nearly all of the grip
+INSIDE_M, OUTSIDE_M = 3.2, .8   # so much of him (centre to centre) may still be in front when he turns in
+SURE_M = 1.5            # on the way there they give it up when it will be so much more after all
+RECKONS_S = .1          # between two looks
 REAR_WHEEL_M = .8       # his nose this far past the tail: at the rear wheel, the door stays open
 CLEAR_M = 1.5           # in front by so much more than a car: back to the own line
 BEND = 1 / 60.          # curvature from where on it is a bend with an inside
 SEES_BEND_M = 110.
+PLANS_M = 200.          # so far ahead they reckon
 LEAVES_M = 1.85         # sideways between the middles of two cars that pass each other
 
 
 @nb.njit(cache=True)
-def weave(F, R, L, KF, KR, KL, W, i0, wheelbase, N, K):
-    """Rows i0.. of the notes for a line between three: F free, R and L on the right and the left half. W: how much of R and L, row by row (written: N, K)"""
+def weave(F, R, L, KF, KR, KL, W, i0, wheelbase, pulls, now, N, K):
+    """Rows i0.. of the notes for a line between three: F free, R and L on the right and the left half. W: how much of R and L, row by row (written: N, K).
+    pulls: what the engine gives, m/s2 at 1 m/s; now: m/s the car goes at i0"""
     n = min(ROWS, len(F) - i0)
     if n < 4:
         return
@@ -63,24 +69,31 @@ def weave(F, R, L, KF, KR, KL, W, i0, wheelbase, N, K):
         v2[k] = min(less[k], asks / max(abs(way), 1e-4)) if r + l > 0 and abs(bent[k]) > 1e-5 else less[k]
         N[i, 5] += wheelbase * bent[k]
         N[i, 2] = way                                                       # for now: per metre
+    v2[0] = min(v2[0], max(now, 3.) ** 2)
     for k in range(1, n):
-        v2[k] = min(v2[k], v2[k - 1] + max(less[k] - less[k - 1], 0.) + (.0 if less[k] <= less[k - 1] else 1.)) if v2[k - 1] < less[k - 1] - .5 else v2[k]
-        if v2[k - 1] < less[k - 1] - .5 and less[k] <= less[k - 1]:
-            v2[k] = min(less[k], v2[k], v2[k - 1] + 4 * 1.5)
+        if v2[k - 1] < less[k - 1] - .5:                                    # slower than the three lines are: up again, not at once
+            v2[k] = min(v2[k], v2[k - 1] + max(less[k] - less[k - 1], 4 * .8 * min(pulls / np.sqrt(v2[k - 1]), 4.)))
+        if abs(bent[k]) > 1e-4:
+            v2[k] = min(v2[k], v2[k - 1] + 4 * np.sqrt(max(ALL ** 2 - (v2[k - 1] * N[i0 + k, 2]) ** 2, 1.)))
     for k in range(n - 2, -1, -1):
-        v2[k] = min(v2[k], v2[k + 1] + max(4 * STOPS, less[k] - less[k + 1]))
+        most = max(less[k] - less[k + 1], 4 * 6.)
+        if abs(bent[k]) > 1e-4:
+            most = 4 * np.sqrt(max(ALL ** 2 - (v2[k + 1] * N[i0 + k, 2]) ** 2, 1.))
+        v2[k] = min(v2[k], v2[k + 1] + most)
     for k in range(n):
         i = i0 + k
         v = np.sqrt(v2[k])
         N[i, 2] *= v
         if k < n - 1:                                                       # the feet for what is different
-            d = ((v2[k + 1] - v2[k]) - (less[k + 1] - less[k])) / 4 / 8.
-            if d < 0:
-                N[i, 7] = min(N[i, 7] + max(-d - N[i, 6], 0.), 1.)
-                N[i, 6] = max(N[i, 6] + d, 0.)
+            d, engine = ((v2[k + 1] - v2[k]) - (less[k + 1] - less[k])) / 4, min(pulls / v, 5.)
+            if d < 0:                                                       # first off the gas, then the brake
+                off = min(-d, N[i, 6] * engine)
+                N[i, 6] -= off / engine
+                N[i, 7] = min(N[i, 7] + (-d - off) / BRAKES, 1.)
             elif d > 0:
-                N[i, 6] = min(N[i, 6] + max(d - N[i, 7], 0.), 1.)
-                N[i, 7] = max(N[i, 7] - d, 0.)
+                off = min(d, N[i, 7] * BRAKES)
+                N[i, 7] -= off / BRAKES
+                N[i, 6] = min(N[i, 6] + (d - off) / engine, 1.)
         N[i, 0] = v
 
 
@@ -96,15 +109,16 @@ def _bow(A, i):
     return (A[b, 3] - 2 * A[i, 3] + A[a, 3]) / 4
 
 
-def over(W, i, n, to):
-    """from what W is at row i to `to` in n rows, without a kink"""
-    n = min(n, len(W) - i - 1)
-    t = np.arange(n + 1) / max(n, 1)
+def over(W, i, n, to, rest=0.):
+    """from what W is at row i to `to` in n rows, without a kink. rest: this share of it they leave for the RESTS rows after that"""
+    n = min(n, len(W) - i - 1); m = min(n + RESTS, len(W) - i - 1)
+    t, u = np.minimum(np.arange(m + 1) / max(n, 1), 1.), np.clip((np.arange(m + 1) - n / 2) / max(m - n / 2, 1), 0, 1)
     for c in (0, 1):
         p, v = W[i, c], (W[i, c] - W[i - 1, c]) * n if i else 0.
         a = (W[i, c] - 2 * W[i - 1, c] + W[i - 2, c]) * n * n if i > 1 else 0.
-        W[i:i + n + 1, c] = _five(p, v, a, to[c], t)
-        W[i + n + 1:, c] = to[c]
+        far = (to[c] - p) * rest
+        W[i:i + m + 1, c] = np.clip(_five(p, v, a, to[c] - far, t) + far * _five(0., 0., 0., 1., u), 0, 1)
+        W[i + m + 1:, c] = to[c]
     s = W[i:].sum(1)
     W[i:][s > 1] /= s[s > 1][:, None]
 
@@ -115,6 +129,9 @@ def _five(p, v, a, q, t):
     return np.clip(p + v * t + a / 2 * t ** 2 + (10 * d - 6 * v - 1.5 * a) * t ** 3 + (-15 * d + 8 * v + 1.5 * a) * t ** 4 + (6 * d - 3 * v - .5 * a) * t ** 5, 0, 1)
 
 
+PULLS = dict(ae86=95., r32=170.)
+EVERY_M = 20.
+RESTS, LEAVES = 25, .45      # rows (of 2 m) in which they creep up to the edge of the road, and how much of it (m): nobody arrives there to the centimetre
 SIDE = {0: (0., 0.), 1: (1., 0.), -1: (0., 1.)}
 GUARDS = dict(fujiwara=.55, nakazato=.85)       # how often they shut the door before a bend, when somebody is close
 NOSE = lambda D: D.m.get('box', knocks.SIZE)
@@ -126,7 +143,10 @@ class Fighter(Racer):
         D = self.D
         self.free = D.N.copy(), D.K.copy(), D.used.copy()
         self.W, self.side, self.why = np.zeros((len(D.N), 2)), 0, ''
-        self.blocked, self.faster, self.near, self.saw = -1, 0., False, []
+        self.blocked, self.looked, self.near, self.saw = -1, -1., False, []
+        self.known = getattr(P, 'crossings', None)       # [from, to (0 own line, 1 right, -1 left), EVERY_M]: can it be done from there?
+        self.N1, self.K1 = D.N.copy(), D.K.copy()
+        self.rests = self.crossed = -1                    # rows: until there no new attack, no other change of sides
         self.took, self.knocked = [], []                  # sides they took: s, metre, side, why; knocks they got: s, metre, m/s
         k, w = self.P.road.get('curv', D.first + 2 * np.arange(len(D.N))), D.m['wheelbase']
         self.first_bend = facts['bends'][0]               # the one in front goes first into the first bend: that is how a chase begins
@@ -163,28 +183,99 @@ class Fighter(Racer):
     def here(self):
         return min(max(int((self.D.s - self.D.first) / 2), 0), len(self.W) - 5)
 
-    def go(self, side, why, t):
+    def knit(self, W, now, N, K):
+        r, l = self.P.lanes['right'], self.P.lanes['left']
+        weave(self.free[0], r.N, l.N, self.free[1], r.K, l.K, W, now, self.wheelbase, PULLS[self.P.who], np.hypot(*self.D.z[3:5]), N, K)
+
+    def can(self, w, side, i):
+        """have they practised that change there (fight_school/cross.py table)?"""
+        if self.known is None:
+            return True
+        a, k = int(np.argmax([1 - w[0] - w[1], w[0], w[1]])), int((2 * i + self.D.first) / EVERY_M)
+        return bool(self.known[a, side, k:k + 2].all())
+
+    def line_at(self, w, i):
+        i = min(i, len(self.W) - 1); r, l = self.P.lanes['right'].N[i, 3], self.P.lanes['left'].N[i, 3]
+        return (1 - w[0] - w[1]) * self.free[0][i, 3] + w[0] * r + w[1] * l
+
+    def go(self, side, why, t, must=False):
+        """Over to that half (0: the own line), if it can be done from here: before the next bend, not in it, and not too fast for it. Those who must, or
+        have time, go as soon as it can be done. -> do they go?"""
         if side == self.side:
-            return
+            return True
         D, now = self.D, self.here()
-        i = now + 1
+        i, slides = now + 1, []
         for k, (way, *_) in enumerate(self.todo):          # a slide that has begun is finished first, one that has not is left out
             a, z = self.F['cuts'][k], self.F['cuts'][k + 1] if k + 1 < len(self.F['cuts']) else 1e9
             if way != 'grip' and D.s < z:
                 if D.s < a - 10:
-                    self.grip_from(a)
+                    slides.append(a)
                 else:
-                    i = max(i, min(self.P.row(min(z, self.F['bends'][k] + 60)), len(self.W) - 5))
-        v = max(np.hypot(*D.z[3:5]), 5.)
-        far = np.abs(np.array(SIDE[side]) - self.W[i]).max()
-        over(self.W, i, int(max(CROSS_S * v, CROSS_M) / 2 * max(far, .5)), SIDE[side])
-        self.side, self.woven = side, -1e9
-        self.took.append((t, D.s, side, why))
+                    i = max(i, self.P.row(min(z, self.F['bends'][k] + 60)))
+        while i < min(now + 160, len(self.W) - 40):
+            v = max(np.sqrt(min(self.free[0][i, 0] ** 2, D.z[3] ** 2 + D.z[4] ** 2 + 8 * 2 * (i - now))), 5.)
+            for longer in (1., 1.4):
+                n = 40
+                for _ in range(3):                         # how far over, and so how long
+                    to = self.line_at(SIDE[side], i + n)
+                    n = int(max(np.sqrt(5.8 * abs(to - self.line_at(self.W[i], i)) / CROSS) * v, CROSS_M) / 2 * longer)
+                if self.bend[i:i + n].any():
+                    break
+                W = self.W.copy(); over(W, i, n, SIDE[side], min(LEAVES / max(abs(to - self.line_at(self.W[i], i)), 1.), .4) if side else 0.)
+                self.knit(W, now, self.N1, self.K1)
+                q = slice(now, i + 2)
+                if self.can(self.W[i], side, i) and (self.N1[q, 0] > D.N[q, 0] - TOO_FAST).all():
+                    if slides:
+                        for a in slides:
+                            self.grip_from(a)
+                    self.W, self.side, self.woven = W, side, -1e9
+                    self.took.append((t, D.s, side, why))
+                    return True
+            if not (must or side == 0):
+                return False
+            b = np.flatnonzero(self.bend[i:i + n])
+            i = i + int(b[-1]) + 2 if len(b) else i + 4
+        return False
 
-    def next_bend(self):
+    def after_bend(self):
+        i = self.here(); q = np.flatnonzero(self.bend[i:i + int(PLANS_M / 2)])
+        if not len(q):
+            return i + 20
+        z = np.flatnonzero(self.bend[i + q[0]:] == 0)
+        return i + q[0] + int(z[0] if len(z) else 0)
+
+    def comes_to(self, you, side):
+        """he turns into the next bend: how far is he then ahead of me (m), if I take that half now? inf: no bend near enough"""
+        D, O, i = self.D, you.D, self.here()
+        q = np.flatnonzero(self.bend[i:i + int(PLANS_M / 2)])
+        if not len(q) or q[0] * 2 < O.s - D.s + 8:
+            return np.inf
+        end, lane = D.first + 2. * (i + q[0]), self.P.lanes['right' if side > 0 else 'left']
+        left = np.sqrt(min(D.mind[3], 1.))
+        j = you.here(); t = (D.first + 2 * j - O.s) / max(np.hypot(*O.z[3:5]), 3.)
+        while D.first + 2 * j < end:                      # when is he there
+            t += 2 / max(O.M[j, 0], 3.); j += 1
+        v2, s, k = D.z[3] ** 2 + D.z[4] ** 2, D.s, i
+        while t > 0 and k < len(D.M) - 2:                 # and how far do I get until then
+            cap = lane.N[k + 1, 0] ** 2 * (left ** 2 if abs(lane.N[k + 1, 2]) * lane.N[k + 1, 0] > fo.BENDS_AT else 1.)
+            v2 = min(cap, v2 + max(D.M[k + 1, 0] ** 2 - D.M[k, 0] ** 2, 0.) + (1. if v2 < D.M[k, 0] ** 2 else 0.))
+            t -= 2 / max(np.sqrt(v2), 3.); s += 2; k += 1
+        return end - s - t * np.sqrt(v2)
+
+    def reckon(self, you, his_side):
+        """which half gets them beside him before the bend, 0: neither"""
+        m, inside, _ = self.next_bend(PLANS_M)
+        if not inside:
+            return 0
+        for side, most in ((inside, INSIDE_M), (-inside, OUTSIDE_M)):
+            if side != his_side and self.comes_to(you, side) < most + (SURE_M if side == self.side else 0.):
+                return int(side)
+        return 0
+
+    def next_bend(self, far=SEES_BEND_M):
         """metres to the next bend, which side its inside is, its row"""
         i = self.here()
-        q = np.flatnonzero(self.bend[i:i + int(SEES_BEND_M / 2)])
+        q = np.flatnonzero(self.bend[i:i + int(far / 2)])
         return (2. * q[0], self.bend[i + q[0]], i + q[0]) if len(q) else (np.inf, 0, -1)
 
     def look(self, you, t):
@@ -193,7 +284,7 @@ class Fighter(Racer):
         self.saw.append((O.s, O.lat, you.side))
         if len(self.saw) > SEES_S * fo.TICK_HZ:
             self.saw.pop(0)
-        if t < 3 or O.z[30] > t:
+        if O.z[30] > t + .1:        # has spun, is being turned round
             return 0.
         his_side = self.saw[0][2] if abs(self.saw[0][1]) > .3 else 0       # which half the other one goes to
         v, u = np.hypot(*D.z[3:5]), np.hypot(*O.z[3:5])
@@ -203,32 +294,37 @@ class Fighter(Racer):
         if ds > 0:
             gap = ds - me[0] - him[1]                    # between my nose and his tail
             apart = abs(right) > LEAVES_M
-            could = D.M[self.here(), 0] - you.fast[int(D.s)]
-            self.faster += (could - self.faster) / FORGETS_S / fo.TICK_HZ
-            m, inside, _ = self.next_bend()
-            lost = you.D.mind[1] > 0
+            was = you.fast[int(D.s)] or u                 # how fast he was here; on the grid he has not been here
+            looks = t >= self.looked + RECKONS_S and gap < TRIES_S * v and D.s > self.first_bend
+            if looks:
+                self.looked = t
             if gap < 0:                                    # beside him: my half is the one he is not on
                 if self.side == 0 or not apart and self.side * right > 0:
-                    self.go(int(-np.sign(right)) or 1, 'beside', t)
+                    self.go(int(-np.sign(right)) or 1, 'beside', t, True)
             elif self.side:
-                if gap > GONE_S * v:
+                if gap > TRIES_S * v:
                     self.go(0, 'out of touch', t)
-                elif his_side == self.side and gap > .5:       # he has shut it: the other side
-                    self.go(-self.side, 'shut', t)
-            elif gap < TRIES_S * v and D.s > self.first_bend and (self.faster > FASTER or lost):
-                self.go(-his_side or (inside if m < SEES_BEND_M else int(-np.sign(right)) or 1), 'lost' if lost else 'faster', t)
+                elif looks and not self.bend[self.here()]:
+                    to = self.reckon(you, his_side if gap > .5 else 0)
+                    if to and to != self.side and self.crossed < self.here():       # shut: over to the other side, once
+                        self.crossed = self.after_bend(); self.go(to, 'the other side', t)
+                    elif to != self.side:
+                        self.rests = self.after_bend(); self.go(0, 'no use', t)
+            elif looks and self.here() > self.rests and not self.bend[self.here()]:
+                to = self.reckon(you, his_side)
+                if to:
+                    self.go(to, 'attacks', t)
             if apart and (self.side or his_side):
                 return 0.
             keep = NOSE_M + NOSE_S * v
-            back = max((keep - gap) / max(v, 5.) * LIFTS + v - you.fast[int(D.s)], 0.) if gap < 2.5 * keep else 0.
+            back = max((keep - gap) / max(v, 5.) * LIFTS + v - was, 0.) if gap < 2.5 * keep else 0.
             if v > u and (v - u) ** 2 / 2 / max(gap - .3, .1) > HARD:
                 back = max(back, MOST_HOLD)
             return min(back, MOST_HOLD)
         gap = -ds - me[1] - him[0]                       # between his nose and my tail
-        self.faster = 0.
         if gap < -REAR_WHEEL_M:                             # he is there: he gets his half
             if self.side == 0 or self.side * right > 0:
-                self.go(int(-np.sign(right)) or 1, 'leaves room', t)
+                self.go(int(-np.sign(right)) or 1, 'leaves room', t, True)
         elif gap < CLEAR_M:
             pass
         elif gap < TRIES_S * v:
@@ -237,7 +333,7 @@ class Fighter(Racer):
                 self.blocked = at + 15
                 if self.rng.random() < GUARDS[self.name] and self.side != inside:
                     self.go(int(inside), 'shuts the door', t)
-            elif self.side and m > 20 and not self.bend[self.here()]:
+            elif self.side and self.here() > self.blocked and not self.bend[self.here()]:
                 self.go(0, 'opens again', t)
         elif self.side:
             self.go(0, 'clear', t)
@@ -259,9 +355,11 @@ class Fighter(Racer):
         D.holds = self.look(other, t)
         if self.side and self.near:
             D.effort = 1.
+        elif ahead < HUNTS_S:
+            D.effort = max(D.effort, HUNTS)
         if D.s > self.woven + fo.FIT_EVERY:
             now = max(self.here() - 1, 0)
-            weave(self.free[0], self.P.lanes['right'].N, self.P.lanes['left'].N, self.free[1], self.P.lanes['right'].K, self.P.lanes['left'].K, self.W, now, self.wheelbase, D.N, D.K)
+            self.knit(self.W, now, D.N, D.K)
             w = self.W[now:now + ROWS]
             D.used[now:now + ROWS] = self.free[2][now:now + ROWS] * (1 - w.sum(1))[:, None] + self.P.lanes['right'].used[now:now + ROWS] * w[:, :1] + self.P.lanes['left'].used[now:now + ROWS] * w[:, 1:]
             self.woven, D.judged = D.s, -1e9
@@ -283,7 +381,7 @@ def chase(front, rear, Ps, seed, make=Fighter):
     while t < 400 and (A.on or B.on):
         t += 1 / fo.TICK_HZ
         for a, b in ((A, B), (B, A)):
-            if a.D.z[30] > t:
+            if a.D.z[30] > t + .5 / fo.TICK_HZ:
                 continue
             if a.on and a.D.s < a.D.first + 2 * (len(a.D.N) - 3):
                 a.step(b, t)
@@ -299,8 +397,14 @@ def chase(front, rear, Ps, seed, make=Fighter):
 
 
 def practised(name):
-    P = person.Practised(person.PEOPLE[name]['who'], worn=True, lanes=True)
+    P = person.Practised(person.PEOPLE[name]['who'], worn=True, lanes=person.LANES)
+    f = crossings_of(P.who)
+    P.crossings = np.load(f) if os.path.exists(f) else None
     return P, person.facts_of(P)
+
+
+def crossings_of(who):
+    return person.NOTES + person.WAYS[who]['grip'] + '_crossings.npy'
 
 
 def story(A, B):
@@ -318,6 +422,23 @@ def story(A, B):
     return passes, beside.sum() / fo.TICK_HZ, blows
 
 
+def why_lost(A, B):
+    """every time somebody lost their notes: metre, and what was going on"""
+    out = []
+    for x in (A, B):
+        o = x.out
+        for i in np.flatnonzero(np.diff(o[:, 27]) > 0):
+            t, s = o[i, 0], o[i, 1]
+            if s > 5085:
+                continue
+            k = [h for h in x.knocked if t - 2.5 < h[0] <= t + .05]
+            m = [c for c in x.took if t - 3. < c[0] <= t]
+            n = min(max(int(np.searchsorted(x.F['cuts'], s)) - 1, 0), len(x.todo) - 1)
+            out.append((x.name[:4], int(s), 'knock %.1f' % max(h[2] for h in k) if k else 'late %.1f' % x.todo[n][1] if abs(x.todo[n][1]) > 1.5 and s < x.F['bends'][n] + 60 else
+                        'changing lines (%s)' % m[-1][3] if m else 'beside' if x.side or o[i, -1] else 'follow-up' if o[max(i - 480, 0):i, 27].any() else x.todo[n][0]))
+    return out
+
+
 if __name__ == '__main__':
     Ps = {n: practised(n) for n in sys.argv[1:3]}
     a0 = int(sys.argv[4]) if len(sys.argv) > 4 else 0
@@ -328,7 +449,7 @@ if __name__ == '__main__':
         print('FIGHT %d line %+.2f | passes %s | beside %.1f s | knocks %s' % (seed, line[1] - line[0], passes, beside, blows), end=' ')
         for a, l in zip(pair, line):
             print('| %s %.1f s saves %s broke %s barrier %.1f' % (a.name[:4], l, [int(x) for x in a.out[1:, 1][np.diff(a.out[:, 27]) > 0]], [int(x) for x in a.broke], a.out[:, 20].max()), end=' ')
-        print(flush=True)
+        print('| lost', why_lost(*pair), flush=True)
         if len(sys.argv) > 5:
             for a in pair:
                 print('   ', a.name, ' '.join('%.0f:%+d:%s' % (m, s, w) for _, m, s, w in a.took))

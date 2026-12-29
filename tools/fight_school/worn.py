@@ -30,7 +30,7 @@ def along(G):
 
 def slower(way):
     """the old notes, driven by somebody who feels what is left, written down as they were driven"""
-    P = person.Practised(d.CAR, lanes=way in person.LANES); D = {**P.drives, **P.lanes}[way]
+    P = person.Practised(d.CAR, lanes=(way,) if way in person.LANES else ()); D = {**P.drives, **P.lanes}[way]
     G = fo.Drive(D.lap, P.road, *car()); G.N, G.K = D.N.copy(), D.K.copy()
     G.run(standing=True); N = G.M.copy()
     G.adapts, G.N = False, N                # nobody corrects anything while it is written down

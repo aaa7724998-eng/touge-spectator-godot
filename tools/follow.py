@@ -63,7 +63,7 @@ def place(z, x, y, h, s):
     t = s / 2 - i
     a = h[i] + t * (h[i + 1] - h[i])
     dx, dy = z[0] - x[i] - t * (x[i + 1] - x[i]), z[1] - y[i] - t * (y[i + 1] - y[i])
-    return s, -dx * np.sin(a) + dy * np.cos(a), z[2] - a, a, i, t
+    return s, -dx * np.sin(a) + dy * np.cos(a), (z[2] - a + np.pi) % (2 * np.pi) - np.pi, a, i, t      # whoever has turned once round is not wrong by that
 
 
 @nb.njit(cache=True)

@@ -18,9 +18,9 @@ def notes_of(who, way):
 class Practised:
     """All that was practised with one car on one road: a drive for every way, and where one can go over to another.
     worn: the car wears, and it was practised like that (fight_school/worn.py)"""
-    def __init__(self, who, road='irohazaka_dh', worn=False, lanes=False):
+    def __init__(self, who, road='irohazaka_dh', worn=False, lanes=()):
         self.who, self.worn, self.road, self.drives = who, worn, dr.Road(road, 0., 1e6), {}
-        for way in [*WAYS[who], *(LANES if lanes else ())]:
+        for way in [*WAYS[who], *lanes]:
             name = notes_of(who, way)[len(NOTES):]
             lap = pickle.load(open(NOTES + name + '.pkl', 'rb'))
             D = fo.Drive(lap, self.road, *self.car())
