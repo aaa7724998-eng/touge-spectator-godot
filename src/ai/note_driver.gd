@@ -7,6 +7,7 @@ extends RefCounted
 
 const SUBSTEPS: int = 8
 const MOST_WHEEL: float = 0.12
+const MOST_WHEEL_WORN: float = 0.35         # worn tires let the tail go further: then as much opposite lock as it takes
 const MOST_PEDAL: float = 0.5
 const SHIFT_S: float = 0.2
 const LAUNCH_RPM: float = 4500.0
@@ -149,7 +150,9 @@ func tick(delta: float) -> void:
 		pedal_more -= off * lerpf(_answers[a + 5], _answers[b + 5], t)
 	var steer_noted := lerpf(_get_row(i, 5), _get_row(next, 5), t)
 	var goes := atan2(z[RealCar.ACROSS] + car.front_m * z[RealCar.TURNING], maxf(z[RealCar.AHEAD], 3.0))
-	var want := steer_noted + clampf(wheel_more, -MOST_WHEEL, MOST_WHEEL)
+	var is_worn := minf(tires_left, brakes_left) < 1.0
+	var most_wheel := MOST_WHEEL_WORN if is_worn else MOST_WHEEL
+	var want := steer_noted + clampf(wheel_more, -most_wheel, most_wheel)
 	var steer := clampf(want, minf(goes - car.grabs_rad, steer_noted), maxf(goes + car.grabs_rad, steer_noted))
 	pedal_more = clampf(pedal_more, -MOST_PEDAL, MOST_PEDAL)
 	if (want - steer) * z[RealCar.TURNING] > 0.0:      # the nose does not take what the hands want: lift, the weight goes forward
@@ -176,7 +179,7 @@ func tick(delta: float) -> void:
 	brake *= 1.0 - clampf(locks / LETS_GO, 0.0, 1.0)
 	gas *= 1.0 - clampf(spins / LETS_GO, 0.0, 1.0)
 	var press := _press
-	if minf(tires_left, brakes_left) < 1.0 and not car.drives_front():
+	if is_worn and not car.drives_front():
 		var tail := car.get_angle()
 		var further := (tail - lerpf(_get_row(i, 1), _get_row(next, 1), t)) * (1.0 if tail > 0.0 else -1.0)
 		gas *= 1.0 - TAIL_MOST * clampf((further - TAIL_FREE) / TAIL_OFF, 0.0, 1.0)

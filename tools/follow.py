@@ -18,6 +18,7 @@ HOLDS, LETS_GO = .10, .08                     # a wheel this much slower (faster
 #                                               so much later it is up. A driver feels a wheel lock or spin
 HAND = np.array([.02, .04])                   # and how much wheel (rad at the front wheels) and pedal is worth it
 MOST = np.array([.12, .5])                    # more than this they never add
+MOST_WORN = .35                               # worn tires let the tail go further: then as much opposite lock as it takes
 # 'hands' of a car, last but one (test_car.numbers; .10 for an AE86): rad between the front wheels and the way they go: there they hold best, and turning the wheel further
 #                                               only makes them push
 SHIFT_S = .2     # the gears go by the car's own revs (test_car.numbers, 'hands': 7000 7800 7000 for an AE86): up when the notes say so and the engine turns this fast; up whatever
@@ -102,7 +103,7 @@ def fit(N, M, i0, g, b, brake_g):
 
 
 @nb.njit(cache=True)
-def hands(z, s, lat, xi, N, K, first, du, p, J=NOBODY):
+def hands(z, s, lat, xi, N, K, first, du, p, J=NOBODY, most=MOST[0]):
     """What hands and feet do now. N: rows of the notes (speed angle turning place direction steer gas brake hand gear,
     the slowest front wheel, the slowest and the fastest rear wheel against the car), K: the corrections.
     J: what this driver misjudges here (person.py), a row like the notes: metres too late with the feet, m/s and metres right they take themselves for,
@@ -124,7 +125,8 @@ def hands(z, s, lat, xi, N, K, first, du, p, J=NOBODY):
     for a in range(2):
         for b in range(5):
             more[a] -= k[a, b] * e[b]
-        more[a] = min(max(more[a], -MOST[a]), MOST[a])
+        far = most if a == 0 else MOST[1]
+        more[a] = min(max(more[a], -far), far)
     # The wheel first. Further than where the front wheels hold best it only makes them push
     goes = np.arctan2(z[4] + p[41] * z[5], max(z[3], 3.0))
     want = n[5] + more[0]
@@ -191,9 +193,10 @@ def tick(z, car, road, slope, N, K, first, s, du, row, ones, launched=True, fini
     p, g, c = car
     x, y, h = road
     s, lat, xi, a, i, t = place(z, x, y, h, s)
-    do, gear, n = hands(z, s, lat, xi, N, K, first, du, p, J)
+    worn = min(mind[5], mind[6]) < 1
+    do, gear, n = hands(z, s, lat, xi, N, K, first, du, p, J, MOST_WORN if worn else MOST[0])
     press = mind[4]
-    if min(mind[5], mind[6]) < 1 and p[36] == 0:      # worn: the foot feels the tail go further than it should, and lifts. Not with driven front wheels: gas pulls that car straight
+    if worn and p[36] == 0:      # worn: the foot feels the tail go further than it should, and lifts. Not with driven front wheels: gas pulls that car straight
         out = np.arctan2(z[4], z[3])
         do[1] *= 1 - TAIL_MOST * min(max(((out - n[1]) * (1 if out > 0 else -1) - TAIL_FREE) / TAIL_OFF, 0.0), 1.0)
     if mind[0] > 0 and launched and s < finish:
