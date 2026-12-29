@@ -134,6 +134,16 @@ func stand(at: Vector2 = Vector2.ZERO, heading: float = 0.0) -> void:
 		z[DISC + i] = DISC_COLD
 
 
+## Another road than dry asphalt: snow holds less.
+func drive_on(share: float) -> void:
+	_p[7] *= share
+
+
+## What the engine gives in this gear against what somebody may put on the road, m/s2: the share of the gas for it
+func get_gas_for(mps2: float) -> float:
+	return mps2 * _p[29] * _p[0] / (0.9 * _p[23] * gears[int(z[GEAR])] * _p[26])
+
+
 ## Does this one wear at all? The cars that drive a way alone do not.
 func wears() -> bool:
 	return _p[47] > 0.0 or _p[48] > 0.0

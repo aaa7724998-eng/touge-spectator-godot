@@ -45,7 +45,6 @@ const SLIDE_WHEELSPIN: float = 0.28        # spinning wheels keep the revs up
 const WORN_WARNING: float = 0.75
 const HOT_DISC: float = 600.0          # degrees, the new car: full bar
 const TELLS_EVERY_S: float = 5.0       # of one driver the spectators hear about a move no more often than this
-const STYLE_OF_WAY: Dictionary = {"grip": "STYLE_GRIP", "fast": "STYLE_DRIFT", "hold": "STYLE_DRIFT", "four": "STYLE_FOUR_WHEEL", "power": "STYLE_THROTTLE"}
 const LOAD_TRANSFER_LAG: float = 9.0        # the body takes a moment to lean
 const YAW_INERTIA_PER_KG: float = 1.55      # solid box, m*(w²+l²)/12
 const BODY_HALF_WIDTH: float = 0.82
@@ -132,9 +131,7 @@ var last_wall_impact_mps: float = 0.0
 var is_touching_wall: bool = false
 var _wall_cooldown: float = 0.0
 var _spark_particles: GPUParticles3D = null
-var _person_rng: RandomNumberGenerator = null
-var _person_id: StringName = &""
-var nerves: RoadNerves = null              # new physics, with somebody else on the road
+var racer: RaceDriver = null               # in a race: note_driver, with everything about the other car
 var rival: TougeVehicle = null
 var duel: RoadDuel = null                  # both of them, driven together
 var _tells: bool = false                   # in a race the spectators are told what happens
@@ -157,7 +154,7 @@ func setup(slot: int, driver: DriverProfile, spec: VehicleSpec, query: TrackQuer
 	wear_multiplier = wear_mult
 
 	note_driver = null
-	nerves = null
+	racer = null
 	rival = null
 	duel = null
 	_tells = false
@@ -674,19 +671,17 @@ func _physics_process(delta: float) -> void:
 
 
 ## From now on the new physics drives this car, by these notes. Until setup() is called again.
-## With `ways` it is somebody who chooses among them, bend by bend, and never drives twice the same.
-func become_real(notes: RoadNotes, ways: PractisedWays = null, person_id: StringName = &"") -> void:
-	var person: RoadPerson = null
-	if ways != null:
-		person = RoadPerson.new(ways)
-		person.make_plan(person_id, _get_person_rng())
-	_person_id = person_id
+func become_real(notes: RoadNotes) -> void:
 	if not notes.shown.is_empty():
-		note_driver = ReplayDriver.new(notes, track_query)
+		_take_wheel(ReplayDriver.new(notes, track_query))
 	elif not notes.slides.is_empty():
-		note_driver = EyeDriver.new(notes, track_query)
+		_take_wheel(EyeDriver.new(notes, track_query))
 	else:
-		note_driver = NoteDriver.new(notes, track_query, person)
+		_take_wheel(NoteDriver.new(notes, track_query))
+
+
+func _take_wheel(driver: NoteDriver) -> void:
+	note_driver = driver
 	place_on_track(note_driver.at_m, note_driver.lat_m)
 	gravity_scale = 0.0
 	collision_layer = 0          # its barrier is NoteDriver's, and there is nobody else on the road
@@ -697,35 +692,27 @@ func become_real(notes: RoadNotes, ways: PractisedWays = null, person_id: String
 	restart_real()
 
 
-## Somebody else is on the road: from now on that weighs on them. ahead_m: how far in front on the grid.
-func become_rival_of(other: TougeVehicle, ahead_m: float) -> void:
-	rival = other
-	nerves = RoadNerves.new(note_driver, _person_id, _get_person_rng())
-	line_up_real(ahead_m)
-	if other.nerves != null:
-		duel = RoadDuel.new(nerves, other.nerves)
-		other.duel = duel
-
-
-## A race with the new physics. Everything in it follows from the seed (< 0: another race every time).
-func race_really(other: TougeVehicle, mine: PractisedWays, theirs: PractisedWays, seed_value: int) -> void:
-	var cars: Array[TougeVehicle] = [self, other]
+## A race: each of the two drives by what they have learned about this road. Everything in it follows from the seed (< 0: another race every time).
+func race_really(others: TougeVehicle, skill: RoadSkill, seed_value: int) -> void:
+	var cars: Array[TougeVehicle] = [self, others]
 	for i in range(2):
-		cars[i]._person_rng = RandomNumberGenerator.new()
+		var rng := RandomNumberGenerator.new()
 		if seed_value >= 0:
-			cars[i]._person_rng.seed = seed_value * 31 + 1 + i
+			rng.seed = seed_value * 31 + 1 + i
 		else:
-			cars[i]._person_rng.randomize()
-		var ways := mine if i == 0 else theirs
-		cars[i].become_real(ways.notes[0], ways, cars[i].driver_profile.driver_id)
-		cars[i]._tells = true
-	become_rival_of(other, RoadNerves.AHEAD_M)
-	other.become_rival_of(self, 0.0)
+			rng.randomize()
+		var car := cars[i]
+		car.racer = RaceDriver.new(car.driver_profile, load("res://resources/cars/%s.tres" % car.vehicle_spec.vehicle_id) as CarNumbers, skill, car.track_query, rng)
+		car._take_wheel(car.racer)
+		car.rival = cars[1 - i]
+		car._tells = true
+	duel = RoadDuel.new(racer, others.racer)
+	others.duel = duel
 
 
 ## On the grid. side: which half of the road when they stand side by side, else 0
 func line_up_real(ahead_m: float, side: int = 0) -> void:
-	nerves.stand(ahead_m, side)
+	racer.line_up(ahead_m, side)
 	_told_s = -9.0
 	_told_moves = 0
 	_was_on_their_own = false
@@ -736,19 +723,7 @@ func line_up_real(ahead_m: float, side: int = 0) -> void:
 	reset_physics_interpolation()
 
 
-func _get_person_rng() -> RandomNumberGenerator:
-	if _person_rng == null:
-		_person_rng = RandomNumberGenerator.new()
-		if WorldSim.persistence_enabled:       # tests and films always see the same drive
-			_person_rng.randomize()
-		else:
-			_person_rng.seed = 11
-	return _person_rng
-
-
 func restart_real() -> void:
-	if note_driver.person != null and note_driver.launched:     # another drive, other choices
-		note_driver.person.make_plan(_person_id, _get_person_rng())
 	note_driver.stand()
 	place_on_track(note_driver.at_m, note_driver.lat_m)
 	global_transform = _get_real_place()
@@ -820,7 +795,7 @@ func _follow_real_car(delta: float) -> void:
 		_wall_cooldown = 0.8
 		if _tells and note_driver.wall_mps > 2.0:
 			_say(&"wall_hit", "MOVE_WALL_HIT", car.z[RealCar.TIME], 1.0)
-	if nerves != null:
+	if racer != null:
 		_tell_race()
 	_update_visuals(delta, forward_speed_mps, 0.0)
 	_show_real_body(delta)
@@ -829,7 +804,7 @@ func _follow_real_car(delta: float) -> void:
 ## What the race around it wants to know about the new car: tires, brakes, nerves, and what is worth telling.
 func _tell_race() -> void:
 	var car := note_driver.car
-	pressure = nerves.level
+	pressure = racer.level
 	if car.wears():
 		tires.front_wear = clampf((1.0 - (car.tire_left(0) + car.tire_left(1)) / 2.0) / RealCar.WEARS_MOST, 0.0, 1.0)
 		tires.rear_wear = clampf((1.0 - (car.tire_left(2) + car.tire_left(3)) / 2.0) / RealCar.WEARS_MOST, 0.0, 1.0)
@@ -840,20 +815,19 @@ func _tell_race() -> void:
 		_faded = true
 		EventBus.thermal_warning.emit(slot_index, "WARN_BRAKE_FADE")
 	var now := car.z[RealCar.TIME]
-	var bend := note_driver.person.get_bend_at(note_driver.at_m)
 	var lost := note_driver.is_on_their_own and not _was_on_their_own
 	_was_on_their_own = note_driver.is_on_their_own
-	if nerves.breaks_at.size() > _was_broken and lost:
-		_was_broken = nerves.breaks_at.size()
+	if racer.broken > _was_broken and lost:
+		_was_broken = racer.broken
 		_say(&"cracked", "MOVE_CRACKED", now, 0.0)
-	elif lost and bend != null and bend.late_m > 1.5:
+	elif lost and racer.late_m > 1.5:
 		_say(&"understeer", "MOVE_UNDERSTEER", now, 2.0)
-	if nerves.fight == null or nerves.fight.moves == _told_moves:
+	if racer.moves == _told_moves:
 		return
-	_told_moves = nerves.fight.moves
-	match nerves.fight.why:
+	_told_moves = racer.moves
+	match racer.why:
 		"attacks", "the other side", "beside":
-			if nerves.fight.is_inside():
+			if racer.is_inside():
 				_say(&"inside_pass", "MOVE_INSIDE_PASS", now, TELLS_EVERY_S)
 			else:
 				_say(&"outside_pass", "MOVE_OUTSIDE_PASS", now, TELLS_EVERY_S)
@@ -869,11 +843,12 @@ func _say(id: StringName, key: String, now: float, every_s: float) -> void:
 
 ## How this one drives right now, for the card in the race.
 func get_style_key() -> String:
-	var words := nerves.fight.get_words(rival.nerves) if nerves != null and nerves.fight != null and rival.nerves != null else ""
+	if racer == null:
+		return "STYLE_GRIP"
+	var words := racer.get_words()
 	if words != "":
 		return words
-	var bend := note_driver.person.get_bend_at(note_driver.at_m) if note_driver.person != null else null
-	return STYLE_OF_WAY[note_driver.person.known.names[bend.way]] if bend != null else "STYLE_GRIP"
+	return "STYLE_FOUR_WHEEL" if racer.is_sliding() else "STYLE_GRIP"
 
 
 ## Every wheel turns as fast as it really does and stays on the road while the body nods and leans above it.

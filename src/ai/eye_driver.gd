@@ -9,6 +9,8 @@ extends NoteDriver
 const SLIDE: int = 18            # numbers for each bend, RoadNotes.slides: from, to, side | speed (already in the rows), turn in so many m before,
 #                                  trail braking, over so many m, swing the other way, over so many m, slip of the rear tires, gas, foot, back, hands,
 #                                  front, quick (m), loose, deep (m)
+const NO_SLIDE: PackedFloat32Array = [1e9, 1e9, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0]
+const SCARED: float = 0.15       # rad the rear tires slip: from there somebody who grips begins to catch the car
 const SEES_S: float = 0.12
 const CALM_S: float = 0.50
 const GRAVITY: float = 9.81
@@ -16,6 +18,9 @@ const WHEEL_RATE: float = 0.8    # rad/s at the front wheels (body.py)
 
 var late_m: float = 0.0          # a mistake: hands and feet are so many metres late
 var foot_steers: float = 0.0     # 1: the front tires are used up and the right foot steers, 0: the hands do
+var catches: bool = false        # catches a tail that comes out against their will. Not in the laps of the test drive: they were practised without
+var may_slide: bool = true       # false: somebody is beside them, there is room for one car only
+var holds: float = 1.0           # how good road and rubber are against dry asphalt and new tires
 var _slides: PackedFloat32Array
 var _which: int = -1
 var _slid: float = 0.0
@@ -42,6 +47,15 @@ func _at(m: float, column: int) -> float:
 	return lerpf(_rows[i], _rows[i + RoadNotes.ROW], f - int(f))
 
 
+func _gear_at(s: float) -> int:
+	return int(_rows[mini(int((s - notes.first_m) / RoadNotes.STEP_M) + 1, _rows.size() / RoadNotes.ROW - 1) * RoadNotes.ROW + 9])
+
+
+## How far down the foot may go here, when the bend leaves `left` of the grip
+func _most_gas(_s: float, left: float) -> float:
+	return maxf(1.15 * left, 0.15) if not car.drives_front() else 1.0
+
+
 func tick(delta: float) -> void:
 	var z := car.z
 	var s := at_m
@@ -55,7 +69,7 @@ func tick(delta: float) -> void:
 	if j != _which:
 		_which = j
 		_slid = 0.0
-	var b := _slides.slice(j * SLIDE, (j + 1) * SLIDE)
+	var b := _slides.slice(j * SLIDE, (j + 1) * SLIDE) if not _slides.is_empty() else NO_SLIDE
 	var x := b[0]
 	var y := b[1]
 	var side := b[2]
@@ -71,9 +85,9 @@ func tick(delta: float) -> void:
 	var off := lat_m - _at(s, 3)
 	var way := direction_rad + beta - _at(s, 4)
 	var bend := _at(s + SEES_S * v, 2) - off / (far * far) - way / far * 1.6
-	var asks := bend * v * v / (GRAVITY * 0.95)
+	var asks := bend * v * v / (GRAVITY * 0.95 * holds)
 	var nose := atan2(z[RealCar.ACROSS] + car.front_m * z[RealCar.TURNING], maxf(z[RealCar.AHEAD], 1.0))
-	var inside := turn_at <= f and f < y + 25.0
+	var inside := may_slide and turn_at <= f and f < y + 25.0
 	# how far out the tail should be: comes in as the car turns, goes home at the end
 	var want_tail := 0.0
 	if inside:
@@ -90,21 +104,24 @@ func tick(delta: float) -> void:
 		phi = phi * (1.0 - fresh) + fresh * side * b[14] * car.grabs_rad
 		most *= b[14]
 	phi = clampf(phi, -most, most)
-	if turn_at - swing_m <= f and f < turn_at:
+	if may_slide and turn_at - swing_m <= f and f < turn_at:
 		phi = phi * (1.0 - swing) - side * swing * car.grabs_rad * sin(PI * (f - turn_at + swing_m) / swing_m)
+	# nobody meant the tail to come out: hands off the bend, foot off the brake
+	var scared := clampf((absf(tail_out) - SCARED) / 0.12, 0.0, 1.0) if catches and want_tail == 0.0 else 0.0
+	phi *= 1.0 - scared
 	var turns := WHEEL_RATE * delta
 	var steer := minf(minf(maxf(maxf(nose + phi, _steer - turns), -FULL_LOCK), _steer + turns), FULL_LOCK)
 	# later on the brake than the bend asks for: that speed is braked off inside it
-	var m := f - b[17] * clampf((x + 5.0 - f) / 5.0, 0.0, 1.0) if f > x - 90.0 and f < y else f
-	planned_mps = _at(m, 0)
+	var m := f - b[17] * clampf((x + 5.0 - f) / 5.0, 0.0, 1.0) if may_slide and f > x - 90.0 and f < y else f
+	planned_mps = maxf(_at(m, 0) - holds_mps, 0.0)
 	var ahead := maxf(0.10 * v, 2.0)
-	var soon := _at(m + ahead, 0)
+	var soon := maxf(_at(m + ahead, 0) - holds_mps, 0.0)
 	var acc := (soon * soon - planned_mps * planned_mps) / 2.0 / ahead + 2.5 * (planned_mps - v)
 	var left := sqrt(maxf(1.0 - pow(minf(absf(asks), 1.0), 2.0), 0.06))
 	var fastest := maxf(maxf(z[RealCar.WHEEL], z[RealCar.WHEEL + 1]), maxf(z[RealCar.WHEEL + 2], z[RealCar.WHEEL + 3])) / v - 1.0
 	var slowest := minf(minf(z[RealCar.WHEEL], z[RealCar.WHEEL + 1]), minf(z[RealCar.WHEEL + 2], z[RealCar.WHEEL + 3])) / v - 1.0
 	var gas := clampf(0.25 + acc / 4.0, 0.0, 1.0) if acc > -0.4 else 0.0
-	var brake := minf(-acc / 9.5, 1.0) if acc <= -0.4 else 0.0
+	var brake := minf(-acc / 9.5 / brakes_left, 1.0) if acc <= -0.4 else 0.0
 	if inside:
 		# once the weight has brought the tail out the angle takes over from the brake: a foot still on it keeps the front tires busy
 		var stays := 1.0
@@ -123,14 +140,16 @@ func tick(delta: float) -> void:
 			var came := _slid >= 1.0 or f > (x + y) / 2.0                # not before the weight has done it
 			var grabs := 1.0 - clampf((rear - b[16]) / 0.8, 0.0, 1.0)        # a rear tire past its best holds less: the foot feels it
 			gas = foot_steers * holds * grabs + (1.0 - foot_steers) * maxf(gas, 0.35 if want_tail > 0.0 else 0.0) * eases * grabs if came else 0.0
-	elif not car.drives_front():
-		gas = minf(gas, maxf(1.15 * left, 0.15))
+	else:
+		gas = minf(gas, _most_gas(s, left))
+	brake *= 1.0 - 0.8 * scared
 	if want_tail == 0.0:
+		gas *= 1.0 - 0.7 * scared
 		gas *= 1.0 - clampf((fastest - HOLDS) / LETS_GO, 0.0, 1.0)
 	brake *= 1.0 - clampf((-slowest - HOLDS) / LETS_GO, 0.0, 1.0)
 	if not launched:           # off the line: the foot holds the wheels just loose
 		steer = clampf((_at(s, 3) - lat_m) * 0.1 - direction_rad, -0.2, 0.2)
-		gas = clampf(1.0 - (maxf(z[RealCar.WHEEL + 2], z[RealCar.WHEEL + 3]) - v - LAUNCH_SLIP) * 0.4, 0.25, 1.0)
+		gas = clampf(1.0 - (car.get_fastest_driven_mps() - v - LAUNCH_SLIP) * 0.4, 0.25, 1.0)
 		_gas = gas
 		brake = 0.0
 	if at_m > finish_m:
@@ -145,8 +164,8 @@ func tick(delta: float) -> void:
 	_brake = brake
 	if z[RealCar.SLIPS] == 0.0 and z[RealCar.NO_DRIVE] <= 0.0:
 		var now := int(z[RealCar.GEAR])
-		var revs := (z[RealCar.WHEEL + 2] + z[RealCar.WHEEL + 3]) / 2.0 * car.get_rpm_per_mps()
-		var gear := int(_rows[mini(int((s - notes.first_m) / RoadNotes.STEP_M) + 1, _rows.size() / RoadNotes.ROW - 1) * RoadNotes.ROW + 9])
+		var revs := car.get_driven_mps() * car.get_rpm_per_mps()
+		var gear := _gear_at(s)
 		if now < car.gears.size() - 1 and gas > 0.3 and ((gear > now and revs * car.gears[now] > car.up_from_rpm) or revs * car.gears[now] > car.up_at_rpm):
 			z[RealCar.GEAR] = now + 1
 			z[RealCar.NO_DRIVE] = SHIFT_S

@@ -21,6 +21,7 @@ MEAN = np.array([.98, 4., .80, 18., .05, 9., .17, .35, 3., 6., 1., 1.1, 3., 1.4,
 WIDE = np.array([.06, 4., .15, 6., .10, 2.5, .03, .15, 1.2, 6., .7, .12, 3., .15, 4.])
 LEAST = np.array([.55, -4., .3, 6., 0., 5., .12, .0, 2., -12., 0., .8, 0., 1.05, 0.])
 MOST = np.array([1.5, 28., 1.2, 40., 1.3, 16., .30, 1., 9., 25., 5., 1.5, 16., 2., 18.])
+SCARED = .15             # rad the rear tires slip: from there somebody who grips begins to catch the car
 CUP = np.sqrt(9.81 * 1.84 / .035), .06          # how water swings in a paper cup 7 cm wide (first mode of a round cup), and how fast it calms down
 
 
@@ -39,10 +40,17 @@ def water(ahead, side, dt=1 / 120):
 
 
 @nb.njit(cache=True)
+def fastest_driven(z, to_fore):
+    front, rear = max(z[6], z[7]), max(z[8], z[9])
+    return rear if to_fore == 0 else front if to_fore == 1 else max(front, rear)
+
+
+@nb.njit(cache=True)
 def go(z, s, was, launched, end, car, road, slope, width, L, Bs, late, box):
     """until END. Bs: the slides, one row each: from, to, side of the bend and the habits. -> rows of time, metre, speed, tail out, off, steer, gas, brake, front, rear, barrier, g ahead, g sideways, who steers (1 foot, 0 hands), place"""
     p, g, c = car
-    out, n, row, ones = np.zeros((int(end * 6) + 9000, 15)), 0, np.zeros(31), np.ones(4)
+    slick = L[0, 5] if L.shape[1] > 5 else 1.                      # how good the road is: snow
+    out, n, row, ones = np.zeros((int(end * 6) + 9000, 15)), 0, np.zeros(31), np.ones(4) * slick
     which, slid, was_gas, was_brake = -1, 0., 0., 0.              # slid: how far the weight alone has brought the tail
     z[27] = 0.
     while s < end and n < len(out):
@@ -64,7 +72,7 @@ def go(z, s, was, launched, end, car, road, slope, width, L, Bs, late, box):
         f, far = s - late, max(eye.CALM_S * v, 5.)
         off, way = lat - at(L, s, 0), xi + beta - at(L, s, 1)
         bend = at(L, s + eye.SEES_S * v, 2) - off / far ** 2 - way / far * 1.6
-        asks = bend * v * v / (G * .95 * ROAD_GRIP)
+        asks = bend * v * v / (G * .95 * ROAD_GRIP * slick)
         nose = np.arctan2(z[4] + p[41] * z[5], max(z[3], 1.))
         inside = turn_at <= f < y + 25
         # how far out the tail should be: comes in as the car turns, further if it runs wide, goes home at the end
@@ -85,6 +93,9 @@ def go(z, s, was, launched, end, car, road, slope, width, L, Bs, late, box):
         if turn_at - swing_m <= f < turn_at:
             q = (f - turn_at + swing_m) / swing_m
             phi = phi * (1 - swing) - side * swing * p[45] * np.sin(np.pi * q)
+        # nobody meant the tail to come out: hands off the bend, foot off the brake
+        scared = min(max((abs(tail_out) - SCARED) / .12, 0.), 1.) if want_tail == 0. and L.shape[1] > 5 else 0.
+        phi *= 1 - scared
         steer = min(max(nose + phi, was - body.WHEEL_RATE / 120, -body.FULL_LOCK), was + body.WHEEL_RATE / 120, body.FULL_LOCK)
         m = f - deep_m * min(max((x + 5 - f) / 5., 0.), 1.) if f > x - 90 and f < y else f
         want, soon = at(L, m, 3), at(L, m + max(.10 * v, 2.), 3)
@@ -111,21 +122,25 @@ def go(z, s, was, launched, end, car, road, slope, width, L, Bs, late, box):
                 rub = (row[18] + row[19]) / 2
                 away_ *= 1 - min(max((rub - loose) / .8, 0.), 1.)       # a rear tire past its best holds less: the foot feels it
                 gas = 0. if not came else used * holds * (1 - min(max((rub - loose) / .8, 0.), 1.)) + (1 - used) * max(gas, .35 if want_tail > 0 else 0.) * away_
+        elif L.shape[1] > 6:              # the foot knows how much of the engine the driven wheels can hold here, beside what the bend takes
+            gas = min(gas, max(1.15 * slick * left * at(L, s, 6) * p[29] * p[0] / (.9 * p[23] * g[int(z[28])] * p[26]), .10))
         elif p[36] == 0:
             gas = min(gas, max(1.15 * left, .15))
+        brake *= 1 - .8 * scared
         if want_tail == 0.:
+            gas *= 1 - .7 * scared
             gas *= 1 - min(max((w.max() - fo.HOLDS) / fo.LETS_GO, 0.), 1.)
         brake *= 1 - min(max((-w.min() - fo.HOLDS) / fo.LETS_GO, 0.), 1.)
         if not launched:            # off the line: the foot holds the wheels just loose
             steer = min(max((at(L, s, 0) - lat) * .1 - xi, -.2), .2)
-            gas = was_gas = min(max(1 - (max(z[8], z[9]) - v - fo.LAUNCH_SLIP) * .4, .25), 1.); brake = 0.
+            gas = was_gas = min(max(1 - (fastest_driven(z, p[52]) - v - fo.LAUNCH_SLIP) * .4, .25), 1.); brake = 0.
         # a foot moves, it does not jump
         gas = min(max(gas, was_gas - .06, 0.), was_gas + .05, 1.)
         brake = min(max(brake, was_brake - .06, 0.), was_brake + .08, 1.)
         was, was_gas, was_brake = steer, gas, brake
         do = np.array([steer, gas, brake, 0., 0., 2.])
         if z[33] == 0 and z[29] <= 0:
-            rpm, now = (z[8] + z[9]) / 2 * 60 / (2 * np.pi * p[29]) * p[26], int(z[28])
+            rpm, now = tc.driven(z, p[52]) * 60 / (2 * np.pi * p[29]) * p[26], int(z[28])
             gear = int(L[min(int(s / 2) + 1, len(L) - 1), 4])
             if now < len(g) - 1 and gas > .3 and (gear > now and rpm * g[now] > p[42] or rpm * g[now] > p[43]):
                 z[28], z[29] = now + 1, fo.SHIFT_S
@@ -140,7 +155,7 @@ def go(z, s, was, launched, end, car, road, slope, width, L, Bs, late, box):
         o[0], o[1], o[2], o[3], o[4], o[5], o[6], o[7] = z[30], s, v, -side * beta, off, steer, gas, brake
         o[8], o[9], o[10], o[11], o[12], o[13], o[14] = (row[16] + row[17]) / 2, (row[18] + row[19]) / 2, deep, z[22], z[23], used, lat
         launched = launched or v > 6
-        if launched and v < 2.5 or abs(beta) > 1.3 or deep > .6 or not v < 200:
+        if launched and v < 2.5 or launched and abs(beta) > 1.3 or deep > .6 or not v < 200:
             break
     return out[:n], s, was
 

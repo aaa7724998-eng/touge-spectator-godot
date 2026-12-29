@@ -7,27 +7,14 @@ const TEST_DRIVES: Array[Array] = [
 	["res://resources/notes/irohazaka_dh_ae86_way_fast.tres", "TEST_DRIVE_WAY_DRIFT", "AE86"],
 	["res://resources/notes/irohazaka_dh_ae86_way_hold.tres", "TEST_DRIVE_WAY_HOLD", "AE86"],
 	["res://resources/notes/irohazaka_dh_ae86_way_four.tres", "TEST_DRIVE_WAY_FOUR", "AE86"],
-	["res://resources/notes/irohazaka_dh_ae86_ways.tres", "TEST_DRIVE_WAY_FUJIWARA", "AE86", &"fujiwara"],
 	["res://resources/notes/irohazaka_dh_r32.tres", "TEST_DRIVE_WAY_GRIP", "GT-R"],
 	["res://resources/notes/irohazaka_dh_r32_way_power.tres", "TEST_DRIVE_WAY_POWER", "GT-R"],
-	["res://resources/notes/irohazaka_dh_r32_ways.tres", "TEST_DRIVE_WAY_NAKAZATO", "GT-R", &"nakazato"],
-	# two of them: who is in front, and behind them
-	["res://resources/notes/irohazaka_dh_ae86_ways.tres", "TEST_DRIVE_WAY_N_CHASES_F", "TEST_DRIVE_BOTH", &"fujiwara", "res://resources/notes/irohazaka_dh_r32_ways.tres", &"nakazato"],
-	["res://resources/notes/irohazaka_dh_r32_ways.tres", "TEST_DRIVE_WAY_F_CHASES_N", "TEST_DRIVE_BOTH", &"nakazato", "res://resources/notes/irohazaka_dh_ae86_ways.tres", &"fujiwara"],
 	# no notes: a line and a way to drive (EyeDriver)
 	["res://resources/notes/irohazaka_dh_ae86_eye_four.tres", "TEST_DRIVE_WAY_EYE_FOUR", "TEST_DRIVE_BY_EYE"],
 	# the fastest four-wheel drift there is, by mathematics: as it was reckoned out, and really driven
 	["res://resources/notes/irohazaka_dh_ae86_limit_shown.tres", "TEST_DRIVE_WAY_LIMIT_SHOWN", "TEST_DRIVE_LIMIT"],
 	["res://resources/notes/irohazaka_dh_ae86_limit_real.tres", "TEST_DRIVE_WAY_LIMIT_DRIVEN", "TEST_DRIVE_LIMIT"],
 ]
-
-## Races with the new physics: road, direction, who against whom with which notes. Everything else still has the old one.
-const REAL_RACES: Dictionary = {
-	[&"irohazaka", RaceRule.Direction.DOWNHILL]: {
-		&"fujiwara": "res://resources/notes/irohazaka_dh_ae86_ways.tres",
-		&"nakazato": "res://resources/notes/irohazaka_dh_r32_ways.tres",
-	},
-}
 
 var track_builder: TougeTrackBuilder = null
 var track_query: TrackQueryService = null
@@ -284,12 +271,9 @@ func start_race(
 	brain_a.set_match_context(tension, can_stalk)
 	brain_b.set_match_context(tension, can_stalk)
 
-	var real := is_real_race(driver_a, driver_b, rule)
-	if real:
-		var notes: Dictionary = REAL_RACES[[rule.track.track_id, rule.direction]]
-		vehicle_a.race_really(vehicle_b, load(notes[driver_a.driver_id]) as PractisedWays, load(notes[driver_b.driver_id]) as PractisedWays, seed_value)
+	vehicle_a.race_really(vehicle_b, get_skill(WorldSim.track_data.track_id, rule.direction), seed_value)
 	for brain: AIDriverBrain in [brain_a, brain_b]:
-		brain.process_mode = Node.PROCESS_MODE_DISABLED if real else Node.PROCESS_MODE_INHERIT
+		brain.process_mode = Node.PROCESS_MODE_DISABLED
 
 	var all_smoke: Array[GPUParticles3D] = []
 	all_smoke.append_array(vehicle_a.get_smoke_particles())
@@ -309,15 +293,13 @@ func start_race(
 	EventBus.race_started.emit(rule, WorldSim.track_data, driver_a, driver_b)
 
 
-static func is_real_race(driver_a: DriverProfile, driver_b: DriverProfile, rule: RaceRule) -> bool:
-	var notes: Dictionary = REAL_RACES.get([rule.track.track_id if rule.track != null else &"", rule.direction], {})
-	return driver_a != driver_b and notes.has(driver_a.driver_id) and notes.has(driver_b.driver_id)
+static func get_skill(track_id: StringName, direction: RaceRule.Direction) -> RoadSkill:
+	return load("res://resources/skill/%s_%s.res" % [track_id, "dh" if direction == RaceRule.Direction.DOWNHILL else "uh"]) as RoadSkill
 
 
 ## The new physics, one car alone: Takumi's AE86 by the notes of this road. No race, no rules, nothing is remembered.
-func start_test_drive(notes_path: String, person_id: StringName = &"", behind_path: String = "", behind_id: StringName = &"") -> void:
-	var ways := load(notes_path) as PractisedWays       # a person who chooses among them, or the notes of one way
-	var notes := ways.notes[0] if ways != null else load(notes_path) as RoadNotes
+func start_test_drive(notes_path: String) -> void:
+	var notes := load(notes_path) as RoadNotes
 	var driver := _get_owner_of(notes.vehicle_id)
 	rule_controller.abort_match()
 	SimClock.reset_immediate()
@@ -326,24 +308,15 @@ func start_test_drive(notes_path: String, person_id: StringName = &"", behind_pa
 	var spec := WorldSim.get_vehicle_by_id(notes.vehicle_id)
 	vehicle_a.setup(0, driver, spec, track_query)
 	vehicle_b.setup(1, driver, spec, track_query)
-	vehicle_a.become_real(notes, ways, person_id)
+	vehicle_a.become_real(notes)
 	vehicle_a.race_frozen = false
 	vehicle_b.race_frozen = false
-	var is_pair := behind_path != ""
-	vehicle_b.visible = is_pair
-	vehicle_b.freeze = not is_pair
-	vehicle_b.process_mode = Node.PROCESS_MODE_INHERIT if is_pair else Node.PROCESS_MODE_DISABLED
-	if is_pair:
-		var theirs := load(behind_path) as PractisedWays
-		vehicle_b.setup(1, _get_owner_of(theirs.notes[0].vehicle_id), WorldSim.get_vehicle_by_id(theirs.notes[0].vehicle_id), track_query)
-		vehicle_b.become_real(theirs.notes[0], theirs, behind_id)
-		vehicle_b.race_frozen = false
-		vehicle_a.become_rival_of(vehicle_b, RoadNerves.AHEAD_M)
-		vehicle_b.become_rival_of(vehicle_a, 0.0)
-	else:      # needed by nobody here: out of sight and hearing, asleep
-		vehicle_b.global_position = Vector3(0.0, -3000.0, 0.0)
+	vehicle_b.visible = false       # needed by nobody here: out of sight and hearing, asleep
+	vehicle_b.freeze = true
+	vehicle_b.process_mode = Node.PROCESS_MODE_DISABLED
+	vehicle_b.global_position = Vector3(0.0, -3000.0, 0.0)
 	ThermalGovernor.register_stage_targets(moon_light, world_env, vehicle_a.get_smoke_particles())
-	broadcast_director.setup(active_camera, vehicle_a, vehicle_b if is_pair else vehicle_a, track_builder, track_query)
+	broadcast_director.setup(active_camera, vehicle_a, vehicle_a, track_builder, track_query)
 	broadcast_director.set_mode(BroadcastDirector.CameraMode.AUTO)
 	broadcast_director.current_shot = BroadcastDirector.CameraMode.CHASE
 	effects.setup(vehicle_a, vehicle_b, active_camera, notes.track_id)
@@ -363,11 +336,7 @@ func _get_owner_of(vehicle_id: StringName) -> DriverProfile:
 
 func _drive_way(way: int) -> void:
 	_test_way = way
-	var drive := TEST_DRIVES[way]
-	if drive.size() > 4:
-		start_test_drive(drive[0], drive[3], drive[4], drive[5])
-	else:
-		start_test_drive(drive[0], drive[3] if drive.size() > 3 else &"")
+	start_test_drive(TEST_DRIVES[way][0])
 	test_hud.show_way(way)
 
 
