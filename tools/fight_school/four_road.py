@@ -1,5 +1,5 @@
 """The whole road by eye with a real four-wheel drift wherever it is one (four_eye.py right()), grip in the other bends.
-four_road.py ROAD CAR [TRIES] [ROUNDS]: every round all bends at once, each as the car really arrives there now, some small mistakes included; then from the grid in one go. -> data/skill/ROAD_CAR_four.pkl"""
+four_road.py ROAD CAR [TRIES] [ROUNDS] [LUCK]: goes on from what is known, LUCK: other starts than last time; every round all bends at once, each as the car really arrives there now, some small mistakes included; then from the grid in one go. -> data/skill/ROAD_CAR_four.pkl"""
 import glob, multiprocessing, os, pickle, sys, time
 import numpy as np
 import four_eye as f4
@@ -59,7 +59,12 @@ def whole(F, slides, late=0., tell=True):
     return o, T, bad
 
 
-def main(name, car, tries, rounds):
+def score(F, slides):
+    all_ = [whole(F, slides, late) for late in (0., -.7, .7)]
+    return sum(w * (len(slides) - len(bad) - (30 if T > 900 else 0) - 5 * max(o[:, 10].max(), 0) - max(T - 262, 0) * (T < 900)) for w, (o, T, bad) in zip((2, 1, 1), all_)), all_[0]
+
+
+def main(name, car, tries, rounds, luck=0):
     global JOB
     t0 = time.time(); F = f4.Four(name, car); E = F.E
     E.grip[:] = pickle.load(open(f4.HERE + '%s_%s_grip.pkl' % (name, car), 'rb'))['grip']; grip = E.grip.copy()
@@ -73,6 +78,10 @@ def main(name, car, tries, rounds):
             if b['x'] in known:
                 f4.set_bend(E, b, known[b['x']])
         return [(b, known[b['x']]) for b in bends if b['x'] in known]
+    # how good a road is: slides that are right on time, with early and with late feet; getting lost costs a lot. Only a better one is kept
+    best = -1e9
+    if known:
+        slides = lay(known); best = score(F, slides)[0]
     for turn in range(rounds):
         # how the car really arrives at every bend, the bends before driven as they are driven now
         while True:
@@ -91,7 +100,7 @@ def main(name, car, tries, rounds):
             if not lost:
                 break
         lay(known); JOB = F, bends, dict(known)
-        jobs = [(n, 10 * turn + k, known.get(b['x']) if k < 2 else None, states[n], tries) for n, b in enumerate(bends) for k in ((2, 3) if turn == 0 else (0, 1) if b['x'] in known else (2, 3))]
+        jobs = [(n, 10 * (turn + luck) + k, known.get(b['x']) if k < 2 else None, states[n], tries) for n, b in enumerate(bends) for k in ((0, 1) if b['x'] in known else (2, 3))]
         with multiprocessing.get_context('fork').Pool(4) as pool:
             found = pool.map(one, jobs, chunksize=1)
         new, slow = {}, 0.
@@ -108,10 +117,12 @@ def main(name, car, tries, rounds):
         while T > 900:                                   # the last one before it was lost
             x = [b['x'] for b, h in slides if b['x'] - 40 < o[-1, 1]][-1]; known.pop(x)
             print('    %.0f m by grip' % x); slides = lay(known); o, T, bad = whole(F, slides)
-        for late in (-.7, .7):
-            whole(F, slides, late)
-        pickle.dump(dict(road=name, car=car, o=o, L=F.K.rows(), B=rows(F, slides), y=E.y, slides=slides, bad=bad, T=T), open(out, 'wb'))
+        now, (o, T, bad) = score(F, slides)
+        print('round %d scores %.1f, the best so far %.1f' % (turn + 1, now, best), flush=True)
+        if now > best:
+            best = now
+            pickle.dump(dict(road=name, car=car, o=o, L=F.K.rows(), B=rows(F, slides), y=E.y, slides=slides, bad=bad, T=T), open(out, 'wb'))
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 300, int(sys.argv[4]) if len(sys.argv) > 4 else 2)
+    main(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 300, int(sys.argv[4]) if len(sys.argv) > 4 else 2, int(sys.argv[5]) if len(sys.argv) > 5 else 0)
