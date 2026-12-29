@@ -29,8 +29,8 @@ def piece(job):
     X[3] = LANE * np.clip(LANE * X[3], 1.1, w - 1.1)
     first = X[0, 0] if a == no.GRID else X[0, 0] * .85
     X[0] *= .85; X[0, 0] = first; U[8:] *= .72; best = None
-    for n in range(5):
-        new = bl.solve(q, (X, U), gear, clutch, step=no.STEP, clear=CLEAR, start=first, tries=350, calm=1e-3, hand_brake=False, full=FULL, lane=LANE, seconds=120)
+    for n in range(7):
+        new = bl.solve(q, (X, U), gear, clutch, step=no.STEP, clear=CLEAR, start=first, tries=350 if CAR == 'ae86' else 600, calm=1e-3, hand_brake=False, full=FULL, lane=LANE, seconds=150)
         wrong = no.misfits(q, new, gear, a == no.GRID)
         print('%s %s %4.0f to %4.0f m, round %d: %s, %.2f s (free %.2f), %d m in the wrong gear | %d tries, %.0f s' % (CAR, SIDE, a, b, n, 'ok' if new['ok'] else new['why'], new['t'][-1],
               FREE['t'][j - 1] - FREE['t'][i], wrong * 2, new['tries'], time.time() - t0), flush=True)
@@ -40,9 +40,11 @@ def piece(job):
             break
         if new['ok']:
             X, U = new['X'], new['U']; gear, clutch = no.pick(q, X[0], a == no.GRID)
+        elif n % 2 == 0 and new['t'][-1] < 1.4 * (FREE['t'][j - 1] - FREE['t'][i]):       # nearly: on from there
+            X, U = new['X'], new['U']
         else:
             X, U = FREE['X'][:, i:j].copy(), FREE['U'][:, i:j].copy(); X[0] *= .6; X[0, 0] = first; U[8:] *= .36; X[3] = LANE * w / 2; X[1] = 0
-            gear, clutch = no.pick(q, FREE['X'][0, i:j] * (.93, .88, .97, .84)[min(n, 3)], a == no.GRID)      # narrower is slower: other gears
+            gear, clutch = no.pick(q, FREE['X'][0, i:j] * (.93, .88, .97, .84)[n // 2], a == no.GRID)      # narrower is slower: other gears
     out = dict(best or dict(new, wrong=wrong), at=s)
     if best:
         os.makedirs(os.path.dirname(kept), exist_ok=True); pickle.dump(out, open(kept, 'wb'))
