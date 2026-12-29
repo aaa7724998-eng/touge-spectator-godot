@@ -8,14 +8,20 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 NOTES = HERE + '/fight_school/data/notes/'
 WAYS = {'ae86': dict(grip='irohazaka_dh_0.85_1.1', fast='irohazaka_dh_way_fast', hold='irohazaka_dh_way_hold', four='irohazaka_dh_way_four'),
         'r32': dict(grip='r32_irohazaka_dh_0.8_1', power='r32_irohazaka_dh_way_power')}
+LANES = 'right', 'left'          # the whole road on one half of it (fight_school/lanes.py), beside somebody
+
+
+def notes_of(who, way):
+    return NOTES + (WAYS[who]['grip'] + '_' + way if way in LANES else WAYS[who][way])
 
 
 class Practised:
     """All that was practised with one car on one road: a drive for every way, and where one can go over to another.
     worn: the car wears, and it was practised like that (fight_school/worn.py)"""
-    def __init__(self, who, road='irohazaka_dh', worn=False):
+    def __init__(self, who, road='irohazaka_dh', worn=False, lanes=False):
         self.who, self.worn, self.road, self.drives = who, worn, dr.Road(road, 0., 1e6), {}
-        for way, name in WAYS[who].items():
+        for way in [*WAYS[who], *(LANES if lanes else ())]:
+            name = notes_of(who, way)[len(NOTES):]
             lap = pickle.load(open(NOTES + name + '.pkl', 'rb'))
             D = fo.Drive(lap, self.road, *self.car())
             if worn:
@@ -30,6 +36,7 @@ class Practised:
                     D.learn(); np.save(f, D.K)
             self.drives[way] = D
         self.first = self.drives['grip'].first
+        self.lanes = {n: self.drives.pop(n) for n in LANES if n in self.drives}
 
     def car(self):
         m, e = dr.who(self.who)

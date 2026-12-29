@@ -19,3 +19,4 @@ Thumbs.db
 __pycache__/
 tools/fight_school/data/arrive_*.pkl
 tools/fight_school/data/steady/
+tools/fight_school/data/lanes/

@@ -3,7 +3,7 @@ Grip driving only needs to be slower then (follow.fit); a slide has to be learne
 first, so with the old feet the tail goes too far. Every hairpin goes from how it was trained to the worn car a little at a time, then it is
 practised from how the car really arrives, like whole.py join.
 worn.py WAY [METRE...]  -> data/notes/ROAD_WAY_worn.npz: rows N, answers K, and row by row what is left of tires and brakes there: used
-WAY: grip fast hold four, or with CAR=r32 grip power. grip first: the others stand on it"""
+WAY: grip fast hold four, or with CAR=r32 grip power; right left (lanes.py). grip first: the others stand on it"""
 import os, sys, time
 import numpy as np
 import whole as w, drift as d, drive as dr, follow as fo, test_car as tc, wear
@@ -11,7 +11,7 @@ import person
 
 
 def out(way):
-    return '%s%s_worn.npz' % (person.NOTES, person.WAYS[d.CAR][way])
+    return person.notes_of(d.CAR, way) + '_worn.npz'
 
 
 def car():
@@ -30,7 +30,7 @@ def along(G):
 
 def slower(way):
     """the old notes, driven by somebody who feels what is left, written down as they were driven"""
-    P = person.Practised(d.CAR); D = P.drives[way]
+    P = person.Practised(d.CAR, lanes=way in person.LANES); D = {**P.drives, **P.lanes}[way]
     G = fo.Drive(D.lap, P.road, *car()); G.N, G.K = D.N.copy(), D.K.copy()
     G.run(standing=True); N = G.M.copy()
     G.adapts, G.N = False, N                # nobody corrects anything while it is written down
@@ -128,6 +128,6 @@ def slides(style, only=()):
 
 if __name__ == '__main__':
     way = sys.argv[1]
-    G, used = slower(way) if way in ('grip', 'power') else slides(way, [int(x) for x in sys.argv[2:]])
+    G, used = slower(way) if way in ('grip', 'power', *person.LANES) else slides(way, [int(x) for x in sys.argv[2:]])
     report(way, G)
     np.savez(out(way), N=G.N, K=G.K, used=used)

@@ -17,6 +17,7 @@ import tire
 G = 9.81
 CLEAR = 0.0
 SHIFT_S = 0.20
+BESIDE = 0.10           # m between the car and the middle of the road when it keeps to its half
 NX, NU = 17, 10         # speed angle turning place direction | nose its-speed lean its-speed | 4 skins 4 bodies (degrees / 40)
                         # steer gas brake hand | 4 wheels, how much faster than the car | g ahead, g sideways
 
@@ -115,10 +116,11 @@ def model(m, e, feels=False):
     return ca.Function("f", [X, U, k, up, ratio, clutch] + ([slip] if feels else []), [dx, ds, ca.vertcat(*faster), g_is, ca.vertcat(*fills), ca.vertcat(*rubbed)])
 
 
-def solve(car, guess, gear, clutch, step=2.0, clear=CLEAR, start=12.0, tries=600, calm=0.0, seconds=1500., show=False, hang=None, hand_brake=True, full=None, slides=None):
+def solve(car, guess, gear, clutch, step=2.0, clear=CLEAR, start=12.0, tries=600, calm=0.0, seconds=1500., show=False, hang=None, hand_brake=True, full=None, slides=None, lane=None):
     """car: model, engine, curv, slope, width (one value every step m). guess: (states, hands). gear, clutch: one per place. hang: this much
     tail out at least (radians, + to the left), only to begin the search somewhere else.
     hand_brake: may they use it? full: how hard the front and the rear tires may work at most, 1 is where they hold best
+    lane: +1 or -1: the whole car stays on the right (left) half of the road, so that another one fits beside it
     slides: (from, to, how much) places where the outer rear tire works at least that hard: a drift"""
     k = np.convolve(np.pad(np.array(car["curv"], float), 2, "edge"), np.ones(5) / 5, "valid") if car.get("soften", True) else np.array(car["curv"], float)
     up, half, n = np.array(car["slope"], float), np.array(car["width"], float) / 2 - clear - car["model"].get("half", (body.HALF_WIDTH,))[0], len(k)
@@ -137,8 +139,9 @@ def solve(car, guess, gear, clutch, step=2.0, clear=CLEAR, start=12.0, tries=600
     o.subject_to(ca.vec(U[8:, :] - g_is) == 0)
     for s in (1, -1):
         end = ca.vec(X[3, :] + s * long * ca.sin(X[4, :]))
-        o.subject_to(end <= half)
-        o.subject_to(end >= -half)
+        to = m.get("half", (body.HALF_WIDTH,))[0] + BESIDE
+        o.subject_to(end <= (half if lane != -1 else -to * np.ones(n)))
+        o.subject_to(end >= (-half if lane != 1 else to * np.ones(n)))
     o.subject_to(o.bounded(3, ca.vec(X[0, :]), 60))
     o.subject_to(o.bounded(-2.5, ca.vec(X[1, :]), 2.5))
     o.subject_to(o.bounded(-body.FULL_LOCK, ca.vec(U[0, :]), body.FULL_LOCK))

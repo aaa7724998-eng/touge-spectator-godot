@@ -15,6 +15,7 @@ func _ready() -> void:
 	var failed := 0
 	if part in ["", "car"]:
 		failed += _same_as_python("res://tests/real_car_case.json") + _same_as_python("res://tests/real_car_case_r32.json") + _same_as_python("res://tests/real_car_case_worn.json")
+		failed += 0 if _two_cars_touch() else 1
 	if part in ["", "ways"]:
 		for way in RaceStage.TEST_DRIVES:
 			if way.size() < 4:
@@ -75,6 +76,26 @@ func _same_as_python(path: String) -> int:
 		print("%s case %d: at most %s apart (%s)" % ["PASS" if good else "FAIL", number, String.num_scientific(worst), where])
 	print("%s: %.0f microseconds a tick for one car" % [path.get_file(), float(spent) / ticks])
 	return failed
+
+
+## A knock pushes both cars exactly as in Python (tools/real_bump_case.py).
+func _two_cars_touch() -> bool:
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/real_bump_case.json"))
+	var worst := 0.0
+	for case: Dictionary in data["cases"]:
+		var cars: Array[RealCar] = []
+		for i in range(2):
+			var of: Dictionary = data["cars"][i]
+			cars.append(RealCar.new(PackedFloat64Array(of["p"]), PackedFloat64Array(of["gears"]), PackedFloat64Array(of["curve"][0]), PackedFloat64Array(of["curve"][1])))
+			for j in range(6):
+				cars[i].z[j] = case["before"][i][j]
+		worst = maxf(worst, absf(cars[0].meet_car(cars[1]) - float(case["hit"])))
+		for i in range(2):
+			for j in range(6):
+				worst = maxf(worst, absf(cars[i].z[j] - float(case["after"][i][j])))
+	var good := worst < 1e-3
+	print("%s %d knocks between two cars: at most %s apart" % ["PASS" if good else "FAIL", (data["cases"] as Array).size(), String.num_scientific(worst)])
+	return good
 
 
 func _hands(plan: Array, at: float) -> PackedFloat64Array:

@@ -7,7 +7,7 @@ import numpy as np
 RUB = 0.9               # a car against a steel rail
 SCRAPE = 0.6            # car against car (side swipe studies: 0.3 to 1.1)
 WALL_BACK, CAR_BACK = 0.15, 0.2        # how much of the speed into it comes back
-BOX, BOX_BACK = np.array([2.05, 0.8]), 0.05     # half a car, and how far its middle lies behind the centre of gravity
+SIZE = 2.0, 2.1, .8                     # from the centre of gravity: nose, tail, side
 
 
 def _turned(h):
@@ -22,17 +22,19 @@ def bump(za, ma, zb, mb):
     """Two cars that touch push each other apart: equal and opposite, at the corner that is inside the other car.
     -> how much speed car a gets from it, m/s"""
     A, B = _turned(za[2]), _turned(zb[2])
-    ca, cb = za[:2] - BOX_BACK * A[:, 0], zb[:2] - BOX_BACK * B[:, 0]
+    (na, ta, wa), (nb, tb, wb) = ma.get("box", SIZE), mb.get("box", SIZE)
+    Sa, Sb = np.array([(na + ta) / 2, wa]), np.array([(nb + tb) / 2, wb])
+    ca, cb = za[:2] - (ta - na) / 2 * A[:, 0], zb[:2] - (tb - nb) / 2 * B[:, 0]
     gap, n = -9.0, None
     for axis in (*A.T, *B.T):
         d = (cb - ca) @ axis
-        g = abs(d) - (BOX * abs(A.T @ axis)).sum() - (BOX * abs(B.T @ axis)).sum()
+        g = abs(d) - (Sa * abs(A.T @ axis)).sum() - (Sb * abs(B.T @ axis)).sum()
         if g > gap:
             gap, n = g, axis * np.sign(d)
     if gap >= 0:
         return 0.0
-    corners = lambda c, R: [c + R @ (BOX * np.array(q)) for q in ((1, 1), (1, -1), (-1, 1), (-1, -1))]
-    inside = [p for p in corners(ca, A) if (abs(B.T @ (p - cb)) <= BOX + .02).all()] + [p for p in corners(cb, B) if (abs(A.T @ (p - ca)) <= BOX + .02).all()]
+    corners = lambda c, R, S: [c + R @ (S * np.array(q)) for q in ((1, 1), (1, -1), (-1, 1), (-1, -1))]
+    inside = [p for p in corners(ca, A, Sa) if (abs(B.T @ (p - cb)) <= Sb + .02).all()] + [p for p in corners(cb, B, Sb) if (abs(A.T @ (p - ca)) <= Sa + .02).all()]
     p = np.mean(inside, 0) if inside else (ca + cb) / 2
     va, vb, ra, rb = A @ za[3:5], B @ zb[3:5], p - za[:2], p - zb[:2]
     Ma, Mb = ma["mass"], mb["mass"]
@@ -60,7 +62,7 @@ def wall(z, m, road, s):
     """The barrier at the edge of the road (drive.Road), the car near metre s: it gives way to nobody, and it rubs.
     -> how much speed the hardest corner got from it, m/s"""
     hit, inertia = 0.0, m["inertia"]
-    nose, tail, side = m.get("box", (2.0, 2.1, .8))
+    nose, tail, side = m.get("box", SIZE)
     for x, y in ((nose, side), (nose, -side), (-tail, side), (-tail, -side)):
         M = _turned(z[2])
         p = M @ np.array([x, y])
