@@ -10,7 +10,8 @@ import sys, os, time, pickle
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from multiprocessing import Pool
 import numpy as np, drive as dr, best_lap as bl
-D = os.path.dirname(os.path.abspath(__file__)) + '/data/notes/'
+ROAD_GRIP = float(os.environ.get('ROAD_GRIP', 1.))
+D = os.path.dirname(os.path.abspath(__file__)) + '/data/notes/' + ('' if ROAD_GRIP == 1. else 'grip_%g/' % ROAD_GRIP)      # ROAD_GRIP=.8 in front: another road
 GRID, STEP, START = 28.0, 2.0, 3.0      # metres where the car stands, metres, m/s: the slowest the search can start with
 LONG, LAP = 800.0, 300.0
 CAR = sys.argv[5] if len(sys.argv) > 5 else 'ae86'
@@ -78,12 +79,12 @@ def piece(job):
     slow = dict(X=X, U=U, step=STEP)
     # The gears of the first round belong to a fair guess of the real speed, not to the slow start of the search: a lap searched in
     # second gear all along can never get fast enough to ask for third
-    fast = np.minimum(np.sqrt(.8 * 9.81 / np.maximum(abs(k), 1e-3)), 60.)
+    fast = np.minimum(np.sqrt(.8 * ROAD_GRIP * 9.81 / np.maximum(abs(k), 1e-3)), 60.)
     fast[0] = first
     for j in range(1, n):
         fast[j] = min(fast[j], np.sqrt(fast[j - 1] ** 2 + 2 * STEP * min(5., (95. if CAR == 'ae86' else 170.) / fast[j - 1])))
     for j in range(n - 2, -1, -1):
-        fast[j] = min(fast[j], np.sqrt(fast[j + 1] ** 2 + 2 * STEP * 6.5))
+        fast[j] = min(fast[j], np.sqrt(fast[j + 1] ** 2 + 2 * STEP * 6.5 * ROAD_GRIP))
     gear, clutch = pick(q, fast, a == GRID)
     out, best = slow, None
     for i in range(6):

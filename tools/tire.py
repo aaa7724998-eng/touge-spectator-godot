@@ -18,6 +18,7 @@ warming    two layers, a thin skin that warms at once and the body under it. Fou
 not measured: mu, 1.0 for an AE86 on its own tires at 40 degrees (the owner's choice); below 36 degrees C grip stays as it is there;
            rolling radius 0.97 of the free one; that heat goes with the size of the tread;
            the air that day (25 taken); that on the test belt all the heat stays in the tire (on the road half of it, from the paper)"""
+import os
 import numba as nb
 import numpy as np
 
@@ -87,7 +88,10 @@ def size(name="185/60R14", index=82):
     return dict(name=name, cap=LOAD_KG[index] * 9.81, low=(60 / aspect) ** LOW, radius=0.97 * across / 2, tread=tread)
 
 
-def put_on(m, name="185/60R14", index=82, mu=1.0, air=20.0):
+ROAD_GRIP = float(os.environ.get("ROAD_GRIP", 1.0))      # how good road and rubber are together; the owner lets this number change, not the way it is worked out
+
+
+def put_on(m, name="185/60R14", index=82, mu=ROAD_GRIP, air=20.0):
     """These tires on a car's model. mu: the road, for an AE86's own tire under a quarter of an AE86. air: degrees C."""
     t = size(name, index)
     own = size()["cap"]

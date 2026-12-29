@@ -14,7 +14,8 @@ if CAR != 'ae86':                          # what numba keeps on the disk has th
     os.environ['NUMBA_CACHE_DIR'] = os.path.expanduser('~/.cache/numba_' + CAR)
 import numba as nb, numpy as np, drive as dr, follow as fo, test_car as tc, body
 D = os.path.dirname(os.path.abspath(__file__)) + '/data/drift/'
-NOTES = os.path.dirname(os.path.abspath(__file__)) + '/data/notes/' + ('irohazaka_dh_0.85_1.1.pkl' if CAR == 'ae86' else 'r32_irohazaka_dh_0.8_1.pkl')
+ROAD_GRIP = float(os.environ.get('ROAD_GRIP', 1.))
+NOTES = os.path.dirname(os.path.abspath(__file__)) + '/data/notes/' + ('' if ROAD_GRIP == 1. else 'grip_%g/' % ROAD_GRIP) + ('irohazaka_dh_0.85_1.1.pkl' if CAR == 'ae86' else 'r32_irohazaka_dh_0.8_1.pkl')
 notes_of = lambda name: os.path.join(os.path.dirname(NOTES), ('' if CAR == 'ae86' else CAR + '_') + 'irohazaka_dh_%s.pkl' % name)
 FROM, TO, SECONDS = 660.0, 810.0, 8.8      # metres: just before the brakes, on the straight after the hairpin
 A, B, EASE = 712.0, 746.0, 6.0             # the hairpin itself; the rule comes and goes over EASE metres
