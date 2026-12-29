@@ -9,6 +9,7 @@ import numpy as np
 import body
 import knocks
 import test_car as tc
+import wear
 
 TICK_HZ, SUBSTEPS = 120, 8
 DT = 1.0 / TICK_HZ / SUBSTEPS
@@ -26,7 +27,8 @@ STOPS_WITH, RUN_OFF = .45, 45.0               # of the brake, after the finish l
 NOTES_FROM = 6.0                              # m/s: from here on the notes hold; slower than that it is a launch
 
 
-MACHINE = np.zeros(3)                         # mind[0]: 1 = can also drive without notes; [1]: 1 = is doing so; [2]: s they have been back on the line
+MACHINE = np.array([0., 0., 0., 1., 1., 1., 1.])                         # mind[0]: 1 = can also drive without notes; [1]: 1 = is doing so; [2]: s they have been back on the line
+#                                               [3], [4]: what they feel is left of tires and brakes against when the notes were practised; [5], [6]: against new ones
 NOBODY = np.array([[0., 0., 0., 1.]])         # misjudges nothing
 # Too far from the notes the small corrections are no help (those of a slide even turn the wheel the wrong way once the car has stopped sliding).
 # Then a person looks at the road and drives by themselves, until they are back on their line (own_way):
@@ -36,6 +38,10 @@ GETS_GOING_S = 2.0                            # then so long until the car point
 BACK, BACK_S = .45, .25                       # and back to the notes when nothing is off by more than this share of it, for so long
 LOOKS_S, LOOKS_M = .75, 7.                    # how far ahead they look: so many seconds, at least so many metres
 SURE = 7.4                                    # m/s2 they ask of the tires sideways on a line made up on the spot
+FIT_EVERY, FIT_ROWS = 40., 120                # m between two judgements of tires and brakes; rows (of 2 m) the notes are fitted ahead
+BENDS_AT = 5.                                 # m/s2 sideways: from there on the bend decides how fast, below the engine and the brakes do
+LOOSE = .08                                   # rear wheels this much too fast in the notes: the tires decide how hard it pulls, not the engine
+TAIL_FREE, TAIL_OFF, TAIL_MOST = .025, .09, .85     # on worn tires: the tail this much (rad) further out than it should be, the foot begins to lift; so much later it is off by TAIL_MOST
 FOOT = .15                                    # least share (squared) of the tires for the brake, however much the bend asks
 
 
@@ -53,6 +59,46 @@ def place(z, x, y, h, s):
     a = h[i] + t * (h[i + 1] - h[i])
     dx, dy = z[0] - x[i] - t * (x[i + 1] - x[i]), z[1] - y[i] - t * (y[i + 1] - y[i])
     return s, -dx * np.sin(a) + dy * np.cos(a), z[2] - a, a, i, t
+
+
+@nb.njit(cache=True)
+def fit(N, M, i0, g, b, brake_g):
+    """Worn tires hold g of what they did when the notes were written, hot brakes b: the same line with the same angles then goes sqrt(g) as fast
+    through a bend. On the straights the foot stays down, and the brakes come sooner. N: the notes, M: them as they are driven, from row i0 on
+    (written here); brake_g: m/s2 the cold brakes can do"""
+    n = min(FIT_ROWS, len(N) - i0 - 1)
+    if n < 3:
+        return
+    u, a, local, most = np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(n)
+    for k in range(n):
+        i = i0 + k
+        a[k] = (N[i + 1, 0] ** 2 - N[i, 0] ** 2) / 4
+        local[k] = 1 - (1 - g) * min(abs(N[i, 2]) * N[i, 0] / BENDS_AT, 1.0)
+        u[k] = N[i, 0] ** 2 / 2 * local[k]
+    for k in range(n):                      # m/s2 they dare to brake with here: as hard as the notes do soon
+        for m in range(k, min(k + 6, n)):
+            most[k] = max(most[k], -a[m])
+        most[k] = min(most[k] * g, max(brake_g * b - .7, 2.0))
+    u[0] = min(u[0], M[i0, 0] ** 2 / 2) if i0 > 0 else u[0]
+    for k in range(1, n):                   # out of a bend: not faster than engine and tires pull
+        pulls = a[k - 1] * (g if N[i0 + k, 12] > LOOSE else 1.0)
+        u[k] = min(u[k], u[k - 1] + 2 * max(pulls, 0.0)) if a[k - 1] > 0 else u[k]
+    for k in range(n - 2, -1, -1):          # into the next one: brake in time
+        if u[k] > u[k + 1]:
+            u[k] = min(u[k], u[k + 1] + 2 * max(most[k], -a[k] * g, .5))
+    for k in range(n):
+        i = i0 + k
+        M[i] = N[i]
+        M[i, 0] = np.sqrt(2 * u[k])
+        M[i, 2] = N[i, 2] * M[i, 0] / N[i, 0]
+        less = local[k] * a[k]
+        now = (u[k + 1] - u[k]) / 2 if k < n - 1 else less
+        gas, brake = N[i, 6] * local[k], N[i, 7] * local[k]
+        d = (now - less) / brake_g          # the feet for what is different from the notes
+        if d < 0:
+            brake += max(-d - gas, 0.0)
+            gas = max(gas + d, 0.0)
+        M[i, 6], M[i, 7] = gas, min(brake, 1.0)
 
 
 @nb.njit(cache=True)
@@ -103,7 +149,7 @@ def hands(z, s, lat, xi, N, K, first, du, p, J=NOBODY):
 
 
 @nb.njit(cache=True)
-def own_way(z, s, lat, xi, road, N, first, p):
+def own_way(z, s, lat, xi, road, N, first, p, tires=1.0, brakes=1.0):
     """No notes for what is happening: look at the point where the own line goes on, let the front wheels take what they can hold, slow down
     until it fits. The line and the speeds of the notes are only what to come back to."""
     x, y, h = road
@@ -120,15 +166,16 @@ def own_way(z, s, lat, xi, road, N, first, p):
     off = np.arctan2(dy, dx) - (z[2] + goes)
     off = np.arctan2(np.sin(off), np.cos(off))
     bend = 2 * np.sin(off) / max(np.hypot(dx, dy), 1.0)                  # of the way there, + = right
-    asks = bend * v * v / SURE                                          # of what the tires can hold
+    sure = SURE * tires
+    asks = bend * v * v / sure                                          # of what the tires can hold
     nose = np.arctan2(z[4] + p[41] * z[5], max(z[3], 1.0))
     steer = nose + min(max(.8 * asks * p[45] + .25 * (bend * v - z[5]), -p[45]), p[45])
     # the foot: what the notes go here, no faster than the way there bends
     now = min(max((s - first) / 2, 0.0), len(N) - 1.001)
     j = int(now)
-    fast = min(N[j, 0] + (now - j) * (N[j + 1, 0] - N[j, 0]), np.sqrt(SURE / max(abs(bend), 1e-3)))
+    fast = min(N[j, 0] + (now - j) * (N[j + 1, 0] - N[j, 0]), np.sqrt(sure / max(abs(bend), 1e-3)))
     for m in range(1, 16):                                              # and what comes: the brakes take 6 m/s2 from a car that also has to turn
-        fast = min(fast, np.sqrt(N[min(j + m, len(N) - 1), 0] ** 2 + 2 * 6. * 2 * m))
+        fast = min(fast, np.sqrt(N[min(j + m, len(N) - 1), 0] ** 2 + 2 * 6. * tires * brakes * 2 * m))
     left = np.sqrt(max(1 - min(abs(asks), 1.0) ** 2, FOOT))               # of the tires for the feet
     more = .35 * (fast - v)
     slides = min(max((abs(goes) - .14) / .15, 0.0), 1.0)
@@ -145,6 +192,10 @@ def tick(z, car, road, slope, N, K, first, s, du, row, ones, launched=True, fini
     x, y, h = road
     s, lat, xi, a, i, t = place(z, x, y, h, s)
     do, gear, n = hands(z, s, lat, xi, N, K, first, du, p, J)
+    press = mind[4]
+    if min(mind[5], mind[6]) < 1 and p[36] == 0:      # worn: the foot feels the tail go further than it should, and lifts. Not with driven front wheels: gas pulls that car straight
+        out = np.arctan2(z[4], z[3])
+        do[1] *= 1 - TAIL_MOST * min(max(((out - n[1]) * (1 if out > 0 else -1) - TAIL_FREE) / TAIL_OFF, 0.0), 1.0)
     if mind[0] > 0 and launched and s < finish:
         v = np.sqrt(z[3] ** 2 + z[4] ** 2)
         far = max(abs(v - n[0]) / GIVES_UP[0], abs(np.arctan2(z[4], z[3]) - n[1]) / GIVES_UP[1], abs(z[5] - n[2]) / GIVES_UP[2], abs(lat - n[3]) / GIVES_UP[3], abs(xi - n[4]) / GIVES_UP[4])
@@ -155,7 +206,8 @@ def tick(z, car, road, slope, N, K, first, s, du, row, ones, launched=True, fini
             if mind[2] > BACK_S:
                 mind[1] = 0.0
         if mind[1] > 0:
-            do[0], do[1], do[2] = own_way(z, s, lat, xi, road, N, first, p)
+            do[0], do[1], do[2] = own_way(z, s, lat, xi, road, N, first, p, mind[5], mind[6])
+            press = mind[6]
             do[3] = 0.0
             if abs(np.arctan2(z[4], z[3])) > SPUN:
                 do[0], do[1], do[2] = 0.0, 0.0, 1.0
@@ -166,6 +218,8 @@ def tick(z, car, road, slope, N, K, first, s, du, row, ones, launched=True, fini
         do[2], do[3] = 0.0, 0.0
     elif s > finish:
         do[1], do[2], do[3] = 0.0, STOPS_WITH, 0.0
+    if press != 1:                          # hot brakes: the foot presses harder
+        do[2] = min(do[2] / press, 1.0)
     # Hands on the lever. The notes say which gear, the engine says whether it can already be done; once it is done it stays.
     if z[33] == 0 and z[29] <= 0:
         rpm = (z[8] + z[9]) / 2 * 60 / (2 * np.pi * p[29]) * p[26]
@@ -192,6 +246,9 @@ class Drive:
         self.car, self.road = tc.numbers(m, dict(e, shift=1e5)), (road.x, road.y, road.h)
         self.J, self.mind = NOBODY, MACHINE.copy()
         self.ones, self.K = np.ones(4), np.zeros((len(self.N), 2, 5))
+        self.adapts = True                   # fits the notes to what tires and brakes still give (only a car that wears)
+        self.used = None                     # row by row, what was left of tires and brakes when the notes were practised; None: all
+        self.feels = 1.0                     # how much of what is gone they notice
 
     def begin(self, i, off=None):
         """The car as the notes have it at row i, or a little beside."""
@@ -270,7 +327,7 @@ class Drive:
         s, lat, xi = self.first, self.N[0, 3], self.N[0, 4]
         h = self.r.get('h', s)
         z[0], z[1], z[2] = self.r.get('x', s) - np.sin(h) * lat, self.r.get('y', s) + np.cos(h) * lat, h + xi
-        z[31], z[32], z[33], z[40:48] = LAUNCH_RPM, 1.0, 1.0, 40.0
+        z[31], z[32], z[33], z[40:48], z[tc.DISC:tc.DISC + 4] = LAUNCH_RPM, 1.0, 1.0, 40.0, 150.0      # the discs warmed up on the way to the start
         return z
 
     def set_off_again(self, z, s, lat):
@@ -279,9 +336,18 @@ class Drive:
         lat = min(max(lat, -2.), 2.)
         h = self.r.get('h', s)
         new[0], new[1], new[2] = self.r.get('x', s) - np.sin(h) * lat, self.r.get('y', s) + np.cos(h) * lat, h
-        new[30], new[40:48] = z[30] + GETS_GOING_S, z[40:48]
+        new[30], new[36:48], new[tc.DISC:tc.DISC + 4] = z[30] + GETS_GOING_S, z[36:48], z[tc.DISC:tc.DISC + 4]
         self.mind[1], self.mind[2] = 1.0, 0.0
         return new
+
+    def judge(self, z):
+        """What tires and brakes still give: the weaker axle, and front and rear brake by their shares"""
+        w, t = self.m['wears'], self.m['tire']['tread']
+        left = [wear.left(z[36 + i], t, w[0]) for i in range(4)] if w[0] > 0 else [1.] * 4
+        bite = [wear.bites(z[tc.DISC + i]) for i in range(4)] if w[1] > 0 else [1.] * 4
+        g = min(left[0] + left[1], left[2] + left[3]) / 2
+        b = self.m['bias'] * (bite[0] + bite[1]) / 2 + (1 - self.m['bias']) * (bite[2] + bite[3]) / 2
+        return 1 - self.feels * (1 - g), 1 - self.feels * (1 - b)
 
     def run(self, i=0, end=None, off=None, standing=False, state=None):
         """-> a row per tick: time, metres, speed, angle, turning, place, direction, hands, notes' first five, rubs, wall"""
@@ -291,8 +357,16 @@ class Drive:
             z, s, launched = state[0].copy(), state[1], state[2]
         end = end or self.first + 2 * (len(self.N) - 3)
         row, out, none = np.zeros(31), [], np.zeros(2)
+        M, judged = self.N.copy() if 'wears' in self.m and self.adapts else self.N, -1e9
+        self.M = M                           # the notes as they were driven
+        self.mind[3:7] = 1.                  # judged anew at once
         while s < end:
-            s, lat, xi, do, n = tick(z, self.car, self.road, self.r.slope, self.N, self.K, self.first, s, none, row, self.ones, launched, finish, self.J, self.mind)
+            if M is not self.N and s > judged + FIT_EVERY:
+                now, judged = max(int((s - self.first) / 2), 0), s
+                self.mind[5:7] = self.judge(z)
+                self.mind[3:5] = self.mind[5:7] / (self.used[min(now, len(self.used) - 1)] if self.used is not None else 1.)
+                fit(self.N, M, now, min(self.mind[3], 1.), min(self.mind[4], 1.), self.m['brake'] / self.m['mass'])
+            s, lat, xi, do, n = tick(z, self.car, self.road, self.r.slope, M, self.K, self.first, s, none, row, self.ones, launched, finish, self.J, self.mind)
             hit = knocks.wall(z, self.m, self.r, s)
             v = np.hypot(z[3], z[4])
             out.append(np.r_[z[30], s, v, np.arctan2(z[4], z[3]), z[5], lat, xi, do[:4], n[:5], row[16:20], hit, z[40:44], row[28], z[28], self.mind[1]])

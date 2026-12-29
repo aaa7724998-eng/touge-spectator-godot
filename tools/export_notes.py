@@ -17,26 +17,11 @@ def tell(D, o):
         d[:, 3].max(), np.median(d[:, 3]), room.min(), (q[:, 20] > 0).sum(), np.degrees(abs(q[:, 3]).max())), flush=True)
 
 
-def pack(a):
-    return ', '.join('%.6g' % x for x in np.asarray(a).ravel())
-
-
-if __name__ == '__main__':
-    lap = pickle.load(open(sys.argv[1], 'rb'))
-    named = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] != '-' else ''
-    who = sys.argv[3] if len(sys.argv) > 3 else 'ae86'
-    m, e = dr.who(who)
-    D = fo.Drive(lap, dr.Road(lap['road'], 0., 1e6), m, e)
-    if 'K' in lap:               # drift.py brings its own answers
-        D.K = lap['K']
-    else:
-        D.learn()
-    o = D.run(standing=True)
-    tell(D, o)
+def write(out, road, who, D, planned):
+    """the notes of D as a resource of the game"""
     p, g, c = D.car
-    track, way = lap['road'].rsplit('_', 1)
+    track, way = road.rsplit('_', 1)
     full = lambda a: ', '.join(repr(float(x)) for x in np.asarray(a).ravel())
-    out = os.path.join(HERE, '../resources/notes/%s_%s%s.tres' % (lap['road'], who, named and '_' + named))
     os.makedirs(os.path.dirname(out), exist_ok=True)
     open(out, 'w').write('''[gd_resource type="Resource" script_class="RoadNotes" load_steps=2 format=3]
 
@@ -55,8 +40,29 @@ curve_x = PackedFloat64Array(%s)
 curve_y = PackedFloat64Array(%s)
 rows = PackedFloat32Array(%s)
 answers = PackedFloat32Array(%s)
-''' % (track, 0 if way == 'dh' else 1, dict(ae86='ae86_fr', r32='r32_awd')[who], D.first, lap['t'][-1], full(p), full(g), full(c[0]), full(c[1]), pack(D.N), pack(D.K)))
+%s''' % (track, 0 if way == 'dh' else 1, dict(ae86='ae86_fr', r32='r32_awd')[who], D.first, planned, full(p), full(g), full(c[0]), full(c[1]), pack(D.N), pack(D.K),
+         'used = PackedFloat32Array(%s)\n' % pack(D.used) if D.used is not None else ''))
+    print(out, os.path.getsize(out) // 1024, 'kB')
+
+
+def pack(a):
+    return ', '.join('%.6g' % x for x in np.asarray(a).ravel())
+
+
+if __name__ == '__main__':
+    lap = pickle.load(open(sys.argv[1], 'rb'))
+    named = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] != '-' else ''
+    who = sys.argv[3] if len(sys.argv) > 3 else 'ae86'
+    m, e = dr.who(who)
+    D = fo.Drive(lap, dr.Road(lap['road'], 0., 1e6), m, e)
+    if 'K' in lap:               # drift.py brings its own answers
+        D.K = lap['K']
+    else:
+        D.learn()
+    o = D.run(standing=True)
+    tell(D, o)
+    track = lap['road'].rsplit('_', 1)[0]
+    write(os.path.join(HERE, '../resources/notes/%s_%s%s.tres' % (lap['road'], who, named and '_' + named)), lap['road'], who, D, lap['t'][-1])
     # the same drive for tests/real_car_test.tscn: a row every half second
     if track == 'irohazaka' and (not named or named.startswith('way_')):
         np.savetxt(os.path.join(HERE, '../tests/real_drive%s%s.txt' % ('' if who == 'ae86' else '_' + who, named and '_' + named)), o[59::60, :7], fmt='%.8g', delimiter=',', header='time,metres,speed,angle,turning,right,direction', comments='')
-    print(out, os.path.getsize(out) // 1024, 'kB')

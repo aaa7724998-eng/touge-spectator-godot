@@ -2,7 +2,7 @@
 and now and then get it wrong. Their notes are put together from those of the ways (follow.py drives them)."""
 import os, pickle
 import numpy as np
-import drive as dr, follow as fo
+import drive as dr, follow as fo, wear
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NOTES = HERE + '/fight_school/data/notes/'
@@ -11,13 +11,16 @@ WAYS = {'ae86': dict(grip='irohazaka_dh_0.85_1.1', fast='irohazaka_dh_way_fast',
 
 
 class Practised:
-    """All that was practised with one car on one road: a drive for every way, and where one can go over to another"""
-    def __init__(self, who, road='irohazaka_dh'):
-        self.who, self.road, self.drives = who, dr.Road(road, 0., 1e6), {}
+    """All that was practised with one car on one road: a drive for every way, and where one can go over to another.
+    worn: the car wears, and it was practised like that (fight_school/worn.py)"""
+    def __init__(self, who, road='irohazaka_dh', worn=False):
+        self.who, self.worn, self.road, self.drives = who, worn, dr.Road(road, 0., 1e6), {}
         for way, name in WAYS[who].items():
             lap = pickle.load(open(NOTES + name + '.pkl', 'rb'))
-            D = fo.Drive(lap, self.road, *dr.who(who))
-            if 'K' in lap:
+            D = fo.Drive(lap, self.road, *self.car())
+            if worn:
+                q = np.load(NOTES + name + '_worn.npz'); D.N, D.K, D.used = q['N'], q['K'], q['used']
+            elif 'K' in lap:
                 D.K = lap['K'].copy()
             else:                                    # the answers of the grip lap take a minute: kept
                 f = '%s%s_answers.npy' % (NOTES, name)
@@ -28,13 +31,21 @@ class Practised:
             self.drives[way] = D
         self.first = self.drives['grip'].first
 
+    def car(self):
+        m, e = dr.who(self.who)
+        return (wear.tires_out(m, self.who) if self.worn else m), e
+
     def drive(self, cuts, ways):
         """from metre cuts[i] on, ways[i]; grip before"""
         g = self.drives['grip']
-        D = fo.Drive(g.lap, self.road, *dr.who(self.who)); D.N, D.K = g.N.copy(), g.K.copy()
+        D = fo.Drive(g.lap, self.road, *self.car()); D.N, D.K = g.N.copy(), g.K.copy()
+        if self.worn:
+            D.used = g.used.copy()
         for c, z, w in zip(cuts, list(cuts[1:]) + [1e9], ways):
             i, j = self.row(c), int(min(self.row(z), len(D.N)))
             D.N[i:j], D.K[i:j] = self.drives[w].N[i:j], self.drives[w].K[i:j]
+            if self.worn:
+                D.used[i:j] = self.drives[w].used[i:j]
         return D
 
     def row(self, s):
@@ -84,7 +95,7 @@ def lay_out(D, facts, todo, mistakes=True):
 
 def drive(P, facts, todo, **k):
     D = P.drive(facts['cuts'], [x[0] for x in todo])
-    D.J, D.mind = lay_out(D, facts, todo), np.array([1., 0, 0])
+    D.J, D.mind = lay_out(D, facts, todo), np.array([1., 0, 0, 1., 1., 1., 1.])
     return D, D.run(standing=True, **k)
 
 
@@ -127,7 +138,7 @@ def find_facts(P):
 
 
 def facts_of(P):
-    f = '%s/fight_school/data/person_%s.pkl' % (HERE, P.who)
+    f = '%s/fight_school/data/person_%s%s.pkl' % (HERE, P.who, '_worn' if P.worn else '')
     if not os.path.exists(f):
         pickle.dump(find_facts(P), open(f, 'wb'))
     return pickle.load(open(f, 'rb'))

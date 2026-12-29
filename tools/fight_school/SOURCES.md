@@ -100,7 +100,12 @@
 | 項目 | 我填的 | 資料 | 判定 |
 |---|---|---|---|
 | 算法 | 力 × 滑動速度 | 磨耗跟摩擦功率有關 [米蘭理工](https://re.public.polimi.it/retrieve/dc52ad8b-b2ae-488a-b12f-c0e9a7c0cff4/[2023%20VSD%20(preprint)]%20Radrizzani,%20et%20al.%20-%20A%20tyre%20wear%20modelling%20approach%20for%20vehicle%20dynamics%20simulation%20and%20control%20oriented%20analyses%20with%20application%20to%20motorcycles.pdf)；賽車胎研究說不是直線，跟溫度很有關 [MDPI](https://doi.org/10.3390/machines13080635)（搜尋摘要） | 對得上，但少了溫度 |
-| 每 1000 kJ 少 20 % | | 查不到；使用者說要比現實大 | 沒有根據 |
+| 每 1000 kJ 少 8 %（275/35R18 的胎面；小胎照比例更多），最多少 30 % | | 街胎乾地「磨掉多少、少多少抓地」查不到數字；查到的反而說乾地幾乎不變：一篇雪地研究說乾地抓地隨磨耗變好 [2021](https://www.researchgate.net/publication/354863407_Analytical_snow_grip_testing_of_worn_tires)、西班牙測試也這樣說 [actualidadmotor](https://en.actualidadmotor.com/comparative-test-behavior-cheap-tires-vs-normal-brands/)（都是搜尋摘要） | **沒有根據，比現實大**：使用者說磨耗要比現實大。舊實驗是 20 % |
+| 碟盤重 | GT-R 前 8.8、後 5.4 kg；AE86 前 3.7、後 3.0 kg | GT-R 前 296 mm：8.79 kg [DBA](https://thrashgaragenz.com/products/nissan-skyline-r33-front-brake-rotor-dba-4000-series-dba4926s)、原廠約 8.76 kg [GTR USA](https://www.gtrusablog.com/2017/05/r32-skyline-gt-r-brake-rotors-weight.html)；AE86 前 234 mm：3.7 kg [AUTODOC](https://www.autodoc.parts/car-parts/brake-disc-10132/toyota/corolla/corolla-coupe-ae86)（都是搜尋摘要） | 前面對得上；**後面是估的** |
+| 碟盤散熱 | 每秒散掉（比空氣熱的）0.16 % 加上每 km/h 0.0039 % | 實車（Volvo）：18 km/h 時 500→118 度要 680 秒，90 km/h 時 550→95 度要 375 秒 [Chalmers 碩論 2012，圖 4.11、4.12](https://publications.lib.chalmers.se/records/fulltext/162888.pdf)（讀原圖），散熱跟車速成正比（原文） | 對得上那台；換成別的碟照「重量 ÷ 直徑²」算，那台碟的大小是估的 |
+| 煞車熱了少多少 | 200 度以下不變，450 度以上剩 74 % | 同一篇圖 4.7，連煞 15 次：前煞車片摩擦係數 0.45 → 0.33，之後不再掉（讀原圖） | 前片對得上；用在兩台車、前後都一樣，是估的。同一張圖的後片高溫時一次煞車裡就掉到 0.2，沒有做。更熱會不會更糟（賽車片、煞車油沸騰）沒有做 |
+| 全部的熱都進碟盤 | | 同一篇：碟盤吸的熱是煞車片的約 100 倍 | 對得上 |
+| 出發時碟盤 150 度 | | | 估的：開到起點路上煞過車 |
 
 ## 人
 | 項目 | 我填的 | 資料 | 判定 |

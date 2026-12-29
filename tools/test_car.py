@@ -15,6 +15,7 @@ import numpy as np
 
 import body
 import tire
+import wear
 
 G = 9.81
 DT = 0.0005
@@ -36,7 +37,7 @@ FRONT_BITES_MPS = 0.8                      # how much faster than the front the 
 FRONT_SLIP, FRONT_S = 0.08, 0.12           # rear wheels this much too fast: pressed three quarters; and how long the oil takes, s
 FRONT_SIDE = 1.5                           # in a bend less: at 1 g sideways 1 / (1 + this)
 SPOOL_S, SPOOL_RPM, SPOOL_DOWN_S = 0.35, 4500.0, 0.8     # the turbos: how long they take at so many revs (longer below), and to run down
-FRONT_AXLE, BOOST, NZ = 48, 49, 50         # where in z: Nm the front clutch is pressed for, share of the boost
+FRONT_AXLE, BOOST, DISC, NZ = 48, 49, 50, 54   # where in z: Nm the front clutch is pressed for, share of the boost, degrees of the four brake discs
 LOG_EVERY = 20                             # steps: a row every 10 ms
 
 
@@ -48,7 +49,7 @@ def numbers(m, engine):
             s["straight"], s["k_pitch"], s["c_pitch"], s["i_pitch"], s["k_roll"], s["c_roll"], s["i_roll"], s["arm"],
             s["front_share"], s["centre_f"], s["centre_r"], engine["torque"], engine["idle"], engine["red"], engine["final"], t["cap"], t["low"], t["radius"], t["tread"], m.get("air", 20.0),
             engine.get("shift", 8150.0), engine.get("clutch", CLUTCH_NM), m.get("drag", .42), engine.get("kgm2", ENGINE_KGM2),
-            m.get("front_nm", 0.0), engine.get("blown_from", 0.0), *m.get("box", (2.0, 2.1, .8)), *m.get("hands", (1.128, 7000., 7800., 7000., .10, 0.))]
+            m.get("front_nm", 0.0), engine.get("blown_from", 0.0), *m.get("box", (2.0, 2.1, .8)), *m.get("hands", (1.128, 7000., 7800., 7000., .10, 0.)), *m.get('wears', (0., 0., 0., 1., 1.))]
     return np.array(keys, dtype=float), np.array(engine["gears"], dtype=float), np.array(engine["curve"], dtype=float)
 
 
@@ -63,6 +64,7 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0, dt=DT):
     (mass, cg, base, fore_w, track_f, track_r, roll, mu, brake_n, bias, inertia, lsd,
      straight, k_p, c_p, i_p, k_r, c_r, i_r, arm, front_share, centre_f, centre_r, torque, idle, red, final,
      cap, low, radius, tread, air, shift_at, clutch_nm, drag, engine_kgm2, front_nm, blown_from) = p[:38]
+    tread_share, disc_f, disc_r, cools_f, cools_r = p[47:52]        # wear.py; 0: nothing wears
     a, b, weight = base * (1 - fore_w), base * fore_w, mass * G
     if hands[5] >= 2:
         z[34] = min(max((hands[0] - z[24]) / .005, -MASTER_WHEEL), MASTER_WHEEL)
@@ -143,6 +145,8 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0, dt=DT):
         most = max(load * .49, 1.0)
         load = max(load / 2 - right * most * np.tanh(rolled / most), 10.0)
         grip = tire.grip(load, cap, mu, z[40 + i]) * grip_at[i]
+        if tread_share > 0:
+            grip *= wear.left(z[36 + i], tread, tread_share)
         best = tire.STEEP * grip / tire.stiff(load, cap, low, z[40 + i])       # the slide at which it holds best
         c, d = (np.cos(steer), np.sin(steer)) if fore else (1.0, 0.0)
         hx, hy = vx - r * right * wide / 2, vy + (a if fore else -b) * r
@@ -181,8 +185,12 @@ def step(z, hands, p, gears, curve, grip_at, up, log, uphill=0.0, dt=DT):
                 kg += engine_kg * (gears[gear] / gears[1]) ** 2
         free = z[6 + i] + dt * (works - tx) / kg
         hold = brake * brake_n * (bias if fore else 1 - bias) / 2 + (0.0 if fore else hand * HAND_BRAKE_N / 2)
+        if disc_f > 0:
+            hold *= wear.bites(z[DISC + i])
         most = dt * hold / kg
         z[6 + i] = 0.0 if abs(free) <= most else free - np.sign(free) * most
+        if disc_f > 0:                      # a wheel that stands warms nothing
+            z[DISC + i] = wear.disc(z[DISC + i], min(abs(free) * kg / dt, hold) * abs(z[6 + i]), np.sqrt(vx * vx + vy * vy), disc_f if fore else disc_r, cools_f if fore else cools_r, dt)
         if fore:
             z[35] -= ty * (TRAIL_M + TIRE_TRAIL_M * max(1 - rub, 0.0))
         px, py = tx * c - ty * d, tx * d + ty * c
@@ -223,6 +231,7 @@ class Car:
         self.z[3] = self.z[6:10] = kmh / 3.6
         self.z[28] = gear - 1
         self.z[40:48] = tire.WARM
+        self.z[DISC:DISC + 4] = wear.AIR
         self.grip_at = np.ones(4)
         self.row, self.log, self.n = np.zeros(31), [], 0
 

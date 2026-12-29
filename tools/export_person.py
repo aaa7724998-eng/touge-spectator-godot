@@ -2,7 +2,7 @@
 python3 tools/export_person.py ae86|r32    also writes tests/real_person_CAR.txt: one plan and how it goes, for tests/real_car_test.tscn"""
 import os, sys
 import numpy as np
-import person
+import export_notes, person
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEED = dict(ae86=17, r32=2)               # a drive with mistakes in it
@@ -10,9 +10,11 @@ ORDER = dict(ae86=('grip', 'fast', 'hold', 'four'), r32=('grip', 'power'))
 
 if __name__ == '__main__':
     who = sys.argv[1]
-    P = person.Practised(who); F = person.facts_of(P); names = ORDER[who]
+    P = person.Practised(who, worn=True); F = person.facts_of(P); names = ORDER[who]
     base = 'res://resources/notes/irohazaka_dh_%s' % who
-    files = [base + ('' if n == 'grip' else '_way_' + n) + '.tres' for n in names]
+    files = [base + ('' if n == 'grip' else '_way_' + n) + '_worn.tres' for n in names]
+    for n, f in zip(names, files):
+        export_notes.write(f.replace('res:/', HERE + '/..'), 'irohazaka_dh', who, P.drives[n], P.drives[n].run(standing=True)[-1, 0])
     full = lambda a: ', '.join('%.6g' % x for x in np.asarray(a, float).ravel())
     unfit = [x for k, a, b in F['unfit'] for x in (k, names.index(a), names.index(b))]
     text = '[gd_resource type="Resource" script_class="PractisedWays" load_steps=%d format=3]\n\n' % (len(names) + 3)

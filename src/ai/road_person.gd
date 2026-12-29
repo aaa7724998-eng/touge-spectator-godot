@@ -30,6 +30,7 @@ var plan: Array[Bend] = []
 var rows: PackedFloat32Array
 var answers: PackedFloat32Array
 var misjudged: PackedFloat64Array
+var used: PackedFloat32Array               # RoadNotes.used of the ways they chose
 
 
 func _init(p_known: PractisedWays) -> void:
@@ -75,6 +76,7 @@ func lay_out() -> void:
 	var count := grip.rows.size() / RoadNotes.ROW
 	rows = grip.rows.duplicate()
 	answers = grip.answers.duplicate()
+	used = grip.used.duplicate()
 	misjudged = PackedFloat64Array()
 	misjudged.resize(count * COLUMNS)
 	for i in range(count):
@@ -93,6 +95,9 @@ func lay_out() -> void:
 				rows[i * RoadNotes.ROW + j] = notes.rows[i * RoadNotes.ROW + j]
 			for j in range(RoadNotes.ANSWERS):
 				answers[i * RoadNotes.ANSWERS + j] = notes.answers[i * RoadNotes.ANSWERS + j]
+			if not used.is_empty():
+				used[i * 2] = notes.used[i * 2]
+				used[i * 2 + 1] = notes.used[i * 2 + 1]
 			var at := i * COLUMNS
 			misjudged[at + LATE] = bend.late_m * clampf((s - a) / 10.0, 0.0, 1.0) * clampf((known.bends[k] + 4.0 - s) / 10.0, 0.0, 1.0)
 			var on := clampf((s - a) / 20.0, 0.0, 1.0) * clampf((to - s) / 20.0, 0.0, 1.0)

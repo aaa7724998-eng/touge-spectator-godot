@@ -8,7 +8,7 @@ const SUBSTEPS: int = 8
 
 
 func _ready() -> void:
-	var failed := _same_as_python("res://tests/real_car_case.json") + _same_as_python("res://tests/real_car_case_r32.json")
+	var failed := _same_as_python("res://tests/real_car_case.json") + _same_as_python("res://tests/real_car_case_r32.json") + _same_as_python("res://tests/real_car_case_worn.json")
 	for way in RaceStage.TEST_DRIVES:
 		if way.size() < 4:
 			failed += 0 if _drive_down(way[0]) else 1
@@ -33,6 +33,9 @@ func _same_as_python(path: String) -> int:
 			car.z[RealCar.WHEEL + i] = car.z[RealCar.AHEAD]
 		car.z[RealCar.REVS] = 0.0
 		car.z[RealCar.GEAR] = 0.0 if float(case["kmh"]) < 5.0 else 2.0
+		if car.wears():                # discs that are already hot, each differently
+			for i in range(4):
+				car.z[RealCar.DISC + i] = [190.0, 270.0, 340.0, 440.0][i]
 		var worst := 0.0
 		var where := ""
 		var states: Array = case["states"]
@@ -45,7 +48,7 @@ func _same_as_python(path: String) -> int:
 			if (tick + 1) % int(data["keep"]) != 0:
 				continue
 			var want: Array = states[(tick + 1) / int(data["keep"]) - 1]
-			for i in range(59):
+			for i in range(63):
 				var got := car.z[i] if i < 48 else (car.load_n[i - 48] if i < 52 else (car.rub[i - 52] if i < 56 else (car.rpm if i == 56 else car.z[i - 9])))
 				if i == 34 or i == 35 or (i == 31 and car.z[RealCar.SLIPS] == 0.0):   # not used by hands that hold
 					continue

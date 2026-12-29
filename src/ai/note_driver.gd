@@ -27,6 +27,16 @@ const FULL_LOCK: float = 0.63               # rad at the front wheels (body.py)
 const LEAST_FOOT: float = 0.15
 const SPUN: float = 1.2
 const GETS_GOING_S: float = 2.0
+# Tires that wear and brakes that get hot: the same line, as fast as they still allow (fit in tools/follow.py)
+const FIT_EVERY_M: float = 40.0
+const FIT_ROWS: int = 120
+const BENDS_AT: float = 5.0
+const LOOSE: float = 0.08
+const DISC_AT_START: float = 150.0
+# rear-wheel drive on worn tires: the tail this much (rad) further out than noted, the foot begins to lift; so much later it is off by TAIL_MOST
+const TAIL_FREE: float = 0.025
+const TAIL_OFF: float = 0.09
+const TAIL_MOST: float = 0.85
 
 var car: RealCar
 var road: NoteRoad
@@ -41,6 +51,12 @@ var planned_mps: float = 0.0
 var person: RoadPerson = null              # null: a machine that follows the notes
 var is_on_their_own: bool = false          # off the notes, finding the way back
 var _back_s: float = 0.0
+var tires_left: float = 1.0                # what they feel is left, against new ones
+var brakes_left: float = 1.0
+var _press: float = 1.0                    # what is left of the brakes against when the notes were practised
+var _judged_m: float = -INF
+var _noted: PackedFloat32Array             # the notes as they were practised; _rows: as they are driven
+var _used: PackedFloat32Array
 var _rows: PackedFloat32Array
 var _answers: PackedFloat32Array
 var _stands_s: float = 0.0                 # still to go until a car that has spun sets off again
@@ -57,7 +73,13 @@ func _init(p_notes: RoadNotes, query: TrackQueryService, p_person: RoadPerson = 
 
 
 func stand() -> void:
-	_rows = person.rows if person != null else notes.rows
+	_noted = person.rows if person != null else notes.rows
+	_rows = _noted.duplicate() if car.wears() else _noted
+	_used = person.used if person != null else notes.used
+	tires_left = 1.0
+	brakes_left = 1.0
+	_press = 1.0
+	_judged_m = -INF
 	_answers = person.answers if person != null else notes.answers
 	is_on_their_own = false
 	_back_s = 0.0
@@ -70,6 +92,8 @@ func stand() -> void:
 	car.z[RealCar.SLIPS] = 1.0
 	car.z[RealCar.REVS] = LAUNCH_RPM
 	car.rpm = LAUNCH_RPM
+	for i in range(4):
+		car.z[RealCar.DISC + i] = DISC_AT_START
 	launched = false
 	wall_mps = 0.0
 
@@ -92,6 +116,8 @@ func tick(delta: float) -> void:
 	if _stands_s > 0.0:
 		_turn_round(delta)
 		return
+	if car.wears() and at_m > _judged_m + FIT_EVERY_M:
+		_judge()
 	var z := car.z
 	var count := _rows.size() / RoadNotes.ROW
 	var f := clampf((at_m - notes.first_m) / RoadNotes.STEP_M, 0.0, count - 1.001)
@@ -149,6 +175,11 @@ func tick(delta: float) -> void:
 	var spins := rear_fast - maxf(lerpf(_get_row(i, 12), _get_row(next, 12), t), HOLDS)
 	brake *= 1.0 - clampf(locks / LETS_GO, 0.0, 1.0)
 	gas *= 1.0 - clampf(spins / LETS_GO, 0.0, 1.0)
+	var press := _press
+	if minf(tires_left, brakes_left) < 1.0 and not car.drives_front():
+		var tail := car.get_angle()
+		var further := (tail - lerpf(_get_row(i, 1), _get_row(next, 1), t)) * (1.0 if tail > 0.0 else -1.0)
+		gas *= 1.0 - TAIL_MOST * clampf((further - TAIL_FREE) / TAIL_OFF, 0.0, 1.0)
 	launched = launched or speed >= NOTES_FROM_MPS
 	if person != null and launched and at_m < finish_m:
 		var far := absf(speed - wanted_mps) / GIVES_UP[0]
@@ -167,6 +198,7 @@ func tick(delta: float) -> void:
 			gas = own.y
 			brake = own.z
 			hand = 0.0
+			press = brakes_left
 			if absf(car.get_angle()) > SPUN:
 				steer = 0.0
 				gas = 0.0
@@ -180,6 +212,8 @@ func tick(delta: float) -> void:
 		gas = 0.0
 		hand = 0.0
 		brake = STOPS_WITH
+	if press != 1.0:       # hot brakes: the foot presses harder
+		brake = minf(brake / press, 1.0)
 	# Hands on the lever. The notes say which gear, the engine says whether it can already be done; once it is done it stays. Up when the
 	# notes say so and it turns fast enough, or when it gives nothing more; down only when the lower gear does not turn too fast.
 	if z[RealCar.SLIPS] == 0.0 and z[RealCar.NO_DRIVE] <= 0.0:
@@ -206,6 +240,69 @@ func tick(delta: float) -> void:
 		_stood = place
 
 
+## What do tires and brakes still give? The notes for the next 240 m are fitted to it: same line, same angles, sqrt(grip) as fast through a bend;
+## on the straights the foot stays down and the brakes come sooner. Line by line follow.fit
+func _judge() -> void:
+	_judged_m = at_m
+	var left := car.get_left()
+	tires_left = left.x
+	brakes_left = left.y
+	var from := maxi(int((at_m - notes.first_m) / RoadNotes.STEP_M), 0)
+	var total := _rows.size() / RoadNotes.ROW
+	var g := tires_left
+	_press = brakes_left
+	if not _used.is_empty():
+		var then := mini(from, _used.size() / 2 - 1) * 2
+		g /= _used[then]
+		_press /= _used[then + 1]
+	g = minf(g, 1.0)
+	var b := minf(_press, 1.0)
+	var n := mini(FIT_ROWS, total - from - 1)
+	if n < 3:
+		return
+	var brake_g := car.get_brake_g()
+	var u := PackedFloat64Array()
+	var a := PackedFloat64Array()
+	var local := PackedFloat64Array()
+	var most := PackedFloat64Array()
+	for each: PackedFloat64Array in [u, a, local, most]:
+		each.resize(n)
+	for k in range(n):
+		var i := (from + k) * RoadNotes.ROW
+		var v := _noted[i]
+		a[k] = (_noted[i + RoadNotes.ROW] * _noted[i + RoadNotes.ROW] - v * v) / 4.0
+		local[k] = 1.0 - (1.0 - g) * minf(absf(_noted[i + 2]) * v / BENDS_AT, 1.0)
+		u[k] = v * v / 2.0 * local[k]
+	for k in range(n):
+		var hard := 0.0
+		for m in range(k, mini(k + 6, n)):
+			hard = maxf(hard, -a[m])
+		most[k] = minf(hard * g, maxf(brake_g * b - 0.7, 2.0))
+	if from > 0:
+		var now := _rows[from * RoadNotes.ROW]
+		u[0] = minf(u[0], now * now / 2.0)
+	for k in range(1, n):
+		if a[k - 1] > 0.0:
+			u[k] = minf(u[k], u[k - 1] + 2.0 * a[k - 1] * (g if _noted[(from + k) * RoadNotes.ROW + 12] > LOOSE else 1.0))
+	for k in range(n - 2, -1, -1):
+		if u[k] > u[k + 1]:
+			u[k] = minf(u[k], u[k + 1] + 2.0 * maxf(maxf(most[k], -a[k] * g), 0.5))
+	for k in range(n):
+		var i := (from + k) * RoadNotes.ROW
+		var v := sqrt(2.0 * u[k])
+		var less := local[k] * a[k]
+		var d := ((u[k + 1] - u[k]) / 2.0 - less) / brake_g if k < n - 1 else 0.0
+		var gas := _noted[i + 6] * local[k]
+		var brake := _noted[i + 7] * local[k]
+		if d < 0.0:
+			brake += maxf(-d - gas, 0.0)
+			gas = maxf(gas + d, 0.0)
+		_rows[i] = v
+		_rows[i + 2] = _noted[i + 2] * v / _noted[i]
+		_rows[i + 6] = gas
+		_rows[i + 7] = minf(brake, 1.0)
+
+
 ## No notes for what is happening: look at the point where the own line goes on, let the front wheels take what they can hold, slow down until it
 ## fits. x: wheel, y: gas, z: brake
 func _find_own_way() -> Vector3:
@@ -224,15 +321,16 @@ func _find_own_way() -> Vector3:
 	var off := atan2(dy, dx) - (z[RealCar.HEADING] + goes)
 	off = atan2(sin(off), cos(off))
 	var bend := 2.0 * sin(off) / maxf(sqrt(dx * dx + dy * dy), 1.0)
-	var asks := bend * v * v / SURE
+	var sure := SURE * tires_left
+	var asks := bend * v * v / sure
 	var nose := atan2(z[RealCar.ACROSS] + car.front_m * z[RealCar.TURNING], maxf(z[RealCar.AHEAD], 1.0))
 	var steer := nose + clampf(0.8 * asks * car.grabs_rad + 0.25 * (bend * v - z[RealCar.TURNING]), -car.grabs_rad, car.grabs_rad)
 	var now := clampf((at_m - notes.first_m) / RoadNotes.STEP_M, 0.0, count - 1.001)
 	var j := int(now)
-	var fast := minf(lerpf(_get_row(j, 0), _get_row(j + 1, 0), now - j), sqrt(SURE / maxf(absf(bend), 1e-3)))
+	var fast := minf(lerpf(_get_row(j, 0), _get_row(j + 1, 0), now - j), sqrt(sure / maxf(absf(bend), 1e-3)))
 	for m in range(1, 16):
 		var then := _get_row(mini(j + m, count - 1), 0)
-		fast = minf(fast, sqrt(then * then + 24.0 * m))
+		fast = minf(fast, sqrt(then * then + 24.0 * tires_left * brakes_left * m))
 	var left := sqrt(maxf(1.0 - pow(minf(absf(asks), 1.0), 2.0), LEAST_FOOT))
 	var more := 0.35 * (fast - v)
 	var slides := clampf((absf(goes) - 0.14) / 0.15, 0.0, 1.0)
@@ -250,7 +348,8 @@ func _turn_round(delta: float) -> void:
 	_stands_s -= delta
 	wall_mps = 0.0
 	var time := car.z[RealCar.TIME] + delta
-	var warm := car.z.slice(RealCar.SKIN, RealCar.SKIN + 8)
+	var warm := car.z.slice(RealCar.RUBBED_OFF, RealCar.RUBBED_OFF + 12)
+	var discs := car.z.slice(RealCar.DISC, RealCar.DISC + 4)
 	var t := smoothstep(0.0, 1.0, 1.0 - maxf(_stands_s, 0.0) / GETS_GOING_S)
 	lat_m = lerpf(_stood.y, clampf(_stood.y, -2.0, 2.0), t)
 	direction_rad = lerpf(_stood.z, 0.0, t)
@@ -260,8 +359,10 @@ func _turn_round(delta: float) -> void:
 	car.z[RealCar.REVS] = LAUNCH_RPM
 	car.rpm = LAUNCH_RPM
 	car.z[RealCar.TIME] = time
-	for i in range(8):
-		car.z[RealCar.SKIN + i] = warm[i]
+	for i in range(12):
+		car.z[RealCar.RUBBED_OFF + i] = warm[i]
+	for i in range(4):
+		car.z[RealCar.DISC + i] = discs[i]
 	launched = false
 	is_on_their_own = true
 	_back_s = 0.0

@@ -53,17 +53,26 @@ const INWARD_W: float = 438.0
 const COOL_W: float = 99.0
 const INTO: float = 0.5
 const ROLLING: float = 0.01
+# what a drive does to the car (tools/wear.py)
+const COOLS: float = 0.00158
+const COOLS_KMH: float = 3.87e-5
+const IRON: float = 447.0
+const IRON_K: float = 0.35
+const FADE_AT: Array[float] = [200.0, 280.0, 350.0, 450.0]
+const FADE_TO: Array[float] = [1.0, 0.90, 0.82, 0.74]
+const WEARS_MOST: float = 0.30
+const DISC_COLD: float = 20.0
 # against a barrier (tools/knocks.py)
 const RUB: float = 0.9
 const WALL_BACK: float = 0.15
 
 ## What the notes of the AE86 do not say: they were written before there was another car. Places 34 on in `p` of tools/test_car.py
-const OF_AE86: Array[float] = [0.42, ENGINE_KGM2, 0.0, 0.0, 2.0, 2.1, 0.8, 1.128, 7000.0, 7800.0, 7000.0, 0.10, 0.0]
+const OF_AE86: Array[float] = [0.42, ENGINE_KGM2, 0.0, 0.0, 2.0, 2.1, 0.8, 1.128, 7000.0, 7800.0, 7000.0, 0.10, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0]
 
 ## What is where in `z`, the same places as in test_car.py
 enum {
 	X, Y, HEADING, AHEAD, ACROSS, TURNING, WHEEL, STRETCH_ALONG = 10, STRETCH_ACROSS = 14, NOSE = 18, NOSE_SPEED, LEAN, LEAN_SPEED,
-	G_AHEAD, G_SIDE, STEER, GAS, BRAKE, HAND_BRAKE, GEAR, NO_DRIVE, TIME, REVS, CLUTCH, SLIPS, STEER_SPEED, SKIN = 40, BODY = 44, FRONT_AXLE = 48, BOOST,
+	G_AHEAD, G_SIDE, STEER, GAS, BRAKE, HAND_BRAKE, GEAR, NO_DRIVE, TIME, REVS, CLUTCH, SLIPS, STEER_SPEED, RUBBED_OFF = 36, SKIN = 40, BODY = 44, FRONT_AXLE = 48, BOOST, DISC,
 }
 
 var z: PackedFloat64Array = PackedFloat64Array()
@@ -99,7 +108,7 @@ func _init(p: PackedFloat64Array, p_gears: PackedFloat64Array, p_curve_x: Packed
 	gears = p_gears
 	curve_x = p_curve_x
 	curve_y = p_curve_y
-	z.resize(50)
+	z.resize(54)
 	stand()
 
 
@@ -112,6 +121,46 @@ func stand(at: Vector2 = Vector2.ZERO, heading: float = 0.0) -> void:
 	z[REVS] = _p[24]
 	for i in range(8):
 		z[SKIN + i] = WARM
+	for i in range(4):
+		z[DISC + i] = DISC_COLD
+
+
+## Does this one wear at all? The cars that drive a way alone do not.
+func wears() -> bool:
+	return _p[47] > 0.0 or _p[48] > 0.0
+
+
+func drives_front() -> bool:
+	return _p[36] > 0.0
+
+
+## What is left of the grip of a tire that has rubbed off so many J.
+func tire_left(i: int) -> float:
+	return 1.0 - minf(_p[47] * z[RUBBED_OFF + i] / 1e6 / _p[30], WEARS_MOST) if _p[47] > 0.0 else 1.0
+
+
+## What is left of the brake of a wheel.
+func brake_left(i: int) -> float:
+	return _bites(z[DISC + i]) if _p[48] > 0.0 else 1.0
+
+
+## The weaker axle, and front and rear brake by their shares.
+func get_left() -> Vector2:
+	return Vector2(minf(tire_left(0) + tire_left(1), tire_left(2) + tire_left(3)) / 2.0,
+		_p[9] * (brake_left(0) + brake_left(1)) / 2.0 + (1.0 - _p[9]) * (brake_left(2) + brake_left(3)) / 2.0)
+
+
+func get_brake_g() -> float:
+	return _p[8] / _p[0]
+
+
+func _bites(hot: float) -> float:
+	if hot <= FADE_AT[0]:
+		return FADE_TO[0]
+	for i in range(1, 4):
+		if hot <= FADE_AT[i]:
+			return lerpf(FADE_TO[i - 1], FADE_TO[i], (hot - FADE_AT[i - 1]) / (FADE_AT[i] - FADE_AT[i - 1]))
+	return FADE_TO[3]
 
 
 func get_speed() -> float:
@@ -179,6 +228,8 @@ func step(steps: int, dt: float, want_steer: float, want_gas: float, want_brake:
 	var engine_kgm2 := _p[35]
 	var front_nm := _p[36]
 	var blown_from := _p[37]
+	var tread_share := _p[47]
+	var has_discs := _p[48] > 0.0
 	var a := base * (1.0 - fore_w)
 	var b := base * fore_w
 	var weight := mass * G
@@ -270,6 +321,8 @@ func step(steps: int, dt: float, want_steer: float, want_gas: float, want_brake:
 			var heat := maxf(skin, COLDEST) - WARM
 			var part := load / cap
 			var grip := load * mu * (1.0 - SENS * (part - LOAD_REF)) * (1.0 - GRIP_HEAT * heat)
+			if tread_share > 0.0:
+				grip *= 1.0 - minf(tread_share * s[36 + i] / 1e6 / tread, WEARS_MOST)
 			var stiff := cap * S1 * low * sin(S2 * atan(pow(part / S3, S4))) / (1.0 + SOFT_HEAT * heat)
 			var best := STEEP * grip / stiff
 			var c := cos_steer if fore else 1.0
@@ -322,8 +375,14 @@ func step(steps: int, dt: float, want_steer: float, want_gas: float, want_brake:
 				if in_gear:
 					kg += engine_kg * (gears[gear] / gears[1]) * (gears[gear] / gears[1])
 			var free := wheel + dt * (works - tx) / kg
+			if has_discs:
+				held *= _bites(s[50 + i])
 			var stops := dt * held / kg
 			s[6 + i] = 0.0 if absf(free) <= stops else free - signf(free) * stops
+			if has_discs:
+				var disc_kg := _p[48] if fore else _p[49]
+				var out := (COOLS + COOLS_KMH * sqrt(vx * vx + vy * vy) * 3.6) * (_p[50] if fore else _p[51]) * disc_kg * (IRON + IRON_K * 250.0) * (s[50 + i] - DISC_COLD)
+				s[50 + i] += dt * (minf(absf(free) * kg / dt, held) * absf(s[6 + i]) - out) / (disc_kg * (IRON + IRON_K * s[50 + i]))
 			var px := tx * c - ty * d
 			var py := tx * d + ty * c
 			push_x += px
