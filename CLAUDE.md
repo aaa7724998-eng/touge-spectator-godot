@@ -75,14 +75,18 @@ The programs: `tire.py`, `car.py`, `body.py`, `test_car.py` (second by second), 
   `test_car.py` has a clutch to the front wheels and turbos for it, off for every car whose numbers do not ask for them: an AE86 must stay the same to the last digit.
   What its driver does otherwise is in `hands` and `foot` of `gtr.py` (holds a gear to the limiter, lifts when the nose does not take what the hands want).
   Made by `notes.py irohazaka_dh .8 1.0 .25 r32 FROM TO` on top of a lap at .85 / 1.1, then `export_notes.py ... - r32`. 251.80 s; loses 2.4 s to the AE86 in the hairpins, wins 5.8 s on the straights
-- **Pressure** (step 4; the owner has not seen it yet): `tools/pressure.py`, in the game `RoadNerves` (constants stand twice, change both). Two on one road, buttons 中里追藤原 and 藤原追中里. They do not touch and
-  nobody tries to pass yet: that is step 5. Calm they keep a little grip in hand (`cruise`), tense they use it up, never beyond what they practised, and misjudge more; at 1.0 one bend goes wrong ("feet late").
+- **Fights** (step 5; the owner has not seen them yet): `tools/fight.py`, in the game `RoadFight` (constants and habits `GUARDS` stand twice, change both). Following, passing inside and outside, one block per bend, knocks
+  (`knocks.bump` / `RealCar.meet_car`). Every car knows two more laps, each on one half of the road (`fight_school/lanes.py CAR right|left`, about 13 s slower): two cars fit only when each keeps to a half.
+  `weave` goes over from one line to another; where that can be done was practised every 10 m (`cross.py PERSON table`: calm, tense, faster, slower -> `..._crossings.npy`). `cross.py PERSON 0 8` alone, no mistakes: nothing may be lost.
+  Nobody passes before the first hairpin (the leader goes first there, as on a real pass). Lanes, wear, person or car changed? In this order: `lanes.py`, answers, `worn.py right|left`, `cross.py ... table`, `export_person.py`, `export_pair.py`, `export_fight.py 1`.
+  `pair_lab` plays fights (`--follow`: nobody passes); `real_car_test -- --part=fight` compares with Python up to the first knock, after it the two drift apart
+- **Pressure** (step 4; the owner let step 5 begin after seeing it): `tools/pressure.py`, in the game `RoadNerves` (constants stand twice, change both). Two on one road, buttons 中里追藤原 and 藤原追中里. Calm they keep a little grip in hand (`cruise`), tense they use it up, never beyond what they practised, and misjudge more; at 1.0 one bend goes wrong ("feet late").
   A slide cannot be driven with something in hand (`IN_HAND`). They choose bend by bend while driving, so `NoteDriver.take_up_plan()` must renew every column of the rows.
   `tools/pair_lab.tscn -- --front=fujiwara --rear=nakazato --from=1 --count=6` plays chases in the game without pictures, `--alone=four --effort=.96` one way: averages must match `pressure.py`.
   **A slide lost without a mistake is badly practised, not a slip**: `fight_school/sure.py` and `--part=sure` play without mistakes, nothing may be lost or hit.
   `fight_school/steady.py arrive|table|better|take` practises a slide on the worn car from many arrivals; then delete `person_ae86_worn.pkl`, `export_person.py`, `export_pair.py`.
   Game and Python differ? `pair_lab -- --write=DIR` / `--choices=DIR` hands the choices over: the same choices must lose the same bends.
-  `real_car_test.tscn -- --part=car|ways|people|sure|pair|picture` runs one part. `export_pair.py` after new notes or habits
+  `real_car_test.tscn -- --part=car|ways|people|sure|pair|fight|picture` runs one part. `export_pair.py` after new notes or habits
 - **Wear** (step 3; the owner let step 4 begin after seeing it): `tools/wear.py`, tread (`TREAD`, larger than life by the owner's word) and brake discs. Only a car with `wears` has it: in the test drive 藤原開 and 中里開,
   the buttons for one way stay fresh. `follow.fit` / `NoteDriver._judge()`: every 40 m the notes are fitted to what is left; a slide cannot just be driven slower, it is practised again
   on the worn car (`fight_school/worn.py`, grip first, then `export_person.py`). After new notes run it again and delete `person_*_worn.pkl`
