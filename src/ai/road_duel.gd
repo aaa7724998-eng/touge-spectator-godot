@@ -41,7 +41,8 @@ const PASSES_MPS: float = 1.5             # on the way in and through: he is pas
 const FAKES_MPS: float = 0.6              # less will do if the other one covers the wrong side
 const CROSSES_MPS: float = 0.7            # so much faster out of the bend the one who was passed comes back underneath
 const DIVES_COST_MPS: float = 1.0         # who dives in on the inside comes out slower
-const LAUNCH_M: float = 17.0              # further back nobody tries anything at a bend, middle to middle
+const CLOSES_MPS: float = 4.5              # nobody draws up faster than this, whatever the scene asks for
+const LAUNCH_M: float = 14.0              # further back nobody tries anything at a bend, middle to middle
 const TOW_MPS: float = 1.7                # in the slipstream
 const TOW_FROM_M: float = 24.0
 const TOW_TO_M: float = 7.8               # so close he has to be before he pulls out: three metres of air
@@ -335,7 +336,11 @@ func step(dt: float) -> void:
 	if _in_metres and not _times.is_empty():
 		to = _read(_times, _m, 0.0, true) / get_speed()        # evenly: just as much faster all the way
 		_aim_s = to / squeeze
-	_closes += (SOFT * SOFT * 4.0 * (to - _gap_s) - 4.0 * SOFT * _closes) * dt
+	var wants := to - _gap_s
+	if wants * _gap_s < 0.0:                  # drawing up to somebody: at a speed that can be believed
+		var most := CLOSES_MPS / (get_speed() * SOFT)
+		wants = clampf(wants, -most, most)
+	_closes += (SOFT * SOFT * 4.0 * wants - 4.0 * SOFT * _closes) * dt
 	_gap_s += _closes * dt
 	var gone := smoothstep(_pace[0] + 15.0, _pace[0] + 130.0, _m)
 	var stops := smoothstep(finish + 4.0, _pace[-1], _m) * 9.0      # both stop, one behind the other
