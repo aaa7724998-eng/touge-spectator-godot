@@ -18,6 +18,11 @@ const SHAKE_HZ: float = 10.5
 const SHAKE_DIES: float = 6.5              # per second
 const SHAKE_REACH_M: float = 40.0          # knocks further away are only seen
 const PAIR_M: float = 24.0                 # further apart than this only one of them is followed
+const BESIDE_FROM_M: float = 42.0          # a camera beside the road is taken when they are this near,
+const BESIDE_TO_M: float = 75.0            # and left when they are this far
+const BESIDE_LOOKS_S: Array[float] = [0.0, 1.0, 2.0, 2.8]   # it has to see both of them all this time
+const BESIDE_SHOWS_M: float = 11.0         # it zooms: this much road across the picture, and the gap
+const BESIDE_EVERY_S: float = 12.0         # when they come by one of these, it is taken, but not more often than this
 const HANG_BACK_S: float = 0.04            # faster cars pull away from the camera a little
 
 var active_camera: Camera3D = null
@@ -41,6 +46,8 @@ var _look: Vector3 = Vector3.ZERO          # from the car to where the camera lo
 var _followed: TougeVehicle = null
 var _followed_at: Vector3 = Vector3.ZERO
 var _beside_road: int = -1      # which of the cameras beside the road
+var _beside_rests_s: float = 0.0
+var _behind_s: float = 0.0                 # so long already from behind
 var _wheel_side: float = 1.0
 var _spurting: bool = false
 var _spurt: float = 0.0                    # 0..1, how far the camera has moved in
@@ -224,8 +231,23 @@ func _process(delta: float) -> void:
 				_cut_snap = true
 			else:
 				_pick_auto_shot()
+		_watch_the_roadside(real_dt)
 
 	_update_camera_transform(real_dt)
+
+
+## A camera beside the road is only good for a few seconds: take it when they come to it, not when the shot happens to be over
+func _watch_the_roadside(dt: float) -> void:
+	_beside_rests_s = BESIDE_EVERY_S if current_shot == CameraMode.TRACKSIDE else _beside_rests_s - dt
+	_behind_s = _behind_s + dt if current_shot == CameraMode.CHASE else 0.0
+	if _beside_rests_s > 0.0 or _behind_s < _min_shot_dur or _spurting or absf(vehicle_a.track_progress_m - vehicle_b.track_progress_m) > 16.0:
+		return
+	var camera := _find_camera_for_a_while()
+	if camera >= 0:
+		_beside_road = camera
+		current_shot = CameraMode.TRACKSIDE
+		_shot_timer = _max_shot_dur
+		_cut_snap = true
 
 
 func _pick_auto_shot() -> void:
@@ -236,12 +258,13 @@ func _pick_auto_shot() -> void:
 		for metres in [0.0, 15.0, 30.0]:
 			bends = bends or absf(track_query.curvature_at(behind.track_progress_m + metres)) > 0.03
 	var is_close := gap < 16.0
+	var soon := _find_camera_for_a_while() if current_shot != CameraMode.TRACKSIDE else -1
 	var beside := gap < 5.0
 	var scores := {
 		CameraMode.CHASE: 0.85,
 		CameraMode.HELICOPTER: 0.35 + (0.45 if is_close and (bends or beside) else 0.0),
 		CameraMode.AHEAD: (0.95 if beside else (0.5 if gap < 9.0 else 0.0)),
-		CameraMode.TRACKSIDE: 0.62 if is_close and _is_camera_near(behind) else 0.0,
+		CameraMode.TRACKSIDE: 0.62 if is_close and soon >= 0 else 0.0,
 		CameraMode.BUMPER_WHEEL: 0.3 if bends and is_close and get_focus_vehicle().is_drifting else 0.0,
 	}
 
@@ -257,6 +280,8 @@ func _pick_auto_shot() -> void:
 	var glides := current_shot in [CameraMode.CHASE, CameraMode.HELICOPTER] and best_cam in [CameraMode.CHASE, CameraMode.HELICOPTER]
 	_cut_snap = best_cam != current_shot and not glides
 	current_shot = best_cam
+	if best_cam == CameraMode.TRACKSIDE:
+		_beside_road = soon
 	_shot_timer = randf_range(_min_shot_dur, _max_shot_dur) * (0.7 if _spurting else 1.0)
 
 
@@ -297,6 +322,8 @@ func _update_camera_transform(dt: float) -> void:
 	var shot := current_shot
 	if shot == CameraMode.TRACKSIDE:
 		var beside_road := _find_camera_beside(target_car)
+		if mode == CameraMode.AUTO:            # one camera for one shot, and only while it shows them
+			beside_road = _beside_road if _shows_both(_beside_road, 0.0, BESIDE_TO_M) else -1
 		if beside_road != _beside_road:
 			_cut_snap = true   # the next bend is the next camera, not a flight to it
 			_beside_road = beside_road
@@ -351,7 +378,9 @@ func _update_camera_transform(dt: float) -> void:
 		CameraMode.TRACKSIDE:
 			desired_pos = track_builder.trackside_cameras[_beside_road]["position"]
 			look_target = target_at.lerp(other_at, 0.35 if target_at.distance_to(other_at) < 32.0 else 0.0) + up * 0.8
-			desired_fov = clampf(40.0 + desired_pos.distance_to(target_at) * 0.14, 38.0, 48.0)
+			var apart := target_at.distance_to(other_at)
+			var shows_m := BESIDE_SHOWS_M + (apart if apart < 32.0 else 0.0)
+			desired_fov = clampf(rad_to_deg(2.0 * atan(shows_m * 0.5 / desired_pos.distance_to(look_target))), 14.0, 50.0)
 		CameraMode.BUMPER_WHEEL:
 			if _cut_snap or _followed != target_car:
 				_wheel_side = -1.0 if target_car.slip_angle_deg >= 0.0 else 1.0   # one side for the whole shot
@@ -399,14 +428,36 @@ func _along(car: TougeVehicle, drawn_at: Vector3, further_m: float) -> Vector3:
 	return track_query.tangent_at(car.track_progress_m + (drawn_at - car.global_position).dot(here) + further_m)
 
 
-func _is_camera_near(car: TougeVehicle) -> bool:
-	var i := _find_camera_beside(car)
-	return i >= 0 and car.global_position.distance_to(track_builder.trackside_cameras[i]["position"]) < 34.0
+## The nearest camera beside the road that sees both cars now and for as long as such a shot lasts; none: -1
+func _find_camera_for_a_while() -> int:
+	if track_builder == null or track_query == null:
+		return -1
+	var best := -1
+	var best_m := BESIDE_FROM_M
+	for k in range(track_builder.trackside_cameras.size()):
+		var away := vehicle_a.global_position.distance_to(track_builder.trackside_cameras[k]["position"])
+		if away < best_m and BESIDE_LOOKS_S.all(func(later_s: float) -> bool: return _shows_both(k, later_s, BESIDE_TO_M)):
+			best = k
+			best_m = away
+	return best
+
+
+func _shows_both(camera: int, later_s: float, reach_m: float) -> bool:
+	if camera < 0:
+		return false
+	for car: TougeVehicle in [vehicle_a, vehicle_b]:
+		var there := car.track_progress_m + car.linear_velocity.length() * later_s
+		if not track_builder.can_see(camera, _down_m(there)) or track_query.point_at(there, 0.0).distance_to(track_builder.trackside_cameras[camera]["position"]) > reach_m:
+			return false
+	return true
+
+
+func _down_m(progress_m: float) -> float:
+	return progress_m if track_query.active_direction == RaceRule.Direction.DOWNHILL else track_query.total_length_m - progress_m
 
 
 ## Which camera beside the road sees this car? None (-1): then the shot is one from behind.
 func _find_camera_beside(car: TougeVehicle) -> int:
 	if track_builder == null or track_query == null:
 		return -1
-	var down_m := car.track_progress_m if track_query.active_direction == RaceRule.Direction.DOWNHILL else track_query.total_length_m - car.track_progress_m
-	return track_builder.get_camera_for(down_m, car.global_position, _beside_road)
+	return track_builder.get_camera_for(_down_m(car.track_progress_m), car.global_position, _beside_road)

@@ -121,7 +121,8 @@ How it was built and what the owner taught: `tools/fight_school/README.md`. Read
   next rounds), `shaders/chase_light.gdshaderinc` (headlights of the chaser on paint and glass: the gap can be seen, and a blind attack
   goes dark), `EventBus.car_knocked` (shakes the camera; without a knock it never shakes), `CarVoice` (engine, turbo, tires, wind, barrier)
 - `CarSenses`: the only place where sound and pictures ask the car anything (`wheel_rub`: four numbers, the `rub` of the car)
-- Cameras beside the road stand on the hillside, not in it, and `TougeTrackBuilder.get_camera_for()` only gives one that sees the car (no hill between); none: the shot is one from behind
+- Cameras beside the road (every 90 m) stand on the hillside, not in it. `_look_around` works out what each one sees: hills, rails, trees and landmarks hide a car. The director takes one only if it sees both cars for the
+  whole shot (`_find_camera_for_a_while`), zooms so that they stay big, and goes back behind them when it loses one. Something new that stands beside the road has to be known there too
 - `RoadWake`: leaves or snow behind a car, as much as `MountainScenery.LOOKS` says lies there. `DrainPanel`: live close-up of the wheel in the
   drain (`EventBus.drain_hooked`; rests 22 s, never on a hot phone). `MangaMoment`: a pass stands still as a drawn page
   (`EventBus.manga_moment`, `SimClock.hold()`); at most two a race, keep it rare

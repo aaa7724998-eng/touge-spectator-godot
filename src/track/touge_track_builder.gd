@@ -7,7 +7,9 @@ var centerline_path: Path3D = null
 var query_service: TrackQueryService = null
 var trackside_cameras: Array[Dictionary] = []
 var _seen_from: Array[PackedInt32Array] = []      # every SIGHT_STEP samples downhill: the cameras that see a car there, no hill between
-var _hides: Array[MeshInstance3D] = []            # walls and hillsides
+var _hides: Array[MeshInstance3D] = []            # walls, rails and hillsides
+var _landmarks: Array[Node] = []
+var _tree_cells: Dictionary = {}                  # per TREE_CELL_M: foot of a tree, then its radius and height
 
 var _slope_edges: PackedVector3Array = PackedVector3Array()
 var _road_cells: Dictionary = {}   # Vector2i -> samples of the road in that square
@@ -21,7 +23,9 @@ const GATE_HEIGHT_M: float = 6.4
 const ROAD_SHADER := preload("res://shaders/road_asphalt_touge.gdshader")
 const ROADSIDE_SHADER := preload("res://shaders/roadside.gdshader")
 const SIGHT_STEP: int = 5                # samples (10 m)
-const CAMERA_SEES_M: float = 126.0
+const CAMERA_SEES_M: float = 100.0
+const CAMERA_MUST_SEE: Array[float] = [0.55, 0.85, 1.15]   # these heights of a car: over the rail, not through it
+const TREE_CELL_M: float = 24.0
 const CAMERA_OUT_M: float = 4.8          # cameras beside the road: this far out,
 const CAMERA_STANDS_M: float = 2.2       # and this high above a hillside
 const HILL_WALL_M: float = 1.5           # retaining wall on the mountain side
@@ -51,7 +55,10 @@ func build_track(data: TougeTrackData) -> TrackQueryService:
 	var props := Node3D.new()
 	props.name = "PropMultiMeshes"
 	add_child(props)
-	MountainScenery.new().build(props, track_data.track_id, query_service, _slope_edge, _is_on_road)
+	var scenery := MountainScenery.new()
+	scenery.build(props, track_data.track_id, query_service, _slope_edge, _is_on_road)
+	_remember_trees(scenery)
+	_landmarks = props.find_children("*", "MeshInstance3D", true, false).filter(func(node: Node) -> bool: return node.get_parent().name == "Landmarks")
 	_build_finish_gates()
 	_build_valley_lights()
 	_build_trackside_camera_markers()
@@ -217,8 +224,7 @@ func _build_road_and_walls() -> void:
 			part.material_override = beside[kind]
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			chunk_body.add_child(part)
-			if kind != 1:
-				_hides.append(part)
+			_hides.append(part)
 
 		var wall_shape := ConcavePolygonShape3D.new()
 		wall_shape.set_faces(fence)
@@ -528,8 +534,8 @@ func _build_trackside_camera_markers() -> void:
 	cam_root.name = "TracksideCameras"
 	add_child(cam_root)
 
-	# Place dramatic apex cameras every ~180 m, perched outside the turn
-	for i in range(45, n - 45, 85):
+	# Every 90 m one, perched outside the turn
+	for i in range(45, n - 45, 45):
 		var s := query_service.get_downhill_sample(i)
 		var curv := float(s["curvature"])
 		var side := -1.0 if curv >= 0.0 else 1.0
@@ -561,12 +567,20 @@ func _look_around(n: int) -> void:
 		if part.mesh != null and part.mesh.get_surface_count() > 0:
 			hills.append(part.mesh.generate_triangle_mesh())
 			boxes.append(part.mesh.get_aabb())
+	for part: MeshInstance3D in _landmarks:    # boards, houses, gates: somewhere of their own
+		var stands := part.global_transform
+		var solid := TriangleMesh.new()
+		if solid.create_from_faces(stands * part.mesh.get_faces()):
+			hills.append(solid)
+			boxes.append(stands * part.mesh.get_aabb())
 	for i in range(0, n, SIGHT_STEP):
-		var car: Vector3 = query_service.get_downhill_sample(i)["pos"] + Vector3.UP * 0.9
+		var road: Vector3 = query_service.get_downhill_sample(i)["pos"]
 		var sees := PackedInt32Array()
 		for k in range(trackside_cameras.size()):
 			var from: Vector3 = trackside_cameras[k]["position"]
-			if from.distance_squared_to(car) < CAMERA_SEES_M * CAMERA_SEES_M and _is_open(from, car, hills, boxes):
+			if from.distance_squared_to(road) > CAMERA_SEES_M * CAMERA_SEES_M or _is_behind_trees(from, road + Vector3.UP * 0.9):
+				continue
+			if CAMERA_MUST_SEE.all(func(up_m: float) -> bool: return _is_open(from, road + Vector3.UP * up_m, hills, boxes)):
 				sees.append(k)
 		_seen_from.append(sees)
 
@@ -576,6 +590,43 @@ static func _is_open(from: Vector3, to: Vector3, hills: Array[TriangleMesh], box
 		if boxes[m].intersects_segment(from, to) != null and not hills[m].intersect_segment(from, to).is_empty():
 			return false
 	return true
+
+
+func _remember_trees(scenery: MountainScenery) -> void:
+	_tree_cells.clear()
+	for t in range(scenery.trees.size()):
+		var stands := scenery.trees[t]
+		var box := scenery.tree_boxes[t]
+		var size := stands.basis.get_scale()
+		var cell := Vector2i((Vector2(stands.origin.x, stands.origin.z) / TREE_CELL_M).floor())
+		var spots: PackedVector3Array = _tree_cells.get(cell, PackedVector3Array())
+		spots.append(stands.origin)
+		spots.append(Vector3(maxf(box.size.x, box.size.z) * 0.5 * size.x, box.end.y * size.y, 0.0))
+		_tree_cells[cell] = spots
+
+
+## A tree is a cone here, half as wide at the top
+func _is_behind_trees(from: Vector3, to: Vector3) -> bool:
+	var a := Vector2(from.x, from.z)
+	var b := Vector2(to.x, to.z)
+	var low := Vector2i(((a.min(b) - Vector2.ONE * 4.0) / TREE_CELL_M).floor())
+	var high := Vector2i(((a.max(b) + Vector2.ONE * 4.0) / TREE_CELL_M).floor())
+	for x in range(low.x, high.x + 1):
+		for y in range(low.y, high.y + 1):
+			var spots: PackedVector3Array = _tree_cells.get(Vector2i(x, y), PackedVector3Array())
+			for t in range(0, spots.size(), 2):
+				var foot := Vector2(spots[t].x, spots[t].z)
+				var near := Geometry2D.get_closest_point_to_segment(foot, a, b)
+				var share := a.distance_to(near) / maxf(a.distance_to(b), 0.01)
+				var up := (lerpf(from.y, to.y, share) - spots[t].y) / spots[t + 1].y
+				if up > 0.0 and up < 1.0 and near.distance_to(foot) < spots[t + 1].x * (1.0 - up * 0.5):
+					return true
+	return false
+
+
+## Can this camera beside the road see a car there?
+func can_see(camera: int, downhill_m: float) -> bool:
+	return not _seen_from.is_empty() and _seen_from[clampi(roundi(downhill_m / 2.0 / SIGHT_STEP), 0, _seen_from.size() - 1)].has(camera)
 
 
 ## The camera beside the road for a car there: the nearest that sees it, but the one in use stays while it does nearly as well. -1: none sees it.

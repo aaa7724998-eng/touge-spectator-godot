@@ -49,6 +49,9 @@ static func dress_sky(sky: ShaderMaterial, track_id: StringName) -> void:
 	sky.set_shader_parameter("snow", own.get("snow", 0.0))
 
 
+var trees: Array[Transform3D] = []      # everything tall that was planted; what kind: tree_boxes
+var tree_boxes: Array[AABB] = []
+
 var _road: TrackQueryService
 var _root: Node3D
 var _slope_edge: Callable      # (sample, side) -> outer end of the hillside
@@ -191,6 +194,9 @@ func _plant(props: Dictionary, i: int, side: float, edge: Vector3, hill: bool, m
 		var size := _rng.randf_range(0.70, 1.35)
 		var basis := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(size, size * _rng.randf_range(0.9, 1.25), size))
 		props[chosen].append(Transform3D(basis, foot - Vector3.UP * 0.4 - middle))
+		if chosen != "bush":
+			trees.append(Transform3D(basis, foot - Vector3.UP * 0.4))
+			tree_boxes.append((_meshes[chosen] as Mesh).get_aabb())
 	if _rng.randf() < 0.5:
 		var near := (edge + (Vector3.UP * 1.5 if hill else Vector3.ZERO)).lerp(_slope_edge.call(i, side), _rng.randf_range(0.03, 0.30))
 		if not _is_on_road.call(near, 0.8):
