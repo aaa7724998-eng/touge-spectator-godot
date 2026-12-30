@@ -310,6 +310,12 @@ func lane_at(s: float, own: float, right: float) -> float:
 	return sum
 
 
+## How far that would be into the barrier, metres; below 0 there is room
+func get_over(s: float, lane: float, calm: float) -> float:
+	var angle := angle_at(s) * (1.0 - calm)
+	return absf(lane - pivots_m * sin(angle)) - (road.width_at(s) / 2.0 - WALL_M - car.half_width * cos(angle) - car.tail_m * absf(sin(angle)))
+
+
 ## Here you are now. calm: 0..1, how much of the angle is kept back because somebody is beside
 func show_at(s: float, lane: float, calm: float, delta: float) -> void:
 	var z := car.z

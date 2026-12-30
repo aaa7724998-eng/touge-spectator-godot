@@ -73,7 +73,7 @@ How it was built and what the owner taught: `tools/fight_school/README.md`. Read
     beside each other into the bend. The owner found the old one far too fast: keep it slow
   - Moves of their own (`DriverProfile.own_moves`): `late_brake` (Nakazato, Kiyoji, Shingo), `cross` (Ryosuke, Kyoichi: more often), `shadow` (Kyoichi, Toma: sits there until the other one cracks),
     `linked` (Mako: `RaceDriver.links`, one slide flows into the next)
-  - Beside each other everyone keeps a half and `APART_M`; behind, the distance stretches in slow bends (`SQUEEZES_MPS`)
+  - Beside each other everyone keeps a half, but they lean on each other: `AIR_M` between the doors, worked out from how far each one is round (`_get_apart`; the learned lines of the two halves alone would be 2.5 m apart); behind, the distance stretches in slow bends (`SQUEEZES_MPS`)
 - **Fujiwara Bunta is the hidden boss and the one exception** (the owner, 2026-12-30: everything full, the most beautiful drift, exactly on the best line, the brake neither too much nor too little, even his pass perfect).
   `MasterDriver` and `MasterDuel` drive him (`DriverProfile.is_master`); nobody else gets any of it. His lap is worked out along his own line; the other one makes the whole gap (`_gives`).
   He goes second, stays 0.34 s behind, passes once at one of the three best places, is never passed, always wins. `handling_test` measures it, `match_lab -- --boss` races him against all

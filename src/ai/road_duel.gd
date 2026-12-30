@@ -28,11 +28,12 @@ const SQUEEZES_MPS: float = 15.0         # faster than this the same distance is
 const SQUEEZES_TO: float = 0.58
 const STRETCHES_TO: float = 1.3          # and in the slowest hairpins it is more
 const NEEDS_M: float = 7.0               # from the middle of one car to the other in a slow bend, however good the one behind is
-const APART_M: float = 3.32              # sideways between two that are beside each other
+const AIR_M: float = 0.6                   # between the doors of two that are beside each other
 const EASE_FROM_S: float = 0.75           # a leader without lights in the mirror takes it easier: from here on, and fully from there
 const EASE_TO_S: float = 1.35
 const EASES: float = 0.24
 const WORTH: float = 1.0                   # differences between two cars as large as they are; more, and the same ones win everywhere
+const SHIES: float = 5.0                  # 1/s: how quickly they give each other room when it gets too tight
 const SOFT: float = 2.6                   # 1/s: how smoothly the time follows what it should be
 const ITCHES_S: float = 7.0              # behind somebody, until they want to try
 
@@ -48,6 +49,7 @@ const CUTS_MPS: float = 6.5               # the inside is also the shorter way r
 const AHEAD_AT_EXIT_M: float = 4.0        # and at the end of the bend he is past
 const DIVES_COST_MPS: float = 1.0         # who dives in on the inside comes out slower
 const CLOSES_MPS: float = 4.5              # nobody draws up faster than this, whatever the scene asks for
+const OPENS_MPS: float = 8.0
 const LAUNCH_M: float = 14.0              # further back nobody tries anything at a bend, middle to middle
 const TOW_MPS: float = 2.1                # in the slipstream
 const TOW_FROM_M: float = 24.0
@@ -96,6 +98,8 @@ var _fast: float = 1.0                 # the slowest the pace gets in the next s
 var _aim_s: float = 0.0                # how far car 1 should be behind car 0, seconds; below 0 it is in front
 var _gap_s: float = 0.0
 var _closes: float = 0.0
+var _shies_m: float = 0.0              # what they give each other when it gets too tight after all
+var _shies: float = 0.0
 var _beside_m: float = 0.0             # sideways between the two
 var _apart: Array[float] = [0.0, 0.0]  # metres each one stands off the pace on the grid, gone after the start
 var _itch: float = 0.0
@@ -253,6 +257,8 @@ func _begin() -> void:
 	_gap_s = 0.0
 	_aim_s = 0.0
 	_closes = 0.0
+	_shies_m = 0.0
+	_shies = 0.0
 	_itch = _rng.randf_range(-0.9, 0.3)
 	_gambled = false
 	_pressed_m = _m + 500.0
@@ -345,7 +351,7 @@ func step(dt: float) -> void:
 	if _times.is_empty() and _tow_mps > 0.0:
 		needs = (_get_length_m() + TOW_KEEPS_M) / get_speed()
 	elif not _times.is_empty():
-		needs *= maxf(smoothstep(0.18, 0.38, absf(_aim_s)), 1.0 - smoothstep(1.5, 2.8, _beside_m))      # only who is out from behind him may draw level
+		needs *= maxf(smoothstep(0.18, 0.38, absf(_aim_s)), 1.0 - smoothstep(1.85, 2.25, _beside_m))      # only who is out from behind him may draw level
 	to = signf(_aim_s) * maxf(absf(to), needs)
 	if _in_metres and not _times.is_empty():
 		var soon := get_speed() / SOFT if _to_the_metre else 0.0      # what it follows now is there that much later, when the speed is another one
@@ -354,6 +360,9 @@ func step(dt: float) -> void:
 	var wants := to - _gap_s
 	if wants * _gap_s < 0.0:                  # drawing up to somebody: at a speed that can be believed
 		var most := (CUTS_MPS if _to_the_metre else CLOSES_MPS) / (get_speed() * SOFT)
+		wants = clampf(wants, -most, most)
+	elif _beside_m > 1.85 and get_gap_m() < 7.0 and not _times.is_empty():      # nor does anybody shoot away from beside him
+		var most := OPENS_MPS / (get_speed() * SOFT)
 		wants = clampf(wants, -most, most)
 	_closes += (SOFT * SOFT * 4.0 * wants - 4.0 * SOFT * _closes) * dt
 	_gap_s += _closes * dt
@@ -365,16 +374,22 @@ func step(dt: float) -> void:
 		var late := _gap_s * _gives[i] * (1.0 if i == 1 else -1.0)
 		places[i] = pace_at(_now - late) + _apart[i] * (1.0 - gone) - (stops if late > 0.0 else 0.0)
 		lanes[i] = both[i].lane_at(places[i], _read(_owns[i], _m, 1.0), _read(_rights[i], _m, 0.0))
-	# each on a half: never closer than two cars need, softly
+	# each on a half, but leaning on each other: the lines of the two halves are more than four metres apart
 	var halves := (1.0 - _read(_owns[0], _m, 1.0)) * (1.0 - _read(_owns[1], _m, 1.0)) * absf(_read(_rights[0], _m, 0.0) - _read(_rights[1], _m, 0.0))
 	if _to_the_metre:                         # changing sides: nobody is pushed while they cross
 		halves = halves * halves * halves
 	if halves > 0.0:
 		var way := 1.0 if _read(_rights[0], _m, 0.0) > _read(_rights[1], _m, 0.0) else -1.0
-		var short := APART_M - (lanes[0] - lanes[1]) * way
-		var push := (short + sqrt(short * short + 0.2)) / 4.0 * halves * way
+		var push := (_get_apart(places, way) - (lanes[0] - lanes[1]) * way) / 2.0 * halves * gone * way
 		lanes[0] += push
 		lanes[1] -= push
+		var shift := 0.0                      # one of them at the barrier: both move over, softly
+		for i in range(2):
+			var over := both[i].get_over(places[i], lanes[i], _read(_calms[i], _m, 0.0))
+			shift -= signf(lanes[i]) * (over + sqrt(over * over + 0.03)) / 2.0
+		shift *= halves * gone
+		lanes[0] += shift
+		lanes[1] += shift
 	_beside_m = absf(lanes[0] - lanes[1])
 	for i in range(2):
 		var driver := both[i]
@@ -396,7 +411,26 @@ func step(dt: float) -> void:
 			driver.side = int(word[4])
 		if StringName(word[2]) != &"":
 			driver.told.append([word[2], word[3]])
-	closest_m = minf(closest_m, get_room())
+	var room := get_room()
+	closest_m = minf(closest_m, room)
+	_shies += (SHIES * SHIES * (maxf(AIR_M * 0.7 - room, 0.0) * 5.0 - _shies_m) - 2.0 * SHIES * _shies) * dt      # softly, nobody twitches
+	_shies_m += _shies * dt
+
+
+## Between the two lines when they are beside each other: a car's width, more the further they are sideways, more again if one is further round than the other
+func _get_apart(places: Array[float], way: float) -> float:
+	var angles: Array[float] = [0.0, 0.0]
+	for i in range(2):
+		angles[i] = both[i].angle_at(places[i]) * (1.0 - _read(_calms[i], _m, 0.0))
+	var bend := 0.0
+	for off: float in [-9.0, -4.5, 0.0, 4.5, 9.0]:
+		bend += both[0].curve_at((places[0] + places[1]) / 2.0 + off) / 5.0
+	var turned := angles[0] - angles[1] + bend * clampf(places[0] - places[1], -6.0, 6.0)      # the road turns between them as well
+	var wide := both[0].car.half_width + both[1].car.half_width
+	var bodies := wide / cos((angles[0] + angles[1]) / 2.0) + _get_length_m() / 2.0 * (sqrt(turned * turned + 0.004) - 0.03)
+	var slides := smoothstep(0.0, 0.3, maxf(absf(angles[0]), absf(angles[1])))
+	bodies += _shies_m + 0.8 * slides * smoothstep(0.5, 4.0, absf(places[0] - places[1]))      # nose beside door, both turning in: that needs some more
+	return AIR_M + bodies + (both[0].pivots_m * sin(angles[0]) - both[1].pivots_m * sin(angles[1])) * way
 
 
 ## Three bends or more in one slide: that is worth a word
