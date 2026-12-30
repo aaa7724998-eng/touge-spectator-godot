@@ -21,5 +21,6 @@ gutter_hook_affinity = 0.95
 style_key = "STYLE_FOUR_WHEEL"
 learns_roads = 0.95
 car_feel = 0.95
+slide_deg = 30.0
 blind_attack_affinity = 0.85
 defensive_block_affinity = 0.48

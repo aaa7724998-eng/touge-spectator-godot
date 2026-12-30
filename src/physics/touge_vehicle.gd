@@ -77,9 +77,6 @@ var rival: TougeVehicle = null
 var duel: RoadDuel = null                  # both of them, driven together
 var _tells: bool = false                   # in a race the spectators are told what happens
 var _told_s: float = -9.0
-var _told_moves: int = 0
-var _was_on_their_own: bool = false
-var _was_broken: int = 0
 var _was_dark: bool = false
 var _faded: bool = false
 var note_driver: NoteDriver = null          # who drives; null = parked
@@ -351,10 +348,8 @@ func race_really(others: TougeVehicle, skill: RoadSkill, seed_value: int) -> voi
 ## On the grid. side: which half of the road when they stand side by side, else 0
 func line_up_real(ahead_m: float, side: int = 0) -> void:
 	racer.line_up(ahead_m, side)
+	duel.prepare()
 	_told_s = -9.0
-	_told_moves = 0
-	_was_on_their_own = false
-	_was_broken = 0
 	_was_dark = false
 	headlights_on = true
 	_faded = false
@@ -465,25 +460,9 @@ func _tell_race() -> void:
 		EventBus.thermal_warning.emit(slot_index, "WARN_BRAKE_FADE")
 	_warn_worn(0, front_wear, "WARN_FRONT_WORN")
 	_warn_worn(1, rear_wear, "WARN_REAR_WORN")
-	var now := car.z[RealCar.TIME]
-	var lost := note_driver.is_on_their_own and not _was_on_their_own
-	_was_on_their_own = note_driver.is_on_their_own
-	if racer.broken > _was_broken and lost:
-		_was_broken = racer.broken
-		_say(&"cracked", "MOVE_CRACKED", now, 0.0)
-	elif lost and racer.late_m > 1.5:
-		_say(&"understeer", "MOVE_UNDERSTEER", now, 2.0)
-	if racer.moves == _told_moves:
-		return
-	_told_moves = racer.moves
-	match racer.why:
-		"attacks", "the other side", "beside":
-			if racer.is_inside():
-				_say(&"inside_pass", "MOVE_INSIDE_PASS", now, TELLS_EVERY_S)
-			else:
-				_say(&"outside_pass", "MOVE_OUTSIDE_PASS", now, TELLS_EVERY_S)
-		"shuts the door":
-			_say(&"blocking", "MOVE_BLOCKING", now, TELLS_EVERY_S)
+	while not racer.told.is_empty():
+		var word: Array = racer.told.pop_front()
+		_say(word[0], word[1], car.z[RealCar.TIME], 0.0)
 
 
 func _say(id: StringName, key: String, now: float, every_s: float) -> void:
@@ -513,9 +492,8 @@ func _show_real_body(delta: float) -> void:
 		pivot.position.y = WHEEL_RADIUS - REAL_RIDE_M - pivot.position.x * lean + pivot.position.z * nod
 		_real_spin[i] = fposmod(_real_spin[i] + z[RealCar.WHEEL + i] / WHEEL_RADIUS * delta, TAU)
 		_wheel_spinners[i].rotation.x = -_real_spin[i]
-	var shown := racer as ShowDriver
 	for i in range(_smoke_particles.size()):      # rubber that slides for good smokes, each side for itself
-		_smoke_particles[i].emitting = speed_mps > 2.0 and note_driver.car.rub[2 + i] > (REAL_SMOKE_RUB if shown == null else ShowDriver.SMOKES_FROM)
+		_smoke_particles[i].emitting = speed_mps > 2.0 and note_driver.car.rub[2 + i] > (REAL_SMOKE_RUB if racer == null else RaceDriver.SMOKES_FROM)
 
 
 func _show_brake_lamps() -> void:

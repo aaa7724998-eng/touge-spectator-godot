@@ -21,6 +21,7 @@ var rule_controller: RaceRuleController = null
 var broadcast_director: BroadcastDirector = null
 var vehicle_a: TougeVehicle = null
 var vehicle_b: TougeVehicle = null
+const DOCK_STAYS_S: float = 4.0
 
 var _safe_area: PortraitSafeArea
 var _lbl_track_dir: Label
@@ -58,6 +59,8 @@ var _song_s: float = 0.0
 var _top_panel: MangaPanel
 var _in_spurt: bool = false
 var _cost_ms: float = 0.0
+var _dock: PanelContainer                  # the buttons: away while nobody touches the screen
+var _touched_s: float = 0.0
 var _spurt_word_s: float = 0.0
 var _rivalry_modal: RivalryAlertModal
 
@@ -103,7 +106,14 @@ func bind_race(
 	_sync_cam_button_highlights()
 
 
+## Any touch brings the buttons back
+func _input(event: InputEvent) -> void:
+	if (event is InputEventScreenTouch or event is InputEventMouseButton) and event.is_pressed():
+		_touched_s = 0.0
+
+
 func set_hud_active(active: bool) -> void:
+	_touched_s = 0.0
 	visible = active
 	if _rivalry_modal != null:
 		_rivalry_modal.visible = false
@@ -287,13 +297,13 @@ func _build_hud() -> void:
 	tele_row.add_child(_card_b["root"])
 
 	# Thumb-zone control dock
-	var dock := PanelContainer.new()
-	dock.add_theme_stylebox_override("panel", TougeUIStyle.make_panel_style(Color(TougeUIStyle.INK, 0.90), Color(TougeUIStyle.PAPER, 0.5), 0, 3, 3, 3, 3, 22, 14))
-	bot_vb.add_child(dock)
+	_dock = PanelContainer.new()
+	_dock.add_theme_stylebox_override("panel", TougeUIStyle.make_panel_style(Color(TougeUIStyle.INK, 0.90), Color(TougeUIStyle.PAPER, 0.5), 0, 3, 3, 3, 3, 22, 14))
+	bot_vb.add_child(_dock)
 
 	var dock_vb := VBoxContainer.new()
 	dock_vb.add_theme_constant_override("separation", 10)
-	dock.add_child(dock_vb)
+	_dock.add_child(dock_vb)
 
 	# Camera chips row (5 modes, >=48dp tall)
 	var cam_row := HBoxContainer.new()
@@ -509,6 +519,11 @@ func _process(delta: float) -> void:
 		_callout_timer -= real_dt
 		if _callout_timer <= 0.0:
 			_callout_panel.visible = false
+
+	if rule_controller != null and rule_controller.state == RaceRuleController.State.RACING:
+		_touched_s += real_dt
+	_dock.modulate.a = move_toward(_dock.modulate.a, 0.0 if _touched_s > DOCK_STAYS_S else 1.0, real_dt * 5.0)
+	_dock.visible = _dock.modulate.a > 0.0
 
 	_song_s -= real_dt
 	_lbl_song.visible = _song_s > 0.0

@@ -19,5 +19,6 @@ base_mistake_probability = 0.028
 style_key = "STYLE_FOUR_WHEEL"
 learns_roads = 0.6
 car_feel = 0.88
+slide_deg = 22.0
 blind_attack_affinity = 0.65
 defensive_block_affinity = 0.58

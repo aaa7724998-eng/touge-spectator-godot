@@ -16,26 +16,27 @@ Myogi (long straights: the GT-R), Usui (up and down), Akagi (climb only), Irohaz
 Tsubaki Line (fast above, hairpins below), and two of our own: Shionari (cliffs above the sea, fast bends, both ways) and Shimonaki (snow, up and down). Takumi loses
 on climbs and on long straights, and must: keep his advantages in the downhill slide, not in the AE86.
 
-One car first: every driver must be beautiful and fast alone (out-in-out, one clean slide per bend, no wagging, no wall)
-before anything about two cars is tuned. Never balance win rates by making a car crawl through bends.
+**Races are shown, not reckoned** (the owner, 2026-12-30: "simplify the physics, what the eye sees comes first"; they liked the film of it very much). Slides, moves and the room between two
+cars are made for the eye. Who wins stays open and is never scripted. The real physics is for the test drives and for what the cars learned on the roads.
 
 ## Checks (Godot 4.8-stable; run `godot --headless --path . --import` first; run them side by side, at most four)
 - `godot --headless --path . --fixed-fps 120 res://tests/mvp_test_runner.tscn`: flow, layout, save, rules
 - `godot --headless --path . --fixed-fps 120 res://tests/handling_test.tscn`: roads, what drivers know, home, drain, brake lamps
 - `godot --headless --path . --fixed-fps 120 res://tests/real_car_test.tscn -- --part=car|ways|picture`: the car against Python state for state, the test drives, the wheels in the picture
-- `GODOT=godot tools/run_match_gate.sh solo|duels|all [roads] [matches per road] [seed]`: everybody alone on every road (barrier, spins), then races: who wins where, how close, passes.
-  `solo` after touching car, notes or `EyeDriver`; `duels` after `RaceDriver`, drivers or vehicles. One road or a few matches while tuning
-- `tools/match_lab.tscn -- --track=akina_dh --a=fujiwara --b=nakazato --log [--solo] [--fresh] [--every=12]`: one race as text (gap, speeds, effort, nerves, what they decide), no pictures, seconds
+- `GODOT=godot tools/run_match_gate.sh solo|duels|all [roads] [matches per road] [seed]`: `solo` prints how fast everybody is alone; `duels` races and judges: nobody touches anybody, nobody wags,
+  nobody in the barrier, how close, passes, who wins where. After touching `RaceDriver`, `RoadDuel`, drivers or roads. One road or a few matches while tuning
+- `tools/match_lab.tscn -- --track=akina_dh --a=fujiwara --b=nakazato --log [--from=SEED] [--start=2]`: one race as text (gap, moves, room left), no pictures, seconds
 - `tools/race_lab.tscn -- --track=irohazaka_dh --a=fujiwara --b=nakazato --rule=0|1|2`: a whole race with the scene and rules as the game has them, and ms per tick
 - `tools/camera_lab.tscn -- --mode=1` with `--fixed-fps 90`: does the picture shake? Screenshots cannot show it. Run after touching
   the camera or anything it follows (`tangent_at`, never `sample_at`: that one moves in 2 m steps); under 1 px is smooth
 - `tools/look.tscn -- --what=cars|ui|road --out=DIR` (needs a display, e.g. xvfb): pictures of every car, every screen, any metre of
   any road, with draw calls. `--what=road --track=akina --mark=House|Torii|Bridge` looks at a landmark (use `--fixed-fps 60`)
 - `tools/showreel.tscn -- --out=DIR --drive --from=600 --mode=1` (needs a display, `--fixed-fps 30`): films a test drive; without `--drive` a race
+  (`--pair=a,b --track=akina --seed=N`): a real one, as the game drives it
 - Headless cannot see rendering: for UI or visual work, also take a real screenshot.
 
 ## The physics
-One car for everything: `tools/test_car.py`, copied line by line to `src/physics/real_car.gd` (change Python first, then copy; `--part=car` compares them). Two wheels in front, two behind, a contact patch
+For the test drives and the learning, not for races. One car for everything: `tools/test_car.py`, copied line by line to `src/physics/real_car.gd` (change Python first, then copy; `--part=car` compares them). Two wheels in front, two behind, a contact patch
 each, springs, differential, turbo, clutch to the front wheels, tread and brake discs that wear. Every number has its source in `tools/fight_school/SOURCES.md`.
 How it was built and what the owner taught: `tools/fight_school/README.md`. Read it before touching physics.
 - The tire (`tools/tire.py`): the owner approved its form (2026-12-27), numbers may be tuned. The AE86 (`tools/car.py`): ask before changing it. The other thirteen: `tools/cars.py`, `tools/gtr.py`,
@@ -47,28 +48,38 @@ How it was built and what the owner taught: `tools/fight_school/README.md`. Read
 - Watch the slip of the rear tires, not the angle of the car: in a hairpin the middle of the car points 6 degrees elsewhere
 - **The owner keeps every technique**: a slower one is not a failed one, never delete it for its time. They are in the test drive (`RaceStage.TEST_DRIVES`, `TestDriveHud`)
 - A search that stops has found the best nearby, not the limit: shake it from several starts before saying how fast a technique is
-- `TougeVehicle` only lays the car on the road and draws it; it is parked without a driver. `RoadDuel` drives both cars together, never in steps longer than 1/120 s (double speed and slow motion change the tick)
+- `TougeVehicle` only lays the car on the road and draws it; it is parked without a driver. Never in steps longer than 1/120 s (double speed and slow motion change the tick)
 
-## Who drives: by eye, everybody, on all 13 roads (nine passes, four of them both ways)
+## What the cars learned: all 13 roads (nine passes, four of them both ways)
 - `tools/fight_school/school.py` teaches a car a road in about a minute: the line, and for every 2 m how much of the grip can be used there. Data in `data/school/ROAD_CAR.npz`.
   `school.py all`, `school.py ROAD CARS`, `school.py surer ROAD CAR METRE` (takes a little off where the game touches something)
 - `slides.py` puts four-wheel drifts on top, for Takumi (downhill), Kogashiwa, Ryosuke and Kyoichi, bend by bend, with front and rear tires as worn as the game wears them (`worn.json`: an even wear lost the car);
-  a bend where no right one is found stays grip. `slides.py drop ROAD CAR METRE`: grip there, when the `solo` gate loses the car. `data/school/all_slides/` has every slide that was found; Ryosuke and Kogashiwa
+  a bend where no right one is found stays grip. `slides.py drop ROAD CAR METRE`: grip there, when the game loses the car. `data/school/all_slides/` has every slide that was found; Ryosuke and Kogashiwa
   only use those that cost them next to nothing. Lap in the game and in Python differ? Compare second by second before tuning anything: it was the road once (`NoteRoad`), the wear once
 - `half ROAD` in `school.py`: the same road on one half only, for passing and being passed
-- Then pack: `pack_skill.py` and `godot --headless --path . res://tools/pack_skill.tscn` write `resources/skill/ROAD.res`. Changed a road, a car or the tire? `export_roads.tscn`, `school.py`, `slides.py`, pack, `solo` gate
-- `src/ai/eye_driver.gd` is `four_eye.go()` line by line (change both): hands and feet that look at the road ahead. It lifts when the nose pushes wide (`WIDE_M`) or the tail comes out unasked (`SCARED`)
-- `src/ai/race_driver.gd` is the head, in the game only. It plans the speed 300 m ahead from the line it is on, the tread and discs left and its effort (never on top of what it practised).
-  - Effort: a leader with no lights in the mirror drives at eight tenths (`EASY`), all of it when chased, behind, or in the last 700 m
+- Then pack: `pack_skill.py` and `godot --headless --path . res://tools/pack_skill.tscn` write `resources/skill/ROAD.res`. Changed a road, a car or the tire? `export_roads.tscn`, `school.py`, `slides.py`, pack, both gates
+- `src/ai/eye_driver.gd` is `four_eye.go()` line by line (change both): hands and feet that look at the road ahead, for the test drives. It lifts when the nose pushes wide (`WIDE_M`) or the tail comes out unasked (`SCARED`)
+
+## How a race is driven
+- `src/ai/road_duel.gd`: both cars share one pace (`_reckon_pace`: bends a third faster than the tires would hold, `PACE_G`); each is only some tenths of a second before or behind it (`_aim_s`),
+  so nobody can run into anybody. That time drifts with what each car and driver are really worth on these metres (`RaceDriver.get_slowness`, from the learned data)
+  - A leader with no lights in the mirror eases (`EASES`); not in the last 700 m. That is no buff: it is what experts do
+  - Behind somebody it itches (`_itch`), then a move at a corner that suits it: `_outside` (and inside at the next bend), `_inside`, `_straight` (slipstream), `_feint` (blocked), `_slips` (under pressure).
+    `_try` decides with worth, appetite, nerves, defence, gamble, dark and the seeded luck. A new move: a plan of halves and times like these, and the gate
+  - Beside each other everyone keeps a half and `APART_M`; behind, the distance stretches in slow bends (`SQUEEZES_MPS`)
+- `src/ai/race_driver.gd`: one of the two. Where he is on the road, how far the tail is out (`_let_the_tail_out`: the nose stays on the line; `DriverProfile.slide_deg` in a hairpin, half in fast bends),
+  springs, pedals, gears, smoke, wear, all for the eye
   - Home (`_dares()`): on somebody else's road everybody keeps a little in hand (`STRANGER`, `DriverProfile.learns_roads`), and what they cannot feel (`car_feel`)
-  - Nerves: chased or losing touch they fill (`composure_under_pressure`); a mistake is only feet some metres late or a line some centimetres wide: what becomes of it is up to the car. Never script it
-  - Two cars: `_reckon()` runs ahead who reaches the bend first, then `go()` over to one half; one block per bend; a nose beside the rear wheel gets its half; knocks are physics (`touch()`)
+  - Nerves: chased or losing touch they fill (`composure_under_pressure`)
   - Drain covers: only Akina's five lower hairpins and only Takumi, downhill (`DRAIN_*`). Do not spread it
-  - Lights off (`_go_dark`): the one in front notices later. The last gamble (`is_gambling`): behind near the end, everything on one card
+  - Lights off (`_go_dark`), the last gamble (`is_gambling`): behind near the end, everything on one card
+- Judge a race by a film, never by numbers alone: does he slide, can both cars be seen, do they keep apart?
+- `BroadcastDirector`: close on both cars. From behind the second one, from above in hairpins, from in front (`AHEAD`) when they are beside each other; beside the road only when that camera is near.
+  Every shot looks between the two; a cut only when the shot changes. The buttons of the race go away after 4 s without a touch
 
 ## Where balance lives
 - Nobody has a buff. If somebody wins the wrong road, look for physics or a rule that is wrong, then at the car's data (weight, tires, brakes, torque, with a source), then at how well the driver knows the road
-- `resources/drivers/*.tres`: personality, home, `learns_roads`, `car_feel`, `four_wheel_drift`. `resources/vehicles/*.tres`: only what the screens show; the car itself is in `tools/cars.py`
+- `resources/drivers/*.tres`: personality, home, `learns_roads`, `car_feel`, `slide_deg`, `four_wheel_drift` (who learned real ones). `resources/vehicles/*.tres`: only what the screens show; the car itself is in `tools/cars.py`
 - `resources/tracks/<id>.tres`: a road is data: `segments` (sector, length, radius, grade), direction(s), owner. `RaceRule.on_track()` puts a rule on a road; the rule then carries it through every signal and rematch
 - `tools/draw_road.py`: the outlines of the passes. Akina (7552 m), Akagi (5804 m) and Irohazaka (5130 m) are traced from the arcade maps at their official length; Myogi and Usui are drawn after their
   character. It writes sectors and segments; then `export_roads.tscn`. A race takes three to five minutes

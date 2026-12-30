@@ -22,6 +22,8 @@ extends Resource
 @export_group("Style & Signature")
 ## What the screens say about how they drive. Whether somebody slides is decided by what they have learned (RoadSkill.slides).
 @export var style_key: String = "STYLE_GRIP"
+## How far the tail is out in a hairpin, degrees, downhill (uphill six tenths of it).
+@export_range(0.0, 34.0) var slide_deg: float = 12.0
 ## Drops the inside wheels into the drain covers of Akina and lets them pull the car round. 0 = never:
 ## only Takumi, and only downhill.
 @export_range(0.0, 1.0) var gutter_hook_affinity: float = 0.0

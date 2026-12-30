@@ -16,7 +16,6 @@ const LETS_GO: float = 0.08                # foot comes up, and so much later it
 const NOTES_FROM_MPS: float = 6.0
 const STOPS_WITH: float = 0.45             # of the brake, after the finish line
 const FULL_LOCK: float = 0.63               # rad at the front wheels (body.py)
-const GETS_GOING_S: float = 2.0
 
 var car: RealCar
 var road: NoteRoad
@@ -35,8 +34,6 @@ var tires_left: float = 1.0                # what they feel is left, against new
 var brakes_left: float = 1.0
 var _rows: PackedFloat32Array
 var _answers: PackedFloat32Array
-var _stands_s: float = 0.0                 # still to go until a car that has spun sets off again
-var _stood: Vector3 = Vector3.ZERO         # where it stood and how it pointed: metres along, right, direction
 
 
 func _init(p_notes: RoadNotes, query: TrackQueryService) -> void:
@@ -54,7 +51,6 @@ func stand(p_ahead_m: float = 0.0, p_lat_m: float = NAN) -> void:
 	brakes_left = 1.0
 	_answers = notes.answers
 	is_on_their_own = false
-	_stands_s = 0.0
 	effort = 1.0
 	holds_mps = 0.0
 	at_m = notes.first_m + p_ahead_m
@@ -155,27 +151,3 @@ func tick(delta: float) -> void:
 	at_m = place.x
 	lat_m = place.y
 	direction_rad = place.z
-
-
-## The car stands, perhaps the wrong way round. Turned round slowly on the spot, then off again.
-func _turn_round(delta: float) -> void:
-	_stands_s -= delta
-	wall_mps = 0.0
-	var time := car.z[RealCar.TIME] + delta
-	var warm := car.z.slice(RealCar.RUBBED_OFF, RealCar.RUBBED_OFF + 12)
-	var discs := car.z.slice(RealCar.DISC, RealCar.DISC + 4)
-	var t := smoothstep(0.0, 1.0, 1.0 - maxf(_stands_s, 0.0) / GETS_GOING_S)
-	lat_m = lerpf(_stood.y, clampf(_stood.y, -2.0, 2.0), t)
-	direction_rad = lerpf(_stood.z, 0.0, t)
-	car.stand(road.point_at(at_m, lat_m), road.heading_at(at_m) + direction_rad)
-	car.z[RealCar.CLUTCH] = 1.0
-	car.z[RealCar.SLIPS] = 1.0
-	car.z[RealCar.REVS] = LAUNCH_RPM
-	car.rpm = LAUNCH_RPM
-	car.z[RealCar.TIME] = time
-	for i in range(12):
-		car.z[RealCar.RUBBED_OFF + i] = warm[i]
-	for i in range(4):
-		car.z[RealCar.DISC + i] = discs[i]
-	launched = false
-	is_on_their_own = true

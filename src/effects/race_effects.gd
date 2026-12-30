@@ -5,8 +5,6 @@ extends Node3D
 ## the sound of both cars. It watches the cars and never changes how they drive.
 
 const RUB_EVERY_S: float = 0.45
-const BUMP_MPS: float = 0.9                # sudden change of speed of both cars that counts as touching
-const BUMP_REACH_M: float = 5.4
 const LAMP_FADE: float = 9.0               # per second: lights switched off are gone at once, but do not blink
 
 var marks: SkidMarks = SkidMarks.new()
@@ -21,7 +19,6 @@ var _cars: Array[TougeVehicle] = []
 var _camera: Camera3D = null
 var _track_id: StringName = &""
 var _walls: Array[int] = [0, 0]
-var _speeds: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _wait: Array[float] = [0.0, 0.0]
 var _beams: Array[float] = [0.0, 0.0]
 var _eye: Vector3 = Vector3.ZERO
@@ -70,7 +67,6 @@ func forget() -> void:
 	marks.lift_all()
 	for slot in range(_cars.size()):
 		_walls[slot] = _cars[slot].wall_hits
-		_speeds[slot] = _cars[slot].linear_velocity
 		_wait[slot] = 0.0
 
 
@@ -83,7 +79,6 @@ func set_running(on: bool) -> void:
 func _physics_process(delta: float) -> void:
 	if not _running:
 		return
-	var jumps: Array[float] = [0.0, 0.0]
 	for slot in range(2):
 		var car := _cars[slot]
 		if car.race_frozen:
@@ -91,12 +86,8 @@ func _physics_process(delta: float) -> void:
 			return
 		marks.follow(car, slot)
 		_wait[slot] = maxf(0.0, _wait[slot] - delta)
-		jumps[slot] = (car.linear_velocity - _speeds[slot]).length()
-		_speeds[slot] = car.linear_velocity
-	var at_walls := false
 	for slot in range(2):
 		var car := _cars[slot]
-		at_walls = at_walls or car.is_touching_wall
 		if car.wall_hits < _walls[slot]:
 			_walls[slot] = car.wall_hits
 		if car.wall_hits > _walls[slot]:
@@ -104,11 +95,6 @@ func _physics_process(delta: float) -> void:
 			_knock(slot, clampf(0.25 + car.last_wall_impact_mps * 0.11, 0.3, 1.0))
 		elif car.is_touching_wall and car.speed_mps > 6.0 and _wait[slot] <= 0.0:
 			_knock(slot, 0.12)
-	# Door to door. A car put back on the road jumps too, but alone.
-	if not at_walls and minf(jumps[0], jumps[1]) > BUMP_MPS * 0.35 and maxf(jumps[0], jumps[1]) > BUMP_MPS and maxf(jumps[0], jumps[1]) < 15.0:
-		if _wait[0] <= 0.0 and _cars[0].global_position.distance_to(_cars[1].global_position) < BUMP_REACH_M:
-			_knock(0, clampf(maxf(jumps[0], jumps[1]) * 0.14, 0.15, 0.8))
-			_wait[1] = RUB_EVERY_S
 
 
 func _knock(slot: int, strength: float) -> void:

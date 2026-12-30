@@ -1,21 +1,21 @@
 # The new physics
 
-The only physics there is: every race, every car, every road. It was built outside the game link by link: tire, car, best lap, driver, wear, pressure, fights, then into the game; the old one is deleted.
+The only physics there is: every test drive, and what every car learned on every road. Since 2026-12-30 races are shown, not reckoned (see CLAUDE.md, "How a race is driven"). It was built outside the game link by link: tire, car, best lap, driver, wear, pressure, fights, then into the game; the old one is deleted.
 The person who owns this project judges by eye from films. Their word is the approval. Show them the bad versions too, never
 fix something quietly, never call something learned that they have not seen. Answer in plain Traditional Chinese.
 
 ## 現在怎麼運作
-所有人在所有路上都**看路開車**（`EyeDriver`），腦袋是 `RaceDriver`（只在遊戲裡，沒有 Python 版）。學一條路約一分鐘：
+**比賽不再用物理算**（2026-12-30，使用者：「拓海在抓地，而且攻防都直接撞前車／還是簡化物理，以眼睛看到效果為主」；看過秋名影片：「非常喜歡」）：甩尾、攻防、車距由 `RoadDuel`、`RaceDriver` 演給眼睛看，勝負不寫死，用的是這裡學到的線和速度。試車仍是真的物理，**看路開車**（`EyeDriver`）。學一條路約一分鐘：
 `school.py`（線和每 2 公尺用得到多少抓地力）→ `slides.py`（四個會甩的人的四輪漂移，在磨過的胎上練）→ `pack_skill.py`＋`tools/pack_skill.tscn` → `resources/skill/`。
 檢查：`tools/run_match_gate.sh solo|duels|all`。背筆記的跑法（最速圈、早甩早收……）留在試車裡。
 
 ## 做到底的順序（2026-12-29 使用者看過四輪漂移：「現在我滿意了，可以把專案大多數事情有效率的做完了」）
-1～6 做完（GT-R 跑法、車手、磨損、壓力、攻防、第一場比賽）。7 其他 12 台車、8 其他路、10 刪掉舊物理：做完，使用者還沒在手機上看過。
-9 勝負和戲劇性：看 `run_match_gate.sh duels` 的數字，持續調。正式版還沒出（要使用者同意才放到 main）。
+1～6 做完（GT-R 跑法、車手、磨損、壓力、攻防、第一場比賽）。7 其他 12 台車、8 其他路、10 刪掉舊物理：做完，使用者看過 0.2.13，不滿意比賽。
+9 勝負和戲劇性：比賽改成演出（見上）。正式版還沒出（要使用者同意才放到 main）。
 
 使用者另外問過（2026-12-29，還沒排進順序）：讓他自己操作跑最速圈，錄下來跟車手比、當參考。車子只吃方向盤、油門、煞車、手煞車、檔位，誰操作都一樣；觸控很難精準，搖桿比較好。
 
-## 做車手、磨損、壓力、攻防時學到的（那些程式是背筆記的版本，已刪，最後在 commit `e37581c`；現在的都在 `RaceDriver`）
+## 做車手、磨損、壓力、攻防時學到的（那些程式是背筆記的版本，已刪，最後在 commit `e37581c`；2026-12-30 前的看路攻防在 commit `4c53455`）
 - 失誤只是「晚踩幾公尺」「偏幾十公分」，推頭、甩過頭、擦牆都要由車自己跑出來。撞停：2 秒轉正再起步，約虧 5 秒
 - 甩尾留不了餘力：慢 3 % 就甩不成。新胎練的甩尾，在磨過的胎上會丟車，要在磨過的胎上練
 - **沒有失誤卻丟車，是沒練好，不是失手**（使用者抓到的）：只從一種進彎狀態練，前面偏 35 公分就撞。練的時候要加誤差，還要整條路一次開完

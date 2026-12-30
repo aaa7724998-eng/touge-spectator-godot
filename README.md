@@ -6,7 +6,8 @@
 - **Spectator-First Live Broadcast Loop**: Rivalry hub → VS cut-in → tale of the tape → live race → results, then **autoplay** rolls on to the next challenge by itself. Excitement-scored auto camera cuts (`自動導播`, `追尾視角`, `空拍視角`, `路邊彎道`, `輪胎特寫`) and dramatic slow-motion bursts (`SimClock`).
 - **A car worked out from its tires (`RealCar`)**: four wheels with a contact patch each, springs, differential, turbo lag, tread and brakes that wear, at 960 steps a second. The same rubber for everybody and no hidden help:
   who wins is decided by the road. Fourteen cars after their factory data and road tests (sources in `tools/fight_school/SOURCES.md`): **FR** (`AE86`, `FC3S`, `FD3S`, `S15`, `RPS13`, `NA6CE`), **4WD** (`BNR32`, `CE9A`, `CN9A`, `GC8`), **FF** (`EG6`, `DC2`), **MR** (`SW20`).
-- **Drivers who look at the road (`EyeDriver`, `RaceDriver`)**: each has practised every pass alone, knows their home best, keeps something in hand until it matters, gets nervous when chased and makes mistakes. Passing, blocking and knocks come out of where the two cars really are.
+- **Races made for the eye (`RoadDuel`, `RaceDriver`)**: both cars share one pace and fight over tenths of a second: feints, outside then inside, slipstream, lights off, long slides through the hairpins. What decides is how fast each really is on each stretch of road, home, nerves and a little luck; nothing is scripted.
+- **Real physics in the test drives (`RealCar`, `EyeDriver`)**: tire, weight, turbo, differential, and every way of taking a road that was learned.
   Four of them take hairpins in a four-wheel drift begun by trail braking. **水溝蓋跑法 (Gutter Hook)**, **關燈偷襲 (Blind Attack)** and a last gamble before the finish.
 - **Nine Mountain Passes**, seven in the spirit of the arcade game and two of our own, each with a character of its own (Akina, Shionari, Shomaru and the Tsubaki Line both ways, the others one way):
   - **秋名 Akina** — descent with five hairpins; **妙義 Myogi** — long straights and fast bends; **碓氷 Usui** — up and down through medium bends; **赤城 Akagi** — a climb all the way; **伊呂波坂 Irohazaka** — eleven hairpins downhill; **正丸峠 Shomaru** — narrow, bend after bend; **椿線 Tsubaki Line** — fast above, hairpins below; and two roads of our own: **潮鳴崖 Shionari Cliffs** — fast bends above the sea; **霜鳴峠 Shimonaki Pass** — over a snowy ridge.
@@ -33,14 +34,14 @@
 - `src/autoload/` — `EventBus`, `SimClock`, `LocaleManager`, `ThermalGovernor`, `WorldSim`
 - `src/track/` — `TougeTrackBuilder`, `TrackQueryService`
 - `src/physics/` — `RealCar` (the physics), `TougeVehicle` (the car in the scene), `ProceduralCarMesh`
-- `src/ai/` — `EyeDriver` (hands and feet), `RaceDriver` (the head), `RoadDuel` (two of them), `NoteDriver` / `ReplayDriver` (test drives)
+- `src/ai/` — `RoadDuel` (a race), `RaceDriver` (one of the two), `EyeDriver` / `NoteDriver` / `ReplayDriver` (test drives)
 - `resources/skill/` — what everybody has practised on every road
 - `src/rules/` — `RaceRuleController`
 - `src/camera/` — `BroadcastDirector`
 - `src/ui/` — `GameFlowController`, `HubFeedScreen`, `VSCutInScreen`, `TaleOfTapeScreen`, `SpectatorHUD`, `PostRaceScreen`, `RivalryAlertModal`
 - `tests/` — flow and rules, roads and drivers, the car against its Python original
 - `tools/fight_school/` — Where the physics was built and where drivers practise (start with its README)
-- `tools/run_match_gate.sh` — Everybody alone on every road, then races: is it clean, is it close?
+- `tools/run_match_gate.sh` — How fast everybody is alone, then races: is it clean, is it close?
 - `tools/draw_road.py` — Traces the passes from overhead maps into road data (`--plot` draws them)
 
 ## Local Verification (Godot 4.8-stable)

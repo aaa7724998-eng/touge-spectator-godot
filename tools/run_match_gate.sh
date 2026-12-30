@@ -11,7 +11,7 @@ SEED="${4:-1}"
 [ -n "$ROADS" ] || ROADS="$(ls resources/skill/*.res | xargs -n1 basename | sed 's/\.res//' | paste -sd,)"
 OUT="$(mktemp -d)"
 for road in ${ROADS//,/ }; do
-  if [ "$WHAT" != duels ]; then for p in 0 1; do echo "solo_${road}_$p --track=$road --solo --part=$p/2"; done; fi
+  if [ "$WHAT" != duels ]; then echo "solo_$road --track=$road --solo"; fi
   if [ "$WHAT" != solo ]; then for p in 0 1; do echo "duel_${road}_$p --track=$road --from=$SEED --sample=$MATCHES --part=$p/2"; done; fi
 done | xargs -P "${JOBS:-$(nproc)}" -L 1 sh -c 'out=$1; shift; "$0" --headless --path . res://tools/match_lab.tscn -- "$@" > "'"$OUT"'/$out.txt" 2>&1' "$GODOT"
 python3 tools/match_gate.py "$OUT"/*.txt

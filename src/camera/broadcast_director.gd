@@ -5,20 +5,20 @@ extends Node
 ## Frames trailing car (lower-mid) -> lead car (center) -> upcoming corner (upper-mid)
 ## inside the unobstructed middle 55-60% battle band.
 
-enum CameraMode { AUTO, CHASE, HELICOPTER, TRACKSIDE, BUMPER_WHEEL, SHOWCASE, GRID_INTRO, PASSING }
+enum CameraMode { AUTO, CHASE, HELICOPTER, TRACKSIDE, BUMPER_WHEEL, SHOWCASE, GRID_INTRO, PASSING, AHEAD }
 
 const CAMERA_PITCH_FOLLOW: float = 0.25
 const EASE_PLACE: float = 5.0              # per second
 const EASE_LOOK: float = 6.0
-const SPURT_BACK_M: float = 1.9            # the last few hundred metres: closer, lower, wider
-const SPURT_DOWN_M: float = 1.75
+const SPURT_BACK_M: float = 0.9            # the last few hundred metres: closer, lower, wider
+const SPURT_DOWN_M: float = 0.6
 const SPURT_FOV: float = 5.0
 const SHAKE_DEG: float = 1.15               # a crash; a rub is a tenth of it
 const SHAKE_HZ: float = 10.5
 const SHAKE_DIES: float = 6.5              # per second
 const SHAKE_REACH_M: float = 40.0          # knocks further away are only seen
-const SLIDE_SEEN_DEG: float = 30.0         # further round than this the camera follows the way the car goes, not its nose
-const HANG_BACK_S: float = 0.16            # faster cars pull away from the camera a little
+const PAIR_M: float = 24.0                 # further apart than this only one of them is followed
+const HANG_BACK_S: float = 0.04            # faster cars pull away from the camera a little
 
 var active_camera: Camera3D = null
 var vehicle_a: TougeVehicle = null
@@ -31,8 +31,8 @@ var current_shot: CameraMode = CameraMode.CHASE
 var focus_slot: int = 0
 
 var _shot_timer: float = 0.0
-var _min_shot_dur: float = 3.6
-var _max_shot_dur: float = 7.6
+var _min_shot_dur: float = 2.8
+var _max_shot_dur: float = 5.4
 var _elapsed: float = 0.0
 var _cut_snap: bool = true
 var _showcase_angle: float = 0.0
@@ -186,9 +186,9 @@ func _on_maneuver_triggered(slot: int, maneuver_id: StringName, _label_key: Stri
 			_shot_timer = 2.4
 			_cut_snap = true
 		elif maneuver_id in [&"gutter_hook", &"blind_attack", &"final_gamble", &"outside_pass", &"inside_pass", &"switchback", &"finish"]:
+			_cut_snap = current_shot != CameraMode.CHASE and current_shot != CameraMode.HELICOPTER
 			current_shot = CameraMode.CHASE
 			_shot_timer = 3.2
-			_cut_snap = true
 		# Commit/mistake calls are commentary beats, not set-piece moves.
 		if maneuver_id not in [&"commit", &"mistake", &"wall_hit", &"understeer", &"outside_pass", &"all_out"]:
 			SimClock.trigger_slowmo(0.38, 0.90)
@@ -199,8 +199,8 @@ func _on_overtake_occurred(new_leader_slot: int, _pass_speed_kmh: float) -> void
 		return
 	focus_slot = new_leader_slot
 	if mode == CameraMode.AUTO:
-		current_shot = CameraMode.TRACKSIDE
-		_shot_timer = 2.8
+		current_shot = CameraMode.AHEAD
+		_shot_timer = 2.4
 		_cut_snap = true
 	SimClock.trigger_slowmo(0.32, 1.15)
 
@@ -230,19 +230,20 @@ func _process(delta: float) -> void:
 
 func _pick_auto_shot() -> void:
 	var gap := absf(vehicle_a.track_progress_m - vehicle_b.track_progress_m)
-	var drift_peak := maxf(absf(vehicle_a.slip_angle_deg), absf(vehicle_b.slip_angle_deg))
-	var focus := get_focus_vehicle()
-
+	var behind := vehicle_a if vehicle_a.track_progress_m < vehicle_b.track_progress_m else vehicle_b
+	var bends := false                         # a hairpin right in front of them: from above the angle is seen best
+	if track_query != null:
+		for metres in [0.0, 15.0, 30.0]:
+			bends = bends or absf(track_query.curvature_at(behind.track_progress_m + metres)) > 0.03
+	var is_close := gap < 16.0
+	var beside := gap < 5.0
 	var scores := {
-		CameraMode.CHASE: 0.65 + (0.28 if gap < 18.0 else 0.0),
-		CameraMode.HELICOPTER: 0.50 + (0.36 if (gap > 16.0 or (focus.current_sector != null and focus.current_sector.has_blind_crest)) else 0.0),
-		CameraMode.TRACKSIDE: 0.44 + (0.34 if absf(focus.current_curvature) > 0.020 else 0.0),
-		CameraMode.BUMPER_WHEEL: 0.24 + (0.48 if drift_peak > 16.0 else 0.0),
+		CameraMode.CHASE: 0.85,
+		CameraMode.HELICOPTER: 0.35 + (0.45 if is_close and (bends or beside) else 0.0),
+		CameraMode.AHEAD: (0.95 if beside else (0.55 if is_close else 0.0)),
+		CameraMode.TRACKSIDE: 0.62 if is_close and _is_camera_near(behind) else 0.0,
+		CameraMode.BUMPER_WHEEL: 0.38 if bends else 0.1,
 	}
-
-	if _spurting:   # no far view now: be with them
-		scores[CameraMode.HELICOPTER] = 0.0
-		scores[CameraMode.CHASE] += 0.30
 
 	scores[current_shot] = float(scores[current_shot]) * 0.42
 
@@ -253,9 +254,10 @@ func _pick_auto_shot() -> void:
 			best_score = float(scores[k])
 			best_cam = k
 
+	var glides := current_shot in [CameraMode.CHASE, CameraMode.HELICOPTER] and best_cam in [CameraMode.CHASE, CameraMode.HELICOPTER]
+	_cut_snap = best_cam != current_shot and not glides
 	current_shot = best_cam
 	_shot_timer = randf_range(_min_shot_dur, _max_shot_dur) * (0.7 if _spurting else 1.0)
-	_cut_snap = (best_cam == CameraMode.TRACKSIDE or best_cam == CameraMode.BUMPER_WHEEL)
 
 
 func _update_camera_transform(dt: float) -> void:
@@ -316,19 +318,13 @@ func _update_camera_transform(dt: float) -> void:
 			look_target = mid_g + sample_tan * 9.0 + up * 0.85
 			desired_fov = 52.0
 		CameraMode.CHASE:
-			# Portrait vertical stack: anchor behind trailing car (lower-mid) -> lead car (center) -> corner ahead (upper-mid)
-			var pair_dist := lead_at.distance_to(chase_at)
-			if pair_dist < 28.0:
-				var anchor := chase_at
-				var round_by := rad_to_deg(CarSenses.get_slide_angle(lead_car))
-				var lead_fwd := (-lead_xf.basis.z).normalized().rotated(up, -deg_to_rad(round_by - clampf(round_by, -SLIDE_SEEN_DEG, SLIDE_SEEN_DEG)))
-				desired_pos = anchor - sample_tan * 9.6 + road_right * (clampf(chase_car.slip_angle_deg, -SLIDE_SEEN_DEG, SLIDE_SEEN_DEG) * 0.035 + 1.1) + up * 4.65
-				look_target = anchor.lerp(lead_at, 0.62) + lead_fwd * 6.5 + up * 0.9
-				desired_fov = clampf(50.0 + target_car.speed_kmh * 0.045, 50.0, 56.0)
-			else:
-				desired_pos = target_at - sample_tan * 9.2 + road_right * (clampf(target_car.slip_angle_deg, -SLIDE_SEEN_DEG, SLIDE_SEEN_DEG) * 0.04 + 0.8) + up * 4.4
-				look_target = target_at + sample_tan * 8.5 + up * 0.85
-				desired_fov = clampf(50.0 + target_car.speed_kmh * 0.05, 50.0, 56.0)
+			# Close behind the one who follows, low: his car, the other one in front of it, the bend
+			var is_pair := lead_at.distance_to(chase_at) < PAIR_M
+			var anchor := chase_at if is_pair else target_at
+			var along := _along(chase_car if is_pair else target_car, anchor, -1.0)
+			desired_pos = anchor - along * 6.8 + up * 2.5
+			look_target = (anchor.lerp(lead_at, 0.42) if is_pair else anchor + along * 6.0) + up * 0.4
+			desired_fov = 60.0
 			var near := smoothstep(0.0, 1.0, _spurt)
 			desired_pos += (sample_tan * SPURT_BACK_M - up * SPURT_DOWN_M) * near
 			desired_fov += SPURT_FOV * near
@@ -339,11 +335,19 @@ func _update_camera_transform(dt: float) -> void:
 			look_target = target_at.lerp(other_at, 0.42) + up * 0.75
 			desired_fov = 50.0
 		CameraMode.HELICOPTER:
-			# Align helicopter vertically along track tangent so mountain corners climb up the 9:20 portrait frame
-			var mid_p := target_at.lerp(other_at, 0.45 if target_at.distance_to(other_at) < 42.0 else 0.0)
-			desired_pos = mid_p - sample_tan * 15.5 + road_right * 7.5 + up * 22.0
-			look_target = mid_p + sample_tan * 10.5
-			desired_fov = 46.0
+			var is_pair := lead_at.distance_to(chase_at) < PAIR_M
+			var anchor := chase_at if is_pair else target_at
+			var along := _along(chase_car if is_pair else target_car, anchor, 0.0)
+			desired_pos = anchor - along * 7.2 + up * 6.6
+			look_target = anchor.lerp(lead_at, 0.35) if is_pair else anchor + along * 5.0
+			desired_fov = 54.0
+		CameraMode.AHEAD:
+			var is_pair := lead_at.distance_to(chase_at) < PAIR_M
+			var anchor := lead_at if is_pair else target_at
+			var along := _along(lead_car if is_pair else target_car, anchor, 3.0)
+			desired_pos = anchor + along * 7.2 + up * 1.7
+			look_target = (anchor.lerp(chase_at, 0.45) if is_pair else anchor) + up * 0.3
+			desired_fov = 58.0
 		CameraMode.TRACKSIDE:
 			desired_pos = track_builder.trackside_cameras[_beside_road]["position"]
 			look_target = target_at.lerp(other_at, 0.35 if target_at.distance_to(other_at) < 32.0 else 0.0) + up * 0.8
@@ -387,6 +391,17 @@ func _update_camera_transform(dt: float) -> void:
 			var most := deg_to_rad(SHAKE_DEG) * _shake
 			active_camera.rotate_object_local(Vector3.RIGHT, -sin(swing) * most)
 			active_camera.rotate_object_local(Vector3.BACK, sin(swing * 0.73 + 0.5) * most * 0.7)
+
+
+## Where the road goes, so far in front of the place where this car is drawn
+func _along(car: TougeVehicle, drawn_at: Vector3, further_m: float) -> Vector3:
+	var here := track_query.tangent_at(car.track_progress_m)
+	return track_query.tangent_at(car.track_progress_m + (drawn_at - car.global_position).dot(here) + further_m)
+
+
+func _is_camera_near(car: TougeVehicle) -> bool:
+	var i := _find_camera_beside(car)
+	return i >= 0 and car.global_position.distance_to(track_builder.trackside_cameras[i]["position"]) < 34.0
 
 
 ## Which camera beside the road sees this car? None (-1): then the shot is one from behind.

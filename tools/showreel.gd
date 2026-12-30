@@ -7,11 +7,9 @@ extends Node
 ##   --drive: the test drive of the new car, from the hub's button on. --mode=2 one camera (BroadcastDirector.CameraMode).
 ##     --way=1: the way to drive (RaceStage.TEST_DRIVES). --notes=irohazaka_dh_ae86_drift: other notes than the buttons'.
 ##   --cut_in: shows the panel for a pass at once, passed or not (to look at the panel).
-##   --show: the staged fight at Akina (ShowScene) instead of a race, for --pair=nakazato,fujiwara.
 ## Run with --fixed-fps 30.
 
 var _args: Dictionary = {}
-var _duel: ShowDuel = null
 var _frame: int = 0
 
 
@@ -60,24 +58,12 @@ func _ready() -> void:
 		get_viewport().disable_3d = true
 		stage.hud.visible = false
 		var from := float(_args.get("from", "0"))
-		while not _args.has("show") and maxf(stage.vehicle_a.track_progress_m, stage.vehicle_b.track_progress_m) < from:
+		while maxf(stage.vehicle_a.track_progress_m, stage.vehicle_b.track_progress_m) < from:
 			await get_tree().process_frame
 			if _args.has("log") and Engine.get_process_frames() % 60 == 0:
 				print("LOG %d %d" % [stage.vehicle_a.track_progress_m, stage.vehicle_b.track_progress_m])
 			elif Engine.get_process_frames() % 300 == 0:
 				print("SHOWREEL at %.0f m, state %d, %d s" % [stage.vehicle_a.track_progress_m, stage.rule_controller.state, Time.get_ticks_msec() / 1000])
-		if _args.has("show"):
-			while stage.rule_controller.state != RaceRuleController.State.RACING:
-				await get_tree().process_frame
-			_duel = ShowScene.play(stage.vehicle_a, stage.vehicle_b)
-			for smoke in stage.vehicle_a.get_smoke_particles() + stage.vehicle_b.get_smoke_particles():
-				smoke.amount = 40
-				smoke.lifetime = 1.1
-				(smoke.process_material as ParticleProcessMaterial).scale_max = 3.2
-			add_child(ShowScene.film(_duel, stage.vehicle_a, stage.vehicle_b, stage.active_camera))
-			(stage.hud._cam_buttons[0]["btn"] as Control).get_parent().get_parent().get_parent().visible = false      # nobody presses anything in a film
-			while _duel.pace_m() < from:
-				await get_tree().process_frame
 		get_viewport().disable_3d = false
 		stage.hud.visible = true
 		for _i in range(4):
@@ -91,8 +77,6 @@ func _ready() -> void:
 
 func _film(seconds: float) -> void:
 	for _i in range(int(seconds * 30.0)):
-		if _duel != null and _args.has("to") and _duel.pace_m() >= float(_args["to"]):
-			return
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg("%s/%05d.jpg" % [_args["out"], _frame], 0.92)
 		_frame += 1

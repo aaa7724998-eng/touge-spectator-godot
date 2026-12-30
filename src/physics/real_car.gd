@@ -66,8 +66,6 @@ const DISC_COLD: float = 20.0
 # against a barrier (tools/knocks.py)
 const RUB: float = 0.9
 const WALL_BACK: float = 0.15
-const CAR_BACK: float = 0.2
-const SCRAPE: float = 0.6
 
 ## What the notes of the AE86 do not say: they were written before there was another car. Places 34 on in `p` of tools/test_car.py
 const OF_AE86: Array[float] = [0.42, ENGINE_KGM2, 0.0, 0.0, 2.0, 2.1, 0.8, 1.128, 7000.0, 7800.0, 7000.0, 0.10, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0]
@@ -132,22 +130,6 @@ func stand(at: Vector2 = Vector2.ZERO, heading: float = 0.0) -> void:
 		z[SKIN + i] = WARM
 	for i in range(4):
 		z[DISC + i] = DISC_COLD
-
-
-## Another road than dry asphalt: snow holds less.
-func drive_on(share: float) -> void:
-	_p[7] *= share
-
-
-## What the engine gives in this gear against what somebody may put on the road, m/s2: the share of the gas for it
-func get_gas_for(mps2: float) -> float:
-	return mps2 * _p[29] * _p[0] / (0.9 * _p[23] * gears[int(z[GEAR])] * _p[26])
-
-
-## Something beside the tires pushes the middle of the car: m/s to the right, rad/s with it
-func push_across(mps: float, turns: float) -> void:
-	z[ACROSS] += mps
-	z[TURNING] += turns
 
 
 ## Does this one wear at all? The cars that drive a way alone do not.
@@ -490,76 +472,3 @@ func meet_wall(road: NoteRoad, near_m: float) -> float:
 			z[TURNING] += (blow * xn + rubs * xt) / inertia
 			hit = maxf(hit, blow)
 	return hit
-
-
-func get_mass() -> float:
-	return _p[0]
-
-
-## Two cars that touch push each other apart: equal and opposite, at the corner that is inside the other car (knocks.bump). -> how much speed
-## this one gets from it, m/s
-func meet_car(other: RealCar) -> float:
-	var ahead: Array[Vector2] = [Vector2.from_angle(z[HEADING]), Vector2.from_angle(other.z[HEADING])]
-	var cars: Array[RealCar] = [self, other]
-	var place: Array[Vector2] = []
-	var half: Array[Vector2] = []
-	var middle: Array[Vector2] = []
-	for i in range(2):
-		var p := cars[i]._p
-		place.append(Vector2(cars[i].z[X], cars[i].z[Y]))
-		half.append(Vector2((p[38] + p[39]) / 2.0, p[40]))
-		middle.append(place[i] - (p[39] - p[38]) / 2.0 * ahead[i])
-	var gap := -9.0
-	var n := Vector2.ZERO
-	for axis: Vector2 in [ahead[0], ahead[0].orthogonal() * -1.0, ahead[1], ahead[1].orthogonal() * -1.0]:
-		var d := (middle[1] - middle[0]).dot(axis)
-		var g := absf(d)
-		for i in range(2):
-			g -= half[i].x * absf(ahead[i].dot(axis)) + half[i].y * absf(ahead[i].cross(axis))
-		if g > gap:
-			gap = g
-			n = axis * signf(d)
-	if gap >= 0.0:
-		return 0.0
-	var sum := Vector2.ZERO
-	var inside := 0
-	for i in range(2):
-		for corner: Vector2 in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]:
-			var at := middle[i] + (half[i] * corner).rotated(cars[i].z[HEADING])
-			var seen := (at - middle[1 - i]).rotated(-cars[1 - i].z[HEADING])
-			if absf(seen.x) <= half[1 - i].x + 0.02 and absf(seen.y) <= half[1 - i].y + 0.02:
-				sum += at
-				inside += 1
-	var hit := sum / inside if inside > 0 else (middle[0] + middle[1]) / 2.0
-	var mass: Array[float] = [_p[0], other._p[0]]
-	var spin: Array[float] = [_p[10] * _p[0], other._p[10] * other._p[0]]
-	var arm: Array[Vector2] = [hit - place[0], hit - place[1]]
-	var v: Array[Vector2] = []
-	for i in range(2):
-		v.append(Vector2(cars[i].z[AHEAD], cars[i].z[ACROSS]).rotated(cars[i].z[HEADING]))
-	var blow := 0.0
-	var side := Vector2(-n.y, n.x)
-	for push: Vector2 in [n, side]:
-		var meet := (v[1] + other.z[TURNING] * Vector2(-arm[1].y, arm[1].x) - v[0] - z[TURNING] * Vector2(-arm[0].y, arm[0].x)).dot(push)
-		var x0 := arm[0].cross(push)
-		var x1 := arm[1].cross(push)
-		var resists := 1.0 / mass[0] + 1.0 / mass[1] + x0 * x0 / spin[0] + x1 * x1 / spin[1]
-		var j := 0.0
-		if push == n:
-			if meet >= 0.0:
-				break
-			j = -(1.0 + CAR_BACK) * meet / resists
-			blow = j
-		else:
-			j = -signf(meet) * minf(SCRAPE * blow, absf(meet) / resists)
-		v[0] -= push * j / mass[0]
-		v[1] += push * j / mass[1]
-		z[TURNING] -= j * x0 / spin[0]
-		other.z[TURNING] += j * x1 / spin[1]
-	for i in range(2):
-		var own := v[i].rotated(-cars[i].z[HEADING])
-		cars[i].z[AHEAD] = own.x
-		cars[i].z[ACROSS] = own.y
-		cars[i].z[X] += n.x * gap / 2.0 * (1.0 if i == 0 else -1.0)
-		cars[i].z[Y] += n.y * gap / 2.0 * (1.0 if i == 0 else -1.0)
-	return blow / mass[0]

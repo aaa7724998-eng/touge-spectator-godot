@@ -19,5 +19,6 @@ risk_tolerance = 0.62
 base_mistake_probability = 0.018
 learns_roads = 0.4
 car_feel = 0.9
+slide_deg = 28.0
 blind_attack_affinity = 0.3
 defensive_block_affinity = 0.5
