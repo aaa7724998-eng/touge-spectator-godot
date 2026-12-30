@@ -19,6 +19,7 @@ const COMES_IN_M: float = 24.0            # ... and is out after so many metres
 const GOES_M: float = 14.0                # it begins to come back so far before the end of the bend ...
 const GOES_IN_M: float = 34.0             # ... and is straight after so many metres
 const SWINGS: float = 0.12                # a little to the other side first: the weight goes over
+const LINKS_M: float = 90.0               # bends closer together than this are one long slide for who can do it
 const PIVOT_M: float = 0.6                # the nose stays on the line, the tail goes out
 const HANDS: float = 0.35                 # so much of the angle the front wheels turn against it: near straight ahead, gas steers
 const SMOKES_FROM: float = 1.15           # of `rub`: a tail that is out is always seen to smoke
@@ -44,6 +45,7 @@ var skill: RoadSkill
 var other: RaceDriver = null
 var pivots_m: float = PIVOT_M
 var damps: float = DAMPS
+var links: PackedFloat64Array = PackedFloat64Array()     # where one slide flows into the next
 var follows_s: float = FOLLOWS_FAR_S       # as close behind somebody as he dares to drive
 var level: float = 0.0               # nerves: 0 calm, 1 too much
 var ahead_s: float = INF             # to the car in front; INF: nobody there
@@ -203,6 +205,7 @@ func _let_the_tail_out() -> void:
 	_angles.fill(0.0)
 	var most_rad := deg_to_rad(who.slide_deg) * (0.6 if skill.direction == RaceRule.Direction.UPHILL else 1.0) * lerpf(1.35, 1.0, clampf((skill.holds - 0.5) / 0.4, 0.0, 1.0))
 	most_rad = minf(most_rad, deg_to_rad(34.0))
+	var bends: Array[Vector3] = []            # from, to, how far
 	var i := 0
 	while i < _count:
 		if absf(_curv[i]) < HAIRPIN:
@@ -213,14 +216,33 @@ func _let_the_tail_out() -> void:
 		while i < _count and absf(_curv[i]) >= HAIRPIN:
 			tightest = maxf(tightest, absf(_curv[i]))
 			i += 1
-		var most := most_rad * lerpf(0.45, 1.0, clampf((tightest - HAIRPIN) / 0.045, 0.0, 1.0)) * signf(_curv[a])
-		var from := a * STEP - COMES_M
-		var back := i * STEP - GOES_M
-		for j in range(maxi(int(from / STEP) - 14, 0), mini(int((back + GOES_IN_M) / STEP) + 2, _count)):
+		bends.append(Vector3(a * STEP, i * STEP, most_rad * lerpf(0.45, 1.0, clampf((tightest - HAIRPIN) / 0.045, 0.0, 1.0)) * signf(_curv[a])))
+	links.clear()
+	var links_in := false
+	for n in range(bends.size()):
+		var bend := bends[n]
+		var most := bend.z
+		var from := bend.x - COMES_M
+		var comes := COMES_IN_M
+		var back := bend.y - GOES_M
+		var goes := GOES_IN_M
+		if links_in:                          # still sideways from the one before: over in one go, with no straight wheel in between
+			var middle := (bends[n - 1].y + bend.x) / 2.0
+			from = middle - LINKS_M / 2.0
+			comes = bend.x + 6.0 - from
+		var linked := false
+		if n + 1 < bends.size() and who.own_moves.has(&"linked"):
+			var free := bends[n + 1].x - bend.y
+			linked = bends[n + 1].z * most < 0.0 and free > 14.0 and free < LINKS_M
+			if linked:
+				goes = (bend.y + bends[n + 1].x) / 2.0 + LINKS_M / 2.0 - back
+				links.append(bend.y)
+		for j in range(maxi(int(from / STEP) - 14, 0), mini(int((back + goes) / STEP) + 2, _count)):
 			var s := j * STEP
-			var out := smoothstep(from, from + COMES_IN_M, s) * (1.0 - smoothstep(back, back + GOES_IN_M, s))
-			var swing := smoothstep(from - 24.0, from - 8.0, s) * (1.0 - smoothstep(from - 8.0, from + 8.0, s))
+			var out := smoothstep(from, from + comes, s) * (1.0 - smoothstep(back, back + goes, s))
+			var swing := 0.0 if links_in else smoothstep(from - 24.0, from - 8.0, s) * (1.0 - smoothstep(from - 8.0, from + 8.0, s))
 			_angles[j] += most * (out - SWINGS * swing)
+		links_in = linked
 	for j in range(_count):                   # two bends close together: never more than one of them asks for
 		_angles[j] = clampf(_angles[j], -most_rad, most_rad)
 

@@ -22,3 +22,4 @@ car_feel = 0.9
 slide_deg = 28.0
 blind_attack_affinity = 0.3
 defensive_block_affinity = 0.5
+own_moves = Array[StringName]([&"linked"])

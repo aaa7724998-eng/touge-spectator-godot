@@ -21,3 +21,4 @@ car_feel = 0.74
 slide_deg = 11.0
 blind_attack_affinity = 0.35
 defensive_block_affinity = 0.55
+own_moves = Array[StringName]([&"late_brake"])

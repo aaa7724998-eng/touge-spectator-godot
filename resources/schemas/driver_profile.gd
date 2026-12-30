@@ -36,6 +36,8 @@ extends Resource
 @export_range(0.0, 1.0) var car_feel: float = 0.8
 @export_range(0.0, 1.0) var blind_attack_affinity: float = 0.5
 @export_range(0.0, 1.0) var defensive_block_affinity: float = 0.5
+## Moves of their own (RoadDuel): late_brake, cross, shadow (sits on somebody's tail until they crack), linked (one slide flows into the next)
+@export var own_moves: Array[StringName] = []
 
 
 func get_page_color() -> Color:

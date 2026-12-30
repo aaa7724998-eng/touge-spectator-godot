@@ -65,8 +65,13 @@ How it was built and what the owner taught: `tools/fight_school/README.md`. Read
   so nobody can run into anybody. That time drifts with what each car and driver are really worth on these metres (`RaceDriver.get_slowness`, from the learned data)
   - A leader with no lights in the mirror eases (`EASES`); not in the last 700 m. That is no buff: it is what experts do
   - How close somebody follows is skill (`RaceDriver.follows_s`: focus, nerves, feeling for the car): the best 0.41 s, the shakiest 0.74 s
-  - Behind somebody it itches (`_itch`), then a move at a corner that suits it: `_outside` (and inside at the next bend), `_inside`, `_straight` (slipstream), `_feint` (blocked), `_slips` (under pressure).
-    `_try` decides with worth, appetite, nerves, defence, gamble, dark and the seeded luck. A new move: a plan of halves and times like these, and the gate
+  - **A move is a scene for two, and a sum chooses it** (the owner, 2026-12-30): `_edge` is how many m/s the one behind is really faster on these metres (learned worth, how well each gets it right
+    this time, nerves, gamble, dark, defence). `_think_of_the_bend`: enough for `_outside` (inside at the next bend), `_inside`, `_fake` (shows himself inside, goes outside) or `_cross` (past on the
+    way in, passed back on the way out). Not enough, but it itches (`_itch`): `_feint`, the door is shut. `_slips`: a mistake opens it. A new move: a plan of halves and times like these, and the gate
+  - `_think_of_the_straight`: the slipstream draws him in (`TOW_MPS`), he pulls out only from `TOW_TO_M` (three metres of air) and goes past evenly, never more than `STRAIGHT_MPS` faster; too little road:
+    beside each other into the bend. The owner found the old one far too fast: keep it slow
+  - Moves of their own (`DriverProfile.own_moves`): `late_brake` (Nakazato, Kiyoji, Shingo), `cross` (Ryosuke, Kyoichi: more often), `shadow` (Kyoichi, Toma: sits there until the other one cracks),
+    `linked` (Mako: `RaceDriver.links`, one slide flows into the next)
   - Beside each other everyone keeps a half and `APART_M`; behind, the distance stretches in slow bends (`SQUEEZES_MPS`)
 - **Fujiwara Bunta is the hidden boss and the one exception** (the owner, 2026-12-30: everything full, the most beautiful drift, exactly on the best line, the brake neither too much nor too little, even his pass perfect).
   `MasterDriver` and `MasterDuel` drive him (`DriverProfile.is_master`); nobody else gets any of it. His lap is worked out along his own line; the other one makes the whole gap (`_gives`).
@@ -76,7 +81,7 @@ How it was built and what the owner taught: `tools/fight_school/README.md`. Read
   springs, pedals, gears, smoke, wear, all for the eye
   - Home (`_dares()`): on somebody else's road everybody keeps a little in hand (`STRANGER`, `DriverProfile.learns_roads`), and what they cannot feel (`car_feel`)
   - Nerves: chased or losing touch they fill (`composure_under_pressure`)
-  - Drain covers: only Akina's five lower hairpins and only Takumi, downhill (`DRAIN_*`). Do not spread it
+  - Drain covers: only Akina's five lower hairpins and only Takumi, downhill (`DRAIN_*`), hunting or hunted (`RoadDuel._hooks_in`). Do not spread it
   - Lights off (`_go_dark`), the last gamble (`is_gambling`): behind near the end, everything on one card
 - Judge a race by a film, never by numbers alone: does he slide, can both cars be seen, do they keep apart?
 - `BroadcastDirector`: close on both cars. From behind the second one, from above in hairpins, from in front (`AHEAD`) when they are beside each other; beside the road only when that camera is near.

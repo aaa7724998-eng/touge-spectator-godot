@@ -6,8 +6,9 @@ extends RefCounted
 ## road each one keeps to.
 ##
 ## Who comes closer where is what their cars and their knowledge of the road are worth on these metres (RaceDriver.get_slowness, learned with the real
-## physics). Who sits on somebody's tail long enough tries something at the next bend: a move is a list of cues (metre of the road, what it is there),
-## smooth in between. Whether it works is decided when it begins: by that worth, by nerve, by who defends how, and by luck.
+## physics). A move is a scene for two, played by both together: a list of cues (metre of the road, what it is there), smooth in between.
+## Which scene it is comes out of a sum: before every bend and on every straight, how many m/s is the one behind really faster here (_edge)? Enough: he goes
+## past. Enough on the way in but not on the way out: they cross over. Not enough, but he cannot wait any longer: the door is shut.
 
 const TICK: float = 1.0 / 120.0
 const LEADS_BY_M: float = 2.0             # beside each other nobody has passed yet
@@ -35,6 +36,22 @@ const WORTH: float = 1.25                 # differences between two cars are sho
 const SOFT: float = 2.6                   # 1/s: how smoothly the time follows what it should be
 const ITCHES_S: float = 7.0              # behind somebody, until they want to try
 
+# the sum: m/s the one behind is faster than the other one
+const PASSES_MPS: float = 1.5             # on the way in and through: he is past
+const FAKES_MPS: float = 0.6              # less will do if the other one covers the wrong side
+const CROSSES_MPS: float = 0.7            # so much faster out of the bend the one who was passed comes back underneath
+const DIVES_COST_MPS: float = 1.0         # who dives in on the inside comes out slower
+const LAUNCH_M: float = 17.0              # further back nobody tries anything at a bend, middle to middle
+const TOW_MPS: float = 1.7                # in the slipstream
+const TOW_FROM_M: float = 24.0
+const TOW_TO_M: float = 7.8               # so close he has to be before he pulls out: three metres of air
+const PULLS_OUT_MPS: float = 2.2          # and so much faster
+const STRAIGHT_MPS: float = 4.2           # nobody flies past: 15 km/h at the very most
+const GETS_OUT_S: float = 1.7             # from behind him to beside his line
+const STRAIGHT_M: float = 210.0           # that much road before the next bend makes it a straight
+
+const HOOKS: float = 0.6                  # at so many of the hairpins with drains
+
 # corners
 const CORNER: float = 0.012               # 1/m
 const CORNER_M: float = 14.0
@@ -44,6 +61,9 @@ const FELT_S: float = 1.6                 # somebody behind: from there on they 
 const CLOSE_S: float = 0.6
 const LOSING_S: float = 1.5               # somebody getting away: the chaser starts to worry, and is nearly beaten
 const LOST_S: float = 3.5
+const CRACKS_AT: float = 0.8              # so full of it, a mistake is a big one
+const SHADOWS_S: float = 0.06             # who sits on somebody's tail on purpose sits closer, and is felt more
+const SHADOWS: float = 1.7
 const GONE_S: float = 6.0
 const CALMS_S: float = 45.0
 const DARK_S: float = 3.5
@@ -72,13 +92,20 @@ var _apart: Array[float] = [0.0, 0.0]  # metres each one stands off the pace on 
 var _itch: float = 0.0
 var _quiet_till_m: float = 0.0         # after a move both catch their breath
 var _gambled: bool = false
+var _pressed_m: float = 0.0            # where somebody was last told that he sits on the other one's tail
+var _hooked_m: float = -INF
+var _links_m: float = 0.0
 var _dark: Array[int] = [0, 0]
 var _dark_till_s: Array[float] = [-1.0, -1.0]
+var _weighed_m: float = -1.0           # the bend, and the straight, for which the sum is done
+var _tow_m: float = -1.0
+var _tow_mps: float = 0.0
 var _decided_m: float = -1.0           # the corner somebody has thought about whether he gets it right
 
 # the move that is on
 var _ends_m: float = -INF
 var _times: Array = []                 # cues: [metre, value]
+var _in_metres: bool = false           # the values are metres between the two, not seconds
 var _owns: Array[Array] = [[], []]
 var _rights: Array[Array] = [[], []]
 var _calms: Array[Array] = [[], []]
@@ -218,9 +245,15 @@ func _begin() -> void:
 	_closes = 0.0
 	_itch = _rng.randf_range(-0.9, 0.3)
 	_gambled = false
+	_pressed_m = _m + 500.0
+	_hooked_m = -INF
+	_links_m = 0.0
 	_dark = [0, 0]
 	_dark_till_s = [-1.0, -1.0]
 	_decided_m = -1.0
+	_weighed_m = -1.0
+	_tow_m = -1.0
+	_tow_mps = 0.0
 	closest_m = INF
 	_apart = [both[0].grid_m - middle, both[1].grid_m - middle]
 	_clear()
@@ -250,6 +283,7 @@ func _who_launches(better: float) -> int:
 
 func _clear() -> void:
 	_times = []
+	_in_metres = false
 	_owns = [[], []]
 	_rights = [[], []]
 	_calms = [[], []]
@@ -261,7 +295,7 @@ static func _chance(x: float) -> float:
 	return 1.0 / (1.0 + exp(-x))
 
 
-static func _read(list: Array, s: float, otherwise: float) -> float:
+static func _read(list: Array, s: float, otherwise: float, evenly: bool = false) -> float:
 	if list.is_empty():
 		return otherwise
 	if s <= float(list[0][0]):
@@ -269,6 +303,8 @@ static func _read(list: Array, s: float, otherwise: float) -> float:
 	for i in range(1, list.size()):
 		if s < float(list[i][0]):
 			var t := (s - float(list[i - 1][0])) / (float(list[i][0]) - float(list[i - 1][0]))
+			if evenly:
+				return lerpf(float(list[i - 1][1]), float(list[i][1]), t)
 			return lerpf(float(list[i - 1][1]), float(list[i][1]), t * t * t * (t * (t * 6.0 - 15.0) + 10.0))
 	return float(list[-1][1])
 
@@ -287,13 +323,18 @@ func step(dt: float) -> void:
 			_drift(dt)
 			_think(dt)
 	else:
-		_aim_s = _read(_times, _m, _aim_s)
+		if not _in_metres:
+			_aim_s = _read(_times, _m, _aim_s)
 		if _m > _ends_m:
 			_clear()
 	# critically damped: no kinks, whatever the aim does
-	var to := _aim_s * clampf(SQUEEZES_MPS / maxf(_fast, 1.0), SQUEEZES_TO, STRETCHES_TO)
+	var squeeze := clampf(SQUEEZES_MPS / maxf(_fast, 1.0), SQUEEZES_TO, STRETCHES_TO)
+	var to := _aim_s * squeeze
 	var needs := needs_m / maxf(_fast, 8.0) * smoothstep(0.18, 0.38, absf(_aim_s))      # on the same line, not beside each other
 	to = signf(_aim_s) * maxf(absf(to), needs)
+	if _in_metres and not _times.is_empty():
+		to = _read(_times, _m, 0.0, true) / get_speed()        # evenly: just as much faster all the way
+		_aim_s = to / squeeze
 	_closes += (SOFT * SOFT * 4.0 * (to - _gap_s) - 4.0 * SOFT * _closes) * dt
 	_gap_s += _closes * dt
 	var gone := smoothstep(_pace[0] + 15.0, _pace[0] + 130.0, _m)
@@ -318,6 +359,8 @@ func step(dt: float) -> void:
 			driver.is_dark = false
 		driver.show_at(places[i], lanes[i], _read(_calms[i], _m, 0.0), dt)
 	for i in range(2):
+		_tell_of_links(both[i])
+	for i in range(2):
 		var gap := both[1 - i].at_m - both[i].at_m
 		var seconds := absf(_gap_s)
 		both[i].ahead_s = seconds if gap > 0.0 else INF
@@ -331,6 +374,17 @@ func step(dt: float) -> void:
 		if StringName(word[2]) != &"":
 			driver.told.append([word[2], word[3]])
 	closest_m = minf(closest_m, get_room())
+
+
+## Three bends or more in one slide: that is worth a word
+func _tell_of_links(driver: RaceDriver) -> void:
+	if driver.links.size() < 2 or _m < _links_m:
+		return
+	var i := driver.links.bsearch(driver.at_m)
+	if i + 1 < driver.links.size() and driver.links[i] - driver.at_m < 4.0 and driver.links[i + 1] - driver.links[i] < 170.0:
+		_links_m = _m + 1300.0
+		_note(&"linked", true)
+		driver.told.append([&"commit", "MOVE_LINKED"])
 
 
 func _leader() -> int:
@@ -348,9 +402,12 @@ func _drift(dt: float) -> void:
 	var spurt := both[0].finish_m - _m < RaceRuleController.LAST_SPURT_M
 	if not spurt:                             # no lights in the mirror: eight tenths will do
 		rate -= EASES * smoothstep(EASE_FROM_S, EASE_TO_S, x)
-	var follows := both[behind].follows_s
+	var follows := both[behind].follows_s - (SHADOWS_S if both[behind].who.own_moves.has(&"shadow") else 0.0)
 	x = maxf(x + clampf(rate, -0.12, 0.12) * dt, minf(x, follows))
-	x = maxf(x, move_toward(x, follows, 0.05 * dt))
+	if _tow_mps > 0.0:                        # a straight, and he is faster: the slipstream draws him in, as fast as that and no faster
+		x = move_toward(x, 0.2, _tow_mps / get_speed() * dt)
+	else:
+		x = maxf(x, move_toward(x, follows, 0.05 * dt))
 	_aim_s = x if front == 0 else -x
 	for i in range(2):
 		_feel(both[i], dt)
@@ -362,6 +419,8 @@ func _feel(driver: RaceDriver, dt: float) -> void:
 	var worry := clampf((FELT_S - driver.behind_s) / (FELT_S - CLOSE_S), 0.0, 1.0)
 	if driver.ahead_s < GONE_S:
 		worry = maxf(worry, clampf((driver.ahead_s - LOSING_S) / (LOST_S - LOSING_S), 0.0, 1.0))
+	if worry > 0.0 and driver.other.who.own_moves.has(&"shadow") and driver.behind_s < FELT_S:
+		worry *= SHADOWS
 	driver.level = minf(driver.level + worry * dt / driver._holds_out_s(), 1.0) if worry > 0.0 else maxf(driver.level - dt / CALMS_S, 0.0)
 
 
@@ -372,23 +431,32 @@ func _think(dt: float) -> void:
 	var behind := 1 - front
 	var chaser := both[behind]
 	var next := _get_corner(_m)
-	if next < 0:
-		return
-	var corner := _corners[next]
+	var corner := _corners[next] if next >= 0 else Vector3(both[0].finish_m + 90.0, both[0].finish_m + 130.0, 1.0)      # no bend any more: the finish
+	if corner.x - _m < 60.0:
+		_tow_mps = 0.0
 	var left := chaser.finish_m - _m
 	if not _gambled and left < 650.0:         # close to the end somebody who is behind may put everything on one card
 		_gambled = true
 		if absf(_aim_s) < 1.3 and _rng.randf() < 0.7 * chaser.who.risk_tolerance:
 			chaser.is_gambling = true
-			_itch += 0.7
-	if corner.x != _decided_m and corner.x - _m < 90.0 and corner.x - _m > 78.0:
+			_note(&"gamble", true)
+			_itch = maxf(_itch, 0.0) + 1.0
+	if next >= 0 and corner.x != _decided_m and corner.x - _m < 90.0 and corner.x - _m > 78.0:
 		_decided_m = corner.x
 		for i in range(2):
 			if _slips(i, corner):
 				return
-	if _itch < 1.0 or left < 160.0 or absf(_aim_s) > chaser.follows_s + LOOSER_S + 0.05:
+		if _hooks_in(front, corner) or _hooks_in(behind, corner):
+			return
+	if left < 130.0:
 		return
-	_try(front, behind, next)
+	_press(behind)
+	if corner.x - _m > STRAIGHT_M or _tow_mps > 0.0:
+		_think_of_the_straight(front, behind, corner)
+	elif corner.x != _weighed_m and corner.x - _m < 125.0 and corner.x - _m > 96.0 and _m > _quiet_till_m:
+		_weighed_m = corner.x
+		if get_gap_m() < LAUNCH_M:
+			_think_of_the_bend(front, behind, next)
 
 
 ## The next corner that begins after s
@@ -404,10 +472,12 @@ func _slips(i: int, corner: Vector3) -> bool:
 	var driver := both[i]
 	var who := driver.who
 	var shaky := 1.0 + lerpf(1.3, 0.4, who.composure_under_pressure) * driver.level
-	if _rng.randf() > who.base_mistake_probability * 0.42 * shaky * shaky * (2.0 if driver.level >= 1.0 else 1.0):
+	if _rng.randf() > who.base_mistake_probability * 0.42 * shaky * shaky * (2.6 if driver.level >= CRACKS_AT else 1.0) * (1.8 if driver.is_gambling else 1.0):
 		return false
-	var broke := driver.level >= 1.0
+	var broke := driver.level >= CRACKS_AT
 	driver.level *= 0.2 if broke else 0.6
+	if broke:
+		_note(&"crack", true)
 	var front := _leader()
 	var x := absf(_aim_s)
 	var outside := -corner.z
@@ -449,48 +519,129 @@ func _note(id: StringName, worked: bool) -> void:
 		print("MOVE %.0f m %.0f s gap %.2f %s %s" % [_m, _now, _gap_s, id, "works" if worked else "fails"])
 
 
-## How good are the chances of the one behind over these metres?
-func _odds(front: int, behind: int, to_m: float) -> float:
+## The sum everything comes from: m/s the one behind is faster between these two metres. What car and driver are worth there, how well each of them gets it right
+## this time, nerves, everything on one card, and a leader who cannot see him or knows how to make himself wide
+func _edge(front: int, behind: int, from_m: float, to_m: float) -> float:
 	var a := both[behind]
 	var b := both[front]
-	var gains := (b.get_time_between(_m, to_m) - a.get_time_between(_m, to_m)) * WORTH
-	var odds := -0.35 + 4.0 * gains + 1.0 * (a.who.overtaking_appetite - 0.75) + 0.8 * b.level - 0.8 * a.level - 1.1 * (b.who.defensive_block_affinity - 0.6)
-	if a.is_gambling:
-		odds += 0.5
-	if a.is_dark:
-		odds += 0.6
-	return odds
+	var far := to_m - from_m
+	var edge := (far / maxf(a.get_time_between(from_m, to_m), 0.1) - far / maxf(b.get_time_between(from_m, to_m), 0.1)) * WORTH
+	edge = clampf(edge * 0.6, -1.6, 1.6)      # the better car is not past at every bend
+	edge += _rng.randfn(0.0, lerpf(1.9, 0.9, a.who.focus)) - _rng.randfn(0.0, lerpf(1.9, 0.9, b.who.focus))
+	edge += 1.0 * (b.level - a.level) + 1.0 * (a.who.overtaking_appetite - 0.75) - 1.6 * (b.who.defensive_block_affinity - 0.6)
+	return edge + (1.2 if a.is_gambling else 0.0) + (0.8 if a.is_dark else 0.0)
 
 
-func _try(front: int, behind: int, next: int) -> void:
-	var corner := _corners[next]
-	var chaser := both[behind]
-	var leader := both[front]
-	var away := corner.x - _m
-	var after := _corners[next + 1] if next + 1 < _corners.size() else Vector3(INF, INF, 0.0)
-	var limit := chaser.finish_m
-	if away > 210.0:                          # a long straight: does the engine do it?
-		if corner.x < limit and _rng.randf() < 0.75:
-			_go_dark(behind)
-			_straight(front, behind, corner, _rng.randf() < _chance(_odds(front, behind, corner.x) * 1.4))
-		else:
-			_itch = 0.6
+## He does not want past yet: he sits there and waits until the other one breaks
+func _press(behind: int) -> void:
+	var driver := both[behind]
+	if driver.who.own_moves.has(&"shadow") and _m > _pressed_m and get_gap_m() < 14.0 and both[1 - behind].level > 0.3 and _m > _quiet_till_m:
+		_pressed_m = _m + 1600.0
+		_note(&"shadow", true)
+		driver.told.append([&"commit", "MOVE_SHADOW"])
+
+
+## Akina, the lower hairpins, Takumi, downhill: the inside wheels in the drain, whether he hunts or is hunted. It brings him a tenth or two
+func _hooks_in(i: int, corner: Vector3) -> bool:
+	var driver := both[i]
+	if not driver._drains.slice(int(corner.x / 2.0), int(corner.y / 2.0)).has(1) or get_gap_m() > 30.0 or _m < _quiet_till_m or _m - _hooked_m < 300.0 or _rng.randf() > HOOKS:
+		return false
+	_hooked_m = _m
+	_note(&"hook", true)
+	var front := _leader()
+	var x := absf(_aim_s)
+	var then := maxf(x - 0.16, minf(x, 0.38)) if i != front else x + 0.16
+	_times = [[_m, _signed(front, x)], [corner.x, _signed(front, x)], [corner.y + 40.0, _signed(front, then)]]
+	driver.hooks_from_m = corner.x - 6.0
+	driver.hooks_to_m = corner.y - 4.0
+	_ends_m = corner.y + 42.0
+	return true
+
+
+## Before a bend: which scene do these two play here?
+func _think_of_the_bend(front: int, behind: int, next: int) -> void:
+	var one := _corners[next]
+	var two := _corners[next + 1] if next + 1 < _corners.size() else Vector3(INF, INF, 0.0)
+	var limit := both[0].finish_m
+	var swings := two.z == -one.z and two.x - one.y < 170.0 and two.x - one.y > 24.0 and one.y - one.x < 130.0 and two.y + 125.0 < limit
+	var ends := one.y + 110.0 < limit
+	if _itch < 0.0 or not (swings or ends):
 		return
-	if away < 84.0 or away > 125.0:           # wait for the place to begin
-		return
-	var swings_back := after.z == -corner.z and after.x - corner.y < 170.0 and after.x - corner.y > 24.0 and corner.y - corner.x < 130.0
-	var blocks := _rng.randf() < 0.85 * leader.who.defensive_block_affinity
-	if swings_back and after.y + 125.0 < limit and (blocks or _rng.randf() < 0.45):
-		if _rng.randf() < 0.28:
-			_feint(front, behind, corner)
+	if _itch > 0.6:
+		_go_dark(behind)
+	var middle := (one.x + one.y) / 2.0
+	var leader := both[front].who
+	if swings:                                # the outside here is the inside there
+		var through := _edge(front, behind, one.x - 60.0, two.y)
+		if through > PASSES_MPS:
+			_outside(front, behind, one, two, true)
 			return
-		_go_dark(behind)
-		_outside(front, behind, corner, after, _rng.randf() < _chance(_odds(front, behind, after.y)))
-	elif blocks and corner.y + 40.0 < limit:
-		_feint(front, behind, corner)
-	elif corner.y + 110.0 < limit:
-		_go_dark(behind)
-		_inside(front, behind, corner, _rng.randf() < _chance(_odds(front, behind, corner.y + 60.0) + 0.1))
+		if through > FAKES_MPS and _rng.randf() < leader.defensive_block_affinity:
+			_fake(front, behind, one, two)
+			return
+	if ends:
+		var enters := _edge(front, behind, one.x - 80.0, middle)
+		if enters > PASSES_MPS:
+			var speed := _speed_at(one.y + 20.0)
+			var free := two.x - one.y > 30.0 + speed * 2.4 and one.y + 175.0 * maxf(speed / 18.0, 1.0) < limit
+			var knows := both[front].who.own_moves.has(&"cross")
+			var leaves := _edge(behind, front, middle, one.y + 90.0) + DIVES_COST_MPS       # the other way round: the one who was passed
+			if free and leaves > (CROSSES_MPS - 1.5 if knows else CROSSES_MPS + 1.0):
+				_cross(front, behind, one)
+			else:
+				_inside(front, behind, one, true)
+			return
+	if _itch < 1.0:                           # he is not faster here, and can wait
+		return
+	if both[behind].who.own_moves.has(&"shadow") and _rng.randf() < 0.6:
+		_itch = 0.3
+		return
+	if _rng.randf() < 0.3 + 0.6 * leader.defensive_block_affinity:
+		_feint(front, behind, one)
+	elif swings:
+		_outside(front, behind, one, two, false)
+	elif ends:
+		_inside(front, behind, one, false)
+
+
+func _speed_at(s: float) -> float:
+	var i := clampi(_pace.bsearch(s), 1, _pace.size() - 1)
+	return maxf((_pace[i] - _pace[i - 1]) / STEP, 5.0)
+
+
+## On a straight: how much faster is he in the slipstream, does it bring him close enough, and is there enough road left?
+func _think_of_the_straight(front: int, behind: int, corner: Vector3) -> void:
+	if corner.x != _tow_m:
+		_tow_m = corner.x
+		_tow_mps = 0.0
+		if get_gap_m() < TOW_FROM_M and _m > _quiet_till_m and corner.x < both[0].finish_m + 200.0:
+			if _itch > 0.6:
+				_go_dark(behind)
+			_tow_mps = clampf(TOW_MPS + _edge(front, behind, _m, corner.x - 40.0) * 0.6, 0.0, STRAIGHT_MPS)
+			if _tow_mps < 0.8:
+				_tow_mps = 0.0
+		return
+	if _tow_mps <= 0.0 or get_gap_m() > TOW_TO_M:
+		return
+	var mps := _tow_mps
+	_tow_mps = 0.0
+	var left := minf(corner.x, both[0].finish_m) - _m
+	var speed := _speed_at(_m + 110.0)
+	var beside_m := speed * GETS_OUT_S + 6.4 / mps * speed
+	var past_m := beside_m + 9.0 / mps * speed
+	if mps >= PULLS_OUT_MPS and (past_m < left - 40.0 or (beside_m < left - 25.0 and corner.y + 125.0 < both[0].finish_m)):
+		_straight(front, behind, corner, mps, true)
+	elif _itch >= 1.0 and left > 200.0:
+		_straight(front, behind, corner, mps, false)
+
+
+## m/s of the pace
+func get_speed() -> float:
+	return maxf((pace_at(_now + STEP) - pace_at(_now)) / STEP, 5.0)
+
+
+func get_gap_m() -> float:
+	return absf(both[0].at_m - both[1].at_m)
 
 
 ## Lights off for a pass nobody sees coming
@@ -523,9 +674,9 @@ func _feint(front: int, behind: int, corner: Vector3) -> void:
 
 
 ## Beside him on the outside of one bend: that is the inside of the next one
-func _outside(front: int, behind: int, one: Vector3, two: Vector3, works: bool) -> void:
+func _outside(front: int, behind: int, one: Vector3, two: Vector3, works: bool, id: StringName = &"outside") -> void:
 	var x := absf(_aim_s)
-	_note(&"outside", works)
+	_note(id, works)
 	var middle := (one.x + one.y) / 2.0
 	var between := (one.y + two.x) / 2.0
 	_times = [[_m, _signed(front, x)], [one.x, _signed(front, 0.25)], [middle, _signed(front, 0.20)]]
@@ -540,6 +691,9 @@ func _outside(front: int, behind: int, one: Vector3, two: Vector3, works: bool) 
 	_calms[front] = _calms[behind].duplicate()
 	_words = [[one.x - 50.0, behind, &"outside_pass", "MOVE_OUTSIDE_PASS", -one.z], [one.x - 20.0, front, &"", "", one.z],
 		[home + 50.0, behind, &"", "", 0.0], [home + 60.0, front, &"", "", 0.0]]
+	if works and both[behind]._drains.slice(int(two.x / 2.0), int(two.y / 2.0)).has(1):       # the inside there, with the drain
+		both[behind].hooks_from_m = two.x - 6.0
+		both[behind].hooks_to_m = two.y - 4.0
 	_finish_plan(maxf(home + 72.0, two.y + 122.0), works, behind)
 
 
@@ -560,7 +714,12 @@ func _inside(front: int, behind: int, corner: Vector3, works: bool) -> void:
 	_lane(front, -corner.z, corner.x - 70.0, corner.x - 14.0, home + 8.0, home + 65.0)
 	_calms[behind] = [[corner.x - 24.0, 0.0], [corner.x, 0.75 if hooks else 0.35], [corner.y - 20.0, 0.75 if hooks else 0.35], [corner.y + 20.0, 0.0]]
 	_calms[front] = [[corner.x - 24.0, 0.0], [corner.x, 0.35], [corner.y - 20.0, 0.35], [corner.y + 20.0, 0.0]]
-	_words = [[corner.x - 46.0, behind, &"inside_pass", "MOVE_INSIDE_PASS", corner.z], [corner.x - 20.0, front, &"", "", -corner.z],
+	var late := driver.who.own_moves.has(&"late_brake")
+	if late:                                  # the other one's lamps are lit, his are not: all of it is made up on the brakes
+		_times[1] = [corner.x - 46.0, _signed(front, minf(x, 0.42))]
+		_times.insert(2, [corner.x + 6.0, _signed(front, 0.10)])
+		_note(&"late_brake", works)
+	_words = [[corner.x - 46.0, behind, &"inside_pass", "MOVE_LATE_BRAKE" if late else "MOVE_INSIDE_PASS", corner.z], [corner.x - 20.0, front, &"", "", -corner.z],
 		[home + 45.0, behind, &"", "", 0.0], [home + 55.0, front, &"", "", 0.0]]
 	if hooks:
 		driver.hooks_from_m = corner.x - 6.0
@@ -568,22 +727,76 @@ func _inside(front: int, behind: int, corner: Vector3, works: bool) -> void:
 	_finish_plan(maxf(home + 70.0, corner.y + 118.0), works, behind)
 
 
-## Out of the slipstream on a long straight
-func _straight(front: int, behind: int, corner: Vector3, works: bool) -> void:
+## He shows himself on the inside, the other one covers it, and he is gone round the outside
+func _fake(front: int, behind: int, one: Vector3, two: Vector3) -> void:
+	_outside(front, behind, one, two, true, &"fake")
+	var a := one.x
+	var x := absf(float(_times[0][1]))
+	_times[1] = [a - 8.0, _signed(front, minf(x, 0.36))]
+	_times[2] = [(one.x + one.y) / 2.0 + 4.0, _signed(front, 0.20)]
+	var shows := 1.0 if one.z > 0.0 else 0.0
+	_owns[behind][0] = [maxf(a - 96.0, _m), 1.0]
+	_owns[behind][1] = [maxf(a - 62.0, _m + 34.0), 0.0]
+	_rights[behind] = [[maxf(a - 96.0, _m), 0.0], [maxf(a - 62.0, _m + 34.0), shows], [a - 58.0, shows], [a + 2.0, 1.0 - shows], _rights[behind][2], _rights[behind][3]]
+	_words[0] = [a - 74.0, behind, &"inside_pass", "MOVE_INSIDE_PASS", one.z]
+	_words.insert(1, [a - 40.0, front, &"blocking", "MOVE_BLOCKING", one.z])
+	_words[2] = [a - 16.0, behind, &"outside_pass", "MOVE_FAKE", -one.z]
+
+
+## In on the inside and past, but wide on the way out; the other one has waited for that, crosses behind him and comes back underneath
+func _cross(front: int, behind: int, corner: Vector3) -> void:
+	_note(&"cross", true)
 	var x := absf(_aim_s)
+	var a := corner.x
+	var out := corner.y
+	var middle := (a + out) / 2.0
+	var k := maxf(_speed_at(out + 20.0) / 18.0, 1.0)          # faster roads need more of it
+	_times = [[_m, _signed(front, x)], [a - 8.0, _signed(front, 0.16)], [middle, _signed(front, 0.0)], [out + 14.0, _signed(front, -0.36)],
+		[out + 40.0 * k, _signed(front, -0.36)], [out + 108.0 * k, _signed(front, 0.04)], [out + 165.0 * k, _signed(front, 0.42)]]
+	var inner := 1.0 if corner.z > 0.0 else 0.0
+	_owns[behind] = [[maxf(a - 78.0, _m), 1.0], [maxf(a - 32.0, _m + 36.0), 0.0], [out + 125.0 * k, 0.0], [out + 180.0 * k, 1.0]]
+	_rights[behind] = [[maxf(a - 78.0, _m), 0.0], [maxf(a - 32.0, _m + 36.0), inner], [out + 6.0, inner], [out + 46.0 * k, 1.0 - inner], [out + 125.0 * k, 1.0 - inner], [out + 180.0 * k, 0.0]]
+	_owns[front] = [[maxf(a - 70.0, _m), 1.0], [maxf(a - 14.0, _m + 36.0), 0.0], [out + 120.0 * k, 0.0], [out + 175.0 * k, 1.0]]
+	_rights[front] = [[maxf(a - 70.0, _m), 0.0], [maxf(a - 14.0, _m + 36.0), 1.0 - inner], [out + 10.0, 1.0 - inner], [out + 50.0 * k, inner], [out + 120.0 * k, inner], [out + 175.0 * k, 0.0]]
+	for i in range(2):
+		_calms[i] = [[a - 24.0, 0.0], [a, 0.35], [out - 20.0, 0.35], [out + 20.0, 0.0]]
+	_words = [[a - 46.0, behind, &"inside_pass", "MOVE_INSIDE_PASS", corner.z], [a - 20.0, front, &"", "", -corner.z],
+		[out + 30.0, front, &"switchback", "MOVE_CROSS", corner.z], [out + 34.0, behind, &"", "", -corner.z],
+		[out + 170.0 * k, front, &"", "", 0.0], [out + 172.0 * k, behind, &"", "", 0.0]]
+	_finish_plan(out + 182.0 * k, false, behind)
+
+
+## Out of the slipstream: from right behind him, slowly past, just as much faster as the sum says. If the bend comes first he has the inside there
+func _straight(front: int, behind: int, corner: Vector3, mps: float, works: bool) -> void:
 	_note(&"straight", works)
-	var long := minf(corner.x - 30.0 - _m, 430.0)
+	var speed := _speed_at(_m + 110.0)
 	var half := corner.z
-	_times = [[_m, _signed(front, x)], [_m + long * 0.5, _signed(front, 0.03)]]
+	var way := 1.0 if front == 0 else -1.0
+	var gap := get_gap_m()
+	var over := _m + maxf(speed * GETS_OUT_S, 56.0)  # until there he is only getting out from behind him
+	var past := over + 15.4 / mps * speed
+	var home := past + 10.0
+	_in_metres = true
 	if works:
-		_times.append_array([[_m + long, _signed(front, -0.42)], [_m + long + 60.0, _signed(front, -0.55)]])
-	else:
-		_times.append_array([[_m + long * 0.65, _signed(front, 0.04)], [_m + long, _signed(front, both[behind].follows_s)]])
-	_lane(behind, half, _m + 6.0, _m + long * 0.24, _m + long * 0.92, _m + long + 45.0)
-	_lane(front, -half, _m + 10.0, _m + long * 0.26, _m + long * 0.95, _m + long + 60.0)
-	_words = [[_m + long * 0.15, behind, &"outside_pass" if half < 0.0 else &"inside_pass", "MOVE_SLIPSTREAM", half], [_m + long * 0.2, front, &"", "", -half],
-		[_m + long + 40.0, behind, &"", "", 0.0], [_m + long + 50.0, front, &"", "", 0.0]]
-	_finish_plan(_m + long + 65.0, works, behind)
+		if past < corner.x - 40.0 or corner.x > both[0].finish_m:
+			_times = [[_m, gap * way], [over, maxf(gap - 1.2, 6.4) * way], [past, -9.0 * way], [past + 180.0, -14.0 * way]]
+		else:                                 # beside each other into the bend
+			home = corner.y + 36.0
+			_times = [[_m, gap * way], [over, maxf(gap - 1.2, 6.4) * way], [maxf(corner.x - 10.0, over + 60.0), 0.8 * way], [(corner.x + corner.y) / 2.0 + 10.0, -0.5 * way],
+				[corner.y + 45.0, -8.0 * way], [corner.y + 115.0, -13.0 * way]]
+	else:                                     # his nose is beside the other one's door, and that is all there is
+		var there := over + 3.5 / mps * speed
+		home = maxf(there + 60.0, _m + 110.0)
+		_times = [[_m, gap * way], [over, maxf(gap - 1.0, 6.4) * way], [there, 3.6 * way], [there + 60.0, 6.8 * way], [there + 220.0, 13.0 * way]]
+	var goes := home + 58.0
+	_lane(behind, half, _m, over - 2.0, home, goes)
+	_lane(front, -half, _m, over - 6.0, home + 6.0, goes + 8.0)
+	if home > corner.x:
+		for i in range(2):
+			_calms[i] = [[corner.x - 24.0, 0.0], [corner.x, 0.35], [corner.y - 20.0, 0.35], [corner.y + 20.0, 0.0]]
+	_words = [[_m + 30.0, behind, &"outside_pass" if half < 0.0 else &"inside_pass", "MOVE_SLIPSTREAM", half], [_m + 34.0, front, &"", "", -half],
+		[goes - 8.0, behind, &"", "", 0.0], [goes, front, &"", "", 0.0]]
+	_finish_plan(maxf(goes + 10.0, float(_times[-1][0])), works, behind)
 
 
 ## Metres between the two bodies, seen from above; below 0 they would touch

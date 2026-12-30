@@ -28,7 +28,6 @@ RULE_ALTERNATING,輪流領跑追走,Alternating Lead-Chase
 RULE_ALTERNATING_DESC,輪流領跑各一趟，平手比誰後追時咬得更近,Each leads once; a tie goes to the closer chaser
 RULE_STANDING,並排起跑比賽,Side-by-Side Standing Start
 RULE_STANDING_DESC,同時起跑比拚起步循跡、首彎搶位與衝線,Simultaneous start to the finish line
-STYLE_DRIFT,甩尾跑法,DRIFT
 STYLE_GRIP,抓地跑法,GRIP
 MOVE_GUTTER_HOOK,水溝蓋跑法！,GUTTER HOOK!
 MOVE_BLIND_ATTACK,關燈偷襲！,BLIND ATTACK!
@@ -194,8 +193,6 @@ POST_TENSION_UPDATE,宿敵張力：%d%%,Rivalry Tension: %d%%
 POST_NEXT_CHALLENGE,下場戰帖,NEXT MATCH
 POST_BACK_HUB,返回主頁,RETURN HUB
 POST_GAMBLE_NOTE,終盤曾觸發極限賭命進彎,Final-stretch gamble triggered
-MOVE_COMMIT,看穿了！開始進攻！,LOCKED ON — ATTACKING!
-MOVE_MISTAKE,進彎失誤！,CORNER ENTRY MISTAKE!
 TAG_GUTTER,水溝蓋,GUTTER
 TAG_GAMBLE,賭命,GAMBLE
 H2H_FMT,對戰紀錄 %d 勝 %d 敗,HEAD-TO-HEAD %d-%d
@@ -468,3 +465,7 @@ TALK_BUNTA_PUSHED_1,跟得上就跟吧。,"Stay with me, if you can."
 TALK_BUNTA_PUSHED_2,煞車踩早了。,You braked too early.
 TALK_BUNTA_SLIP_1,嗯？輪胎該換了。,Hm? Time for new tires.
 TALK_BUNTA_LAST_1,天快亮了，收工。,Nearly dawn. Time to finish.
+MOVE_FAKE,假動作！騙開內線走外側！,A FEINT — ROUND THE OUTSIDE!
+MOVE_CROSS,交叉反超！從內側切回來！,THE SWITCHBACK!
+MOVE_SHADOW,貼尾施壓！逼他失誤！,RIGHT ON THE TAIL — WAITING FOR A MISTAKE!
+MOVE_LINKED,連續甩尾！一氣呵成！,LINKED DRIFTS — ALL IN ONE GO!
