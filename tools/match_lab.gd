@@ -83,6 +83,8 @@ func _alone(road: String, who: DriverProfile, skill: RoadSkill) -> void:
 	while driver.at_m < driver.finish_m and ticks < 70000:
 		driver.tick(RoadDuel.TICK)
 		ticks += 1
+		if worst == "" and absf(driver.car.get_angle()) > 0.6:
+			worst = "first at %.0f m" % driver.at_m
 		if driver.wall_mps > 0.3:
 			hits += 1
 			if worst == "":

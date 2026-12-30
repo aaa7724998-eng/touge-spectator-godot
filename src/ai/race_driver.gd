@@ -134,7 +134,9 @@ func _init(p_who: DriverProfile, numbers: CarNumbers, p_skill: RoadSkill, query:
 	made.curve_y = numbers.curve_y
 	made.rows.resize(RoadNotes.ROW * 2)
 	made.slides = skill.slides.get(numbers.vehicle_id, PackedFloat32Array())
+	_slides = made.slides
 	_learn(query)
+	made.slides = _slides
 	super(made, query)
 	car.drive_on(skill.holds)
 	holds = skill.holds
@@ -214,6 +216,16 @@ func _find_drains(query: TrackQueryService) -> void:
 		if goes[i] != 0.0:
 			_grip[i] *= 1.0 + DRAIN_CARRIES * absf(goes[i])
 			_grip_sliding[i] = _grip[i]
+	var kept := PackedFloat32Array()            # one way through a bend: where the drain pulls them round nobody lets the tail out
+	for at in range(0, _slides.size(), SLIDE):
+		var from := int(_slides[at] / STEP)
+		var to := int(_slides[at + 1] / STEP)
+		if not _drains.slice(maxi(from - 10, 0), to + 10).has(1):
+			kept.append_array(_slides.slice(at, at + SLIDE))
+			continue
+		for i in range(maxi(from - 25, 0), mini(to + 25, _count)):
+			_grip_sliding[i] = _grip[i]
+	_slides = kept
 
 
 func _bend_of(line: PackedFloat64Array, i: int) -> float:

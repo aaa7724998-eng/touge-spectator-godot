@@ -113,9 +113,12 @@ def learn(job):
 
 def surer(job):
     """touches something on worn tires in the game: the same lap with more taken off where it does"""
-    name, car, at = job; f = HERE + '%s_%s.npz' % (name, car); q = dict(np.load(f)); row = np.arange(len(q['grip'])) * 2.
-    q['grip'] = (q['grip'] * (1 - .035 * np.clip(1.4 - abs(row - at + 25) / 70, 0, 1))).astype(np.float32)
-    np.savez_compressed(f, **q)
+    name, car, at = job
+    for f in (HERE + '%s_%s.npz' % (name, car), HERE + '%s_%s_slides.npz' % (name, car)):
+        if os.path.exists(f):
+            q = dict(np.load(f)); row = np.arange(len(q['grip'])) * 2.
+            q['grip'] = (q['grip'] * (1 - .035 * np.clip(1.4 - abs(row - at + 25) / 70, 0, 1))).astype(np.float32)
+            np.savez_compressed(f, **q)
     return '%s %s: a little less around %.0f m' % job
 
 

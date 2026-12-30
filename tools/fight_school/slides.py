@@ -1,7 +1,7 @@
 """Four-wheel drift by eye for whole roads and many cars, on top of what school.py found. The owner's conditions stand above the clock (four_eye.right: begun by the weight and the
 brake, no hand brake, front and rear tires used up, the foot steers, the angle brakes, on the line, no water spilled). Bend after bend from how the car really arrives there: habits
 that worked in other hairpins are tried first, small changes to the best, and then again with feet that are early or late and a little too fast. A bend where no right one is found
-stays grip. On tires as worn as they are by then in a race (WORN): a slide learned on new ones loses the car on worn ones. slides.py ROAD CAR | all     -> data/school/ROAD_CAR_slides.npz: slides (18 numbers each), grip row by row when sliding"""
+stays grip. On tires as worn as they are by then in a race (WORN): a slide learned on new ones loses the car on worn ones. slides.py ROAD CAR | all | drop ROAD CAR METRE     -> data/school/ROAD_CAR_slides.npz: slides (18 numbers each), grip row by row when sliding"""
 import glob, json, os, pickle, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 argv, sys.argv = sys.argv, sys.argv[:1]
@@ -166,7 +166,23 @@ def learn(job):
         import traceback; return 'FAILED %s: %s' % (job, traceback.format_exc()[-300:])
 
 
+def drop(name, car, at):
+    """the game loses the car there: that bend is taken with grip"""
+    f = school.HERE + '%s_%s_slides.npz' % (name, car); q = np.load(f); B, grip = list(q['slides']), q['grip'].copy()
+    near = [i for i, b in enumerate(B) if b[0] - 40 < at]
+    if not near: return '%s %s: no slide before %.0f m' % (name, car, at)
+    b = B.pop(near[-1]); own = np.load(school.HERE + '%s_%s.npz' % (name, car))['grip']
+    a, e = int(b[0] / 2) - 25, int(b[1] / 2) + 25
+    for o in B: a, e = (max(a, int(o[1] / 2) + 4), e) if o[0] < b[0] else (a, min(e, int(o[0] / 2) - 20))
+    grip[a:e] = own[a:e]
+    if B: np.savez_compressed(f, slides=np.array(B), grip=grip)
+    else: os.remove(f)
+    return '%s %s: %.0f m is grip now, %d slides left' % (name, car, b[0], len(B))
+
+
 if __name__ == '__main__':
+    if argv[1] == 'drop':
+        print(drop(argv[2], argv[3], float(argv[4]))); sys.exit()
     jobs = [(r, c) for c, ways in DRIFTERS.items() for r in school.ROADS if r[-2:] in ways and r[:-3] not in school.SLICK] if argv[1] == 'all' else [(argv[1], c) for c in argv[2].split(',')]
     if argv[1] == 'all':
         jobs = [j for j in jobs if not os.path.exists(OUT + '%s_%s_slides.npz' % j) and os.path.exists(school.HERE + '%s_%s.npz' % j)]

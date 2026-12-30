@@ -18,10 +18,9 @@ func _init(query: TrackQueryService) -> void:
 	var count := query.get_sample_count()
 	var bends := PackedFloat64Array()
 	for i in range(count):
-		var sample := query.sample_at(i * STEP_M)
-		bends.append(float(sample["curvature"]))
-		slopes.append(float(sample["slope"]))
-		widths.append(float(sample["width"]))
+		bends.append(query.curvature_at(i * STEP_M))          # never sample_at(): uphill its points lie beside these, by up to 2 m
+		slopes.append(query.sample_slope_at(i * STEP_M))
+		widths.append(float(query.sample_at(i * STEP_M)["width"]))
 	var smooth := PackedFloat64Array()
 	for i in range(count):
 		var sum := 0.0
