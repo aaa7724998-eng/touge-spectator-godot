@@ -66,9 +66,9 @@ How it was built and what the owner taught: `tools/fight_school/README.md`. Read
   - A leader with no lights in the mirror eases (`EASES`); not in the last 700 m. That is no buff: it is what experts do
   - How close somebody follows is skill (`RaceDriver.follows_s`: focus, nerves, feeling for the car): the best 0.41 s, the shakiest 0.74 s
   - **A move is a scene for two, and a sum chooses it** (the owner, 2026-12-30): `_edge` is how many m/s the one behind is really faster on these metres (learned worth, how well each gets it right
-    this time, nerves, gamble, dark, defence). `_think_of_the_bend`: enough for `_outside` (inside at the next bend), `_inside`, `_fake` (shows himself inside, goes outside) or `_cross` (past on the
-    way in, passed back on the way out). Not enough, but it itches (`_itch`): `_feint`, the door is shut. `_slips`: a mistake opens it. A new move: a plan of halves and times like these, and the gate
-  - `_think_of_the_straight`: the slipstream draws him in (`TOW_MPS`), he pulls out only from `TOW_TO_M` (three metres of air) and goes past evenly, never more than `STRAIGHT_MPS` faster (at a bend: `CLOSES_MPS`); too little road:
+    this time, nerves, gamble, dark, defence). `_think_of_the_bend`: enough for `_outside` (inside at the next bend), `_inside`, `_fake` (shows himself inside, goes outside) or `_switch`, as the owner
+    defines it: the leader holds the inside, is too fast and runs wide; the one outside, still sliding, lets his nose brush past the other one's tail (`_cuts_in`) and passes on the inside. `_cross`: the same after a dive. Not enough, but it itches (`_itch`): `_feint`, the door is shut. `_slips`: a mistake opens it. A new move: a plan of halves and times like these, and the gate
+  - `_think_of_the_straight`: the slipstream draws him in (`TOW_MPS`), he pulls out only from `TOW_TO_M` (one metre of air, the owner's number; so never before both are out of the last bend and straight) and goes past evenly, never more than `STRAIGHT_MPS` faster (at a bend: `CLOSES_MPS`); too little road:
     beside each other into the bend. The owner found the old one far too fast: keep it slow
   - Moves of their own (`DriverProfile.own_moves`): `late_brake` (Nakazato, Kiyoji, Shingo), `cross` (Ryosuke, Kyoichi: more often), `shadow` (Kyoichi, Toma: sits there until the other one cracks),
     `linked` (Mako: `RaceDriver.links`, one slide flows into the next)
