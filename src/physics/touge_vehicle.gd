@@ -513,8 +513,9 @@ func _show_real_body(delta: float) -> void:
 		pivot.position.y = WHEEL_RADIUS - REAL_RIDE_M - pivot.position.x * lean + pivot.position.z * nod
 		_real_spin[i] = fposmod(_real_spin[i] + z[RealCar.WHEEL + i] / WHEEL_RADIUS * delta, TAU)
 		_wheel_spinners[i].rotation.x = -_real_spin[i]
+	var shown := racer as ShowDriver
 	for i in range(_smoke_particles.size()):      # rubber that slides for good smokes, each side for itself
-		_smoke_particles[i].emitting = speed_mps > 2.0 and note_driver.car.rub[2 + i] > REAL_SMOKE_RUB
+		_smoke_particles[i].emitting = speed_mps > 2.0 and note_driver.car.rub[2 + i] > (REAL_SMOKE_RUB if shown == null else ShowDriver.SMOKES_FROM)
 
 
 func _show_brake_lamps() -> void:
