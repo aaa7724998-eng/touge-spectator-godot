@@ -30,17 +30,18 @@ class Pupil:
         elif self.m.get('driven_front', 0) == 1:
             self.pulls[1] = G * .95 * (self.m['front_weight'] - .08)
         self.grip[:] = .74 * self.slick
-        self.left = np.ones(len(self.y))                         # of the grip: a race takes some of it (slides.py)
+        self.left = np.ones((2, len(self.y)))                    # of the grip, front and rear: a race takes some of it (slides.py)
         self.known, self.foot = {}, np.ones(len(self.y))         # foot: how light the right foot has to be here
 
     def rows(self, share=1.):
+        weaker = self.left.min(0)
         v, k = np.zeros(len(self.y)), np.zeros(len(self.y))
-        eye.profile(self.y, self.r.curv, self.r.slope, self.grip * self.left * share, np.array([1e5, 99., 0.]), 0, len(v), 75., v, k)
+        eye.profile(self.y, self.r.curv, self.r.slope, self.grip * weaker * share, np.array([1e5, 99., 0.]), 0, len(v), 75., v, k)
         real = v.copy(); real[:14] = 3.
         for i in range(14, len(v)):
             real[i] = min(v[i], np.sqrt(real[i - 1] ** 2 + 2 * STEP * min(4.5, self.pulls[0] / real[i - 1])))
         gear, _ = notes.pick(dict(engine=self.e, model=self.m), real[14:], True)
-        return np.vstack([self.y, self.xi, self.k, v, np.r_[np.zeros(14), gear], self.slick * self.left, np.full(len(v), self.pulls[1]) * self.foot]).T.copy()
+        return np.vstack([self.y, self.xi, self.k, v, np.r_[np.zeros(14), gear], self.slick * weaker, np.full(len(v), self.pulls[1]) * self.foot, *(self.slick * self.left)]).T.copy()
 
     def lap(self, share=1., late=0.):
         d = fo.Drive.__new__(fo.Drive); d.r, d.first, d.N = self.r, 28., np.array([[0, 0, 0, self.y[14], self.xi[14]]])

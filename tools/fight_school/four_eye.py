@@ -21,6 +21,7 @@ MEAN = np.array([.98, 4., .80, 18., .05, 9., .17, .35, 3., 6., 1., 1.1, 3., 1.4,
 WIDE = np.array([.06, 4., .15, 6., .10, 2.5, .03, .15, 1.2, 6., .7, .12, 3., .15, 4.])
 LEAST = np.array([.55, -4., .3, 6., 0., 5., .12, .0, 2., -12., 0., .8, 0., 1.05, 0.])
 MOST = np.array([1.5, 28., 1.2, 40., 1.3, 16., .30, 1., 9., 25., 5., 1.5, 16., 2., 18.])
+WIDE_M = .45             # beside the line on the outside of a bend: from here on they lift
 SCARED = .15             # rad the rear tires slip: from there somebody who grips begins to catch the car
 CUP = np.sqrt(9.81 * 1.84 / .035), .06          # how water swings in a paper cup 7 cm wide (first mode of a round cup), and how fast it calms down
 
@@ -74,6 +75,8 @@ def go(z, s, was, launched, end, car, road, slope, width, L, Bs, late, box):
         bend = at(L, s + eye.SEES_S * v, 2) - off / far ** 2 - way / far * 1.6
         if L.shape[1] > 5:
             slick = at(L, s, 5); ones[:] = slick                    # and how much of the rubber is left by then
+        if L.shape[1] > 8:                                          # which is not the same in front and behind
+            ones[:2] = at(L, s, 7); ones[2:] = at(L, s, 8)
         asks = bend * v * v / (G * .95 * ROAD_GRIP * slick)
         nose = np.arctan2(z[4] + p[41] * z[5], max(z[3], 1.))
         inside = turn_at <= f < y + 25
@@ -100,7 +103,12 @@ def go(z, s, was, launched, end, car, road, slope, width, L, Bs, late, box):
         phi *= 1 - scared
         steer = min(max(nose + phi, was - body.WHEEL_RATE / 120, -body.FULL_LOCK), was + body.WHEEL_RATE / 120, body.FULL_LOCK)
         m = f - deep_m * min(max((x + 5 - f) / 5., 0.), 1.) if f > x - 90 and f < y else f
-        want, soon = at(L, m, 3), at(L, m + max(.10 * v, 2.), 3)
+        # the nose pushes out of the bend: lift, before the barrier does it
+        wide = 0.
+        if L.shape[1] > 5 and want_tail == 0. and abs(bend) > .004:
+            turning = np.sign(at(L, s, 2))
+            wide = min(max((-turning * off - WIDE_M) / 1., 0.), 1.) * min(max((-turning * way + .03) / .04, 0.), 1.)
+        want, soon = at(L, m, 3) * (1 - .18 * wide), at(L, m + max(.10 * v, 2.), 3) * (1 - .18 * wide)
         acc = (soon ** 2 - want ** 2) / 2 / max(.10 * v, 2.) + 2.5 * (want - v)
         left = np.sqrt(max(1 - min(abs(asks), 1.) ** 2, .06))
         w = z[6:10] / v - 1

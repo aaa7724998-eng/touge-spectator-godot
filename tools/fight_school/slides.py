@@ -2,7 +2,7 @@
 brake, no hand brake, front and rear tires used up, the foot steers, the angle brakes, on the line, no water spilled). Bend after bend from how the car really arrives there: habits
 that worked in other hairpins are tried first, small changes to the best, and then again with feet that are early or late and a little too fast. A bend where no right one is found
 stays grip. On tires as worn as they are by then in a race (WORN): a slide learned on new ones loses the car on worn ones. slides.py ROAD CAR | all     -> data/school/ROAD_CAR_slides.npz: slides (18 numbers each), grip row by row when sliding"""
-import glob, os, pickle, sys, time
+import glob, json, os, pickle, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 argv, sys.argv = sys.argv, sys.argv[:1]
 from multiprocessing import Pool
@@ -10,9 +10,10 @@ import numpy as np
 import cars, four_eye as f4, school
 
 OUT = os.environ.get('OUT', school.HERE)
-DRIFTERS = {'ae86': 'dh', 'sw20': 'dh uh', 'fc3s': 'dh uh', 'evo3': 'dh uh'}        # Takumi downhill only, Kogashiwa, Ryosuke, Kyoichi: DriverProfile.four_wheel_drift
-TRIES = int(os.environ.get('TRIES', 100))
-WORN = .985, .90                  # of the grip that is left at the start and at the end of a road (the game: .86 to .94 at the end)
+DRIFTERS = {'ae86': 'dh', 'sw20': 'dh uh', 'fc3s': 'dh uh', 'evo3': 'dh'}        # climbing the Evo found no right one; Takumi downhill only, Kogashiwa, Ryosuke, Kyoichi: DriverProfile.four_wheel_drift
+TRIES = int(os.environ.get('TRIES', 110))
+WORN = school.HERE + 'worn.json'  # of the grip that is left at the end of a road, front and rear, as the game has it (match_lab --solo)
+REAR = np.array([[0.], [-.03]])
 COSTS = .45                       # s against grip: a slide that costs more is not worth it to anybody who races
 KNOWN = np.array([b[3:] for b in pickle.load(open(f4.HERE + 'irohazaka_dh_ae86_four.pkl', 'rb'))['B'][:-1]])      # what 20 bends of Irohazaka taught
 
@@ -32,7 +33,7 @@ class Slider:
             if len(q) > 6:
                 self.bends.append(dict(a=a, b=b, x=q[0] * 2., y=q[-1] * 2., side=np.sign(P.k[a:b][np.argmax(abs(P.k[a:b]))])))
         self.base = P.grip.copy()
-        self.fade = np.linspace(*WORN, len(P.y)); P.left = self.fade.copy()
+        self.fade = np.linspace((1., 1.), json.load(open(WORN)).get('%s_%s' % (name, car), (.92, .90)), len(P.y)).T; P.left = self.fade.copy()
         self.before = np.zeros((0, 3 + f4.LEAST.size))        # what was learned last time is tried first
         for f in {x + '%s_%s_slides.npz' % (name, car) for x in [school.HERE, OUT, *os.environ.get('LAST', '').split()]}:
             if os.path.exists(f): self.before = np.r_[self.before, np.load(f)['slides']]
@@ -93,7 +94,7 @@ class Slider:
                 r = self.cost(b, h, state, end, done, plain)
                 if not sure or r[0] > 100: return r
                 more = [self.cost(b, h, state, end, done, plain, *x) for x in ((.7, 1.), (-.7, 1.), (0., 1.012))]
-                for left in (.035, -.045):                    # rubber that has lasted better, or worse
+                for left in (.035, -.045, REAR):              # rubber that has lasted better, or worse, or only the rear worse
                     self.lay(more=left); more.append(self.cost(b, h, state, end, done, plain))
                 self.lay()
                 Js = [r[0]] + [x[0] for x in more]
@@ -139,13 +140,15 @@ class Slider:
 def learn(job):
     name, car = job; t0 = time.time()
     try:
+        global TRIES
+        if car == 'ae86': TRIES = max(TRIES, 200)                 # who is known for it practises longer
         X = Slider(name, car); T0 = X.whole([])[1]
         done, says = X.learn(int(os.environ.get('SEED', 1)))
         if done is None:
             return 'FAILED %s %s: %s' % (name, car, says)
         for _ in range(12):               # in one go, with feet that are early or late: a slide that loses the car there is given up
             bad = None
-            for late, more in ((0., 0.), (.6, 0.), (-.6, 0.), (0., .035), (0., -.045), (.6, -.045), (-.6, -.045)):
+            for late, more in ((0., 0.), (.6, 0.), (-.6, 0.), (0., .035), (0., -.045), (.6, -.045), (-.6, -.045), (0., REAR)):
                 o, T, good = X.whole(done, late, more)
                 hit = np.flatnonzero(o[:, 10] > .05)
                 if T > 900 or len(hit):

@@ -1,0 +1,174 @@
+{
+"myogi_dh_ae86": [
+0.96,
+0.95
+],
+"shionari_dh_ae86": [
+0.95,
+0.93
+],
+"irohazaka_dh_ae86": [
+0.95,
+0.91
+],
+"akina_dh_ae86": [
+0.93,
+0.895
+],
+"shomaru_dh_ae86": [
+0.95,
+0.94
+],
+"tsubaki_dh_ae86": [
+0.95,
+0.925
+],
+"usui_dh_ae86": [
+0.92,
+0.9
+],
+"akagi_uh_sw20": [
+0.97,
+0.87
+],
+"akina_dh_sw20": [
+0.94,
+0.87
+],
+"akina_uh_sw20": [
+0.96,
+0.83
+],
+"myogi_dh_sw20": [
+0.97,
+0.905
+],
+"irohazaka_dh_sw20": [
+0.95,
+0.88
+],
+"shionari_uh_sw20": [
+0.96,
+0.9
+],
+"shionari_dh_sw20": [
+0.96,
+0.905
+],
+"shomaru_dh_sw20": [
+0.96,
+0.91
+],
+"shomaru_uh_sw20": [
+0.97,
+0.92
+],
+"tsubaki_dh_sw20": [
+0.96,
+0.89
+],
+"tsubaki_uh_sw20": [
+0.96,
+0.89
+],
+"usui_dh_sw20": [
+0.95,
+0.9
+],
+"akagi_uh_fc3s": [
+0.96,
+0.865
+],
+"akina_dh_fc3s": [
+0.92,
+0.845
+],
+"irohazaka_dh_fc3s": [
+0.94,
+0.895
+],
+"akina_uh_fc3s": [
+0.95,
+0.83
+],
+"myogi_dh_fc3s": [
+0.96,
+0.925
+],
+"shionari_dh_fc3s": [
+0.94,
+0.91
+],
+"shomaru_dh_fc3s": [
+0.95,
+0.91
+],
+"shionari_uh_fc3s": [
+0.95,
+0.91
+],
+"shomaru_uh_fc3s": [
+0.96,
+0.89
+],
+"tsubaki_uh_fc3s": [
+0.96,
+0.91
+],
+"tsubaki_dh_fc3s": [
+0.94,
+0.9
+],
+"usui_dh_fc3s": [
+0.92,
+0.865
+],
+"akagi_uh_evo3": [
+0.93,
+0.96
+],
+"myogi_dh_evo3": [
+0.93,
+0.96
+],
+"akina_dh_evo3": [
+0.88,
+0.94
+],
+"akina_uh_evo3": [
+0.9,
+0.95
+],
+"irohazaka_dh_evo3": [
+0.9,
+0.95
+],
+"shionari_dh_evo3": [
+0.91,
+0.95
+],
+"shionari_uh_evo3": [
+0.92,
+0.96
+],
+"shomaru_dh_evo3": [
+0.92,
+0.96
+],
+"shomaru_uh_evo3": [
+0.93,
+0.97
+],
+"tsubaki_dh_evo3": [
+0.91,
+0.96
+],
+"tsubaki_uh_evo3": [
+0.92,
+0.96
+],
+"usui_dh_evo3": [
+0.89,
+0.95
+]
+}

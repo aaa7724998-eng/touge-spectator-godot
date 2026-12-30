@@ -90,7 +90,7 @@ func _alone(road: String, who: DriverProfile, skill: RoadSkill) -> void:
 		if _args.has("log") and ticks % int(_args.get("every", "60")) == 0:
 			print("%.0f m %.0f km/h of %.0f, off %.2f, angle %.0f, gas %.2f brake %.2f, front %.2f rear %.2f, wheel %.0f%s" % [driver.at_m, driver.car.get_speed() * 3.6, driver.planned_mps * 3.6, driver.lat_m - driver._at(driver.at_m, 3), rad_to_deg(driver.car.get_angle()), driver.car.z[RealCar.GAS], driver.car.z[RealCar.BRAKE], (driver.car.rub[0] + driver.car.rub[1]) / 2.0, (driver.car.rub[2] + driver.car.rub[3]) / 2.0, rad_to_deg(driver._steer), " DRAIN" if driver.is_hooked else ""])
 	var left := driver.car.get_left()
-	print("SOLO %s %s %.1f s (school %.1f), barrier %d ticks %s, spins %d, tires %.2f brakes %.2f, %d us" % [road, who.driver_id, driver.car.z[RealCar.TIME], skill.laps[who.default_vehicle_id], hits, worst, driver.spins, left.x, left.y, (Time.get_ticks_usec() - from) / ticks])
+	print("SOLO %s %s %.1f s (school %.1f), barrier %d ticks %s, spins %d, tires %.2f %.2f brakes %.2f, %d us" % [road, who.driver_id, driver.car.z[RealCar.TIME], skill.laps[who.default_vehicle_id], hits, worst, driver.spins, (driver.car.tire_left(0) + driver.car.tire_left(1)) / 2.0, (driver.car.tire_left(2) + driver.car.tire_left(3)) / 2.0, left.y, (Time.get_ticks_usec() - from) / ticks])
 
 
 func _duel(road: String, a: DriverProfile, b: DriverProfile, skill: RoadSkill, seed_value: int) -> void:
