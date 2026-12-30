@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="VehicleSpec" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/schemas/vehicle_spec.gd" id="1_schema"]
+
+[resource]
+script = ExtResource("1_schema")
+vehicle_id = &"gc8_bunta"
+display_name_key = "CAR_GC8_BUNTA"
+chassis_code = "GC8"
+body_color = Color(0.045, 0.13, 0.50, 1)
+accent_livery_color = Color(0.045, 0.13, 0.50, 1)
+silhouette_type = &"gc8r"
+drives_as = &"gc8_awd"
+drivetrain = 2
+mass_kg = 1310.0
+power_ps = 314.0
+idle_rpm = 950.0
+redline_rpm = 7900.0
+has_turbo = true
+circle_g = 0.83
+tires_last = 0.9

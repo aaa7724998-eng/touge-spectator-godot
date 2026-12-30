@@ -29,6 +29,10 @@ const SPRING: float = 11.0                # rad/s of the body on its springs
 const DAMPS: float = 0.45
 const WEARS: float = 3.5e-4               # of a tire for every metre, by how hard it works
 
+const FOLLOWS_NEAR_S: float = 0.41        # the best follow this close, the shakiest that far back: concentration, nerve and feeling for the car
+const FOLLOWS_FAR_S: float = 0.74
+const FOLLOWS_WORST: float = 0.64
+const FOLLOWS_BEST: float = 0.95
 # the drain covers of Akina: only who aims for them, and only downhill
 const DRAIN_BEND: float = 0.035          # 1/m of the road
 const DRAIN_CATCHES_M: float = 2.3       # from the barrier to the middle of the car: the inside wheels are in the drain
@@ -38,6 +42,9 @@ const HOOKS_IN_S: float = 0.45
 var who: DriverProfile
 var skill: RoadSkill
 var other: RaceDriver = null
+var pivots_m: float = PIVOT_M
+var damps: float = DAMPS
+var follows_s: float = FOLLOWS_FAR_S       # as close behind somebody as he dares to drive
 var level: float = 0.0               # nerves: 0 calm, 1 too much
 var ahead_s: float = INF             # to the car in front; INF: nobody there
 var behind_s: float = INF
@@ -76,6 +83,7 @@ func _init(p_who: DriverProfile, numbers: CarNumbers, p_skill: RoadSkill, query:
 	skill = p_skill
 	_rng = rng
 	_numbers = numbers
+	follows_s = remap(clampf((who.focus + who.composure_under_pressure + who.car_feel) / 3.0, FOLLOWS_WORST, FOLLOWS_BEST), FOLLOWS_WORST, FOLLOWS_BEST, FOLLOWS_FAR_S, FOLLOWS_NEAR_S)
 	var made := RoadNotes.new()
 	made.car = numbers.car
 	made.gears = numbers.gears
@@ -285,7 +293,7 @@ func show_at(s: float, lane: float, calm: float, delta: float) -> void:
 	var z := car.z
 	var angle := angle_at(s) * (1.0 - calm)
 	at_m = s
-	lat_m = lane - PIVOT_M * sin(angle)
+	lat_m = lane - pivots_m * sin(angle)
 	var room := road.width_at(s) / 2.0 - WALL_M - car.half_width * cos(angle) - car.tail_m * absf(sin(angle))
 	is_hooked = s > hooks_from_m and s < hooks_to_m
 	_hook = move_toward(_hook, 1.0 if is_hooked else 0.0, delta / HOOKS_IN_S)
@@ -342,7 +350,7 @@ func _move_body(gains: float, angle: float, delta: float) -> void:
 
 func _swing(what: int, to: float, delta: float) -> void:
 	var speed := what + 1
-	car.z[speed] += (SPRING * SPRING * (to - car.z[what]) - 2.0 * DAMPS * SPRING * car.z[speed]) * delta
+	car.z[speed] += (SPRING * SPRING * (to - car.z[what]) - 2.0 * damps * SPRING * car.z[speed]) * delta
 	car.z[what] += car.z[speed] * delta
 
 

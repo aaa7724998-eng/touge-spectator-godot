@@ -1,9 +1,9 @@
 extends Node
 
 ## Races without stage, rules or pictures, as fast as the computer can: the drivers of the game (RaceDriver, RoadDuel) and nothing else.
-## godot --headless --path . res://tools/match_lab.tscn -- --track=irohazaka_dh [--a=fujiwara --b=nakazato] [--seeds=2] [--from=1] [--part=0/4] [--log] [--sample=14: that many pairs] [--solo: who is how fast alone] [--start=2: side by side]
+## godot --headless --path . res://tools/match_lab.tscn -- --track=irohazaka_dh [--a=fujiwara --b=nakazato] [--seeds=2] [--from=1] [--part=0/4] [--log] [--sample=14: that many pairs] [--boss: Bunta against everybody] [--solo: who is how fast alone] [--start=2: side by side]
 ## One line a race: MATCH road front behind seed winner gap passes, seconds within 14 m, seconds side by side, room left between the two (m),
-## hardest change of turning (rad/s2), how far a body got over the edge (cm), seconds, us per tick, moves tried/worked
+## hardest change of turning (rad/s2), how far a body got over the edge (cm), seconds, us per tick, metres behind while following (front, behind; 0: never did), moves tried/worked
 
 var _args: Dictionary = {"track": "irohazaka_dh", "a": "", "b": "", "seeds": "1", "from": "1", "ahead": "14", "part": "0/1"}
 var _stage: RaceStage
@@ -55,6 +55,10 @@ func _pairs() -> Array:
 				if pairs.size() < int(_args["sample"]):
 					pairs.append([order[i], order[i + 1]])
 		return pairs
+	if _args.has("boss"):                      # him against everybody
+		for who in WorldSim.drivers:
+			pairs.append([who, WorldSim.boss])
+		return pairs
 	for a in WorldSim.drivers:
 		for b in WorldSim.drivers:
 			if a != b:
@@ -65,7 +69,7 @@ func _pairs() -> Array:
 func _make(who: DriverProfile, skill: RoadSkill, seed_value: int) -> RaceDriver:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
-	return RaceDriver.new(who, load("res://resources/cars/%s.tres" % who.default_vehicle_id) as CarNumbers, skill, _stage.track_query, rng)
+	return RoadDuel.make_driver(who, WorldSim.get_vehicle_by_id(who.default_vehicle_id), skill, _stage.track_query, rng)
 
 
 func _solo(road: String, skill: RoadSkill) -> void:
@@ -79,7 +83,7 @@ func _solo(road: String, skill: RoadSkill) -> void:
 
 func _duel(road: String, a: DriverProfile, b: DriverProfile, skill: RoadSkill, seed_value: int) -> void:
 	var both: Array[RaceDriver] = [_make(a, skill, seed_value * 31 + 1), _make(b, skill, seed_value * 31 + 2)]
-	var duel := RoadDuel.new(both[0], both[1])
+	var duel := RoadDuel.make(both[0], both[1])
 	duel.log_moves = _args.has("log")
 	var abreast := String(_args.get("start", "0")) == "2"
 	both[0].line_up(0.0 if abreast else float(_args["ahead"]), -1 if abreast else 0)
@@ -93,6 +97,8 @@ func _duel(road: String, a: DriverProfile, b: DriverProfile, skill: RoadSkill, s
 	var headings: Array[PackedFloat64Array] = [PackedFloat64Array(), PackedFloat64Array()]
 	var cost := PackedInt32Array()
 	var ticks := 0
+	var behind_m: Array[float] = [0.0, 0.0]
+	var behind_for: Array[int] = [0, 0]
 	while maxf(both[0].at_m, both[1].at_m) < both[0].finish_m and ticks < 80000:
 		var t0 := Time.get_ticks_usec()
 		duel.step(RoadDuel.TICK)
@@ -106,6 +112,9 @@ func _duel(road: String, a: DriverProfile, b: DriverProfile, skill: RoadSkill, s
 				print("  %.0f m: %s passes" % [both[front].at_m, both[front].who.driver_id])
 		if _args.has("log") and duel.get_room() < 0.4 and ticks % 12 == 0:
 			print("  ROOM %.2f at %.0f m, gap %.1f m %.2f s, lat %.2f %.2f" % [duel.get_room(), duel._m, gap, duel._gap_s, both[0].lat_m, both[1].lat_m])
+		if absf(gap) > 4.5 and absf(gap) < 25.0:
+			behind_m[0 if gap < 0.0 else 1] += absf(gap)
+			behind_for[0 if gap < 0.0 else 1] += 1
 		close += 1 if absf(gap) < 14.0 else 0
 		beside += 1 if absf(gap) < 4.0 else 0
 		for i in range(2):
@@ -126,5 +135,5 @@ func _duel(road: String, a: DriverProfile, b: DriverProfile, skill: RoadSkill, s
 		if _args.has("log") and ticks % 600 == 0:
 			print("%.0f m %.0f s gap %.1f m %.2f s (%.0f | %.0f km/h), nerves %.2f %.2f, room %.2f" % [both[0].at_m, ticks / 120.0, gap, duel._gap_s, both[0].car.get_speed() * 3.6, both[1].car.get_speed() * 3.6, both[0].level, both[1].level, duel.closest_m])
 	cost.sort()
-	print("MATCH %s %s %s %d %s %.1f %d %.0f %.0f %.2f %.1f %.0f %.0f %d %s" % [road, a.driver_id, b.driver_id, seed_value, both[front].who.driver_id, absf(both[0].at_m - both[1].at_m), passes, close / 120.0, beside / 120.0, duel.closest_m, turns, over * 100.0, ticks / 120.0, cost[cost.size() / 2],
+	print("MATCH %s %s %s %d %s %.1f %d %.0f %.0f %.2f %.1f %.0f %.0f %d %.1f %.1f %s" % [road, a.driver_id, b.driver_id, seed_value, both[front].who.driver_id, absf(both[0].at_m - both[1].at_m), passes, close / 120.0, beside / 120.0, duel.closest_m, turns, over * 100.0, ticks / 120.0, cost[cost.size() / 2], behind_m[0] / maxi(behind_for[0], 1), behind_m[1] / maxi(behind_for[1], 1),
 		",".join(duel.tried.keys().map(func(k: StringName) -> String: return "%s:%d/%d" % [k, duel.tried[k][0], duel.tried[k][1]]))])

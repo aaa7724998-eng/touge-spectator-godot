@@ -19,6 +19,9 @@ extends Resource
 @export_range(0.0, 1.0) var risk_tolerance: float = 0.55
 @export_range(0.0, 0.25) var base_mistake_probability: float = 0.03
 
+## Makes no mistakes at all and is driven by an engine of his own: MasterDriver, MasterDuel. Only the hidden boss.
+@export var is_master: bool = false
+
 @export_group("Style & Signature")
 ## What the screens say about how they drive. Whether somebody slides is decided by what they have learned (RoadSkill.slides).
 @export var style_key: String = "STYLE_GRIP"

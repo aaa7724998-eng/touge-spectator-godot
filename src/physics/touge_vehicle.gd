@@ -337,11 +337,11 @@ func race_really(others: TougeVehicle, skill: RoadSkill, seed_value: int) -> voi
 		else:
 			rng.randomize()
 		var car := cars[i]
-		car.racer = RaceDriver.new(car.driver_profile, load("res://resources/cars/%s.tres" % car.vehicle_spec.vehicle_id) as CarNumbers, skill, car.track_query, rng)
+		car.racer = RoadDuel.make_driver(car.driver_profile, car.vehicle_spec, skill, car.track_query, rng)
 		car._take_wheel(car.racer)
 		car.rival = cars[1 - i]
 		car._tells = true
-	duel = RoadDuel.new(racer, others.racer)
+	duel = RoadDuel.make(racer, others.racer)
 	others.duel = duel
 
 

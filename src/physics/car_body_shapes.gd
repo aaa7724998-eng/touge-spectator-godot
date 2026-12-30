@@ -154,6 +154,15 @@ const SHAPES: Dictionary = {
 		"lamps": [0.46, 0.95, 0.56, 0.69], "lamp_slant": 0.02, "grille": [0.0, 0.40, 0.58, 0.67], "intake": [0.0, 0.84, 0.21, 0.42],
 		"tails": [0.50, 0.95, 0.68, 0.86], "wing": "tall", "spokes": 6, "rim": Color(0.80, 0.62, 0.20), "vents": true,
 	},
+	&"gc8r": {
+		"plate": "13-555", "cooler": true, "tail_bumper": 0.62, "wing_second": false, "fogs": [[0.72, 0.335, 0.105, true]],
+		"tail_art": [[_BLACK, "bar", 0.46, 0.965, 0.665, 0.875, 0], [_RED, "bar", 0.48, 0.955, 0.775, 0.865, 1], [_AMBER, "bar", 0.74, 0.955, 0.675, 0.765, 1], [_WHITE, "bar", 0.48, 0.725, 0.675, 0.765, 1]],
+		"length": 4.34, "width": 1.69, "height": 1.405, "wheelbase": 2.52, "overhang": 0.88,
+		"nose": 0.70, "cowl": Vector2(1.38, 0.94), "roof_front": 2.02, "roof_rear": 3.00, "glass_end": Vector2(3.64, 1.00), "tail": 0.98,
+		"flare": 0.040, "tuck": 0.80, "bow": 0.16, "doors": Vector2(1.46, 2.66), "round": 0.55,
+		"lamps": [0.46, 0.95, 0.56, 0.69], "lamp_slant": 0.02, "grille": [0.0, 0.40, 0.58, 0.67], "intake": [0.0, 0.84, 0.21, 0.42],
+		"tails": [0.50, 0.95, 0.68, 0.86], "wing": "tall", "spokes": 6, "rim": Color(0.80, 0.62, 0.20), "vents": true,
+	},
 	&"dc2": {
 		"plate": "51-018", "tail_tuck": 0.88, "tail_bumper": 0.63, "marks": [["TYPE R", 2.05, 0.42, 0.10, Color(0.70, 0.05, 0.06)]], "wing_second": false,
 		"tail_art": [[_BLACK, "bar", 0.0, 0.96, 0.655, 0.80, 0], [_RED, "bar", 0.46, 0.95, 0.665, 0.79, 1], [_AMBER, "bar", 0.70, 0.95, 0.665, 0.705, 2], [_WHITE, "bar", 0.46, 0.58, 0.665, 0.79, 2]],

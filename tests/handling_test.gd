@@ -30,6 +30,7 @@ func _run() -> void:
 	_check_road()
 	_check_home()
 	_check_drain()
+	_check_master()
 	_check_brake_lamps()
 	print("HANDLING CHECKS: %s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	get_tree().quit(0 if _failures.is_empty() else 1)
@@ -136,7 +137,7 @@ func _check_skill(track: TougeTrackData) -> void:
 
 
 func _make(driver: DriverProfile, skill: RoadSkill) -> RaceDriver:
-	return RaceDriver.new(driver, load("res://resources/cars/%s.tres" % driver.default_vehicle_id) as CarNumbers, skill, _query, RandomNumberGenerator.new())
+	return RoadDuel.make_driver(driver, WorldSim.get_vehicle_by_id(driver.default_vehicle_id), skill, _query, RandomNumberGenerator.new())
 
 
 ## Nobody gets anything on top of what the car can do; away from home they keep a little more in hand.
@@ -166,6 +167,71 @@ func _check_drain() -> void:
 			var may := driver.driver_id == &"fujiwara" and direction == RaceRule.Direction.DOWNHILL
 			if may or hooks > 0:
 				_assert(may and hooks > 20, "%s hooks the drain at Akina (%d places)" % [driver.driver_id, hooks])
+	_query.set_direction(RaceRule.Direction.DOWNHILL)
+
+
+## Bunta: on the best line to the centimetre, one press of the brake for a bend, the angle as smooth as the bend, one pass and nobody comes back.
+func _check_master() -> void:
+	for id: StringName in [&"akina", &"irohazaka", &"tsubaki"]:
+		var track := WorldSim.get_track_by_id(id)
+		_stage.use_track(track)
+		_query = _stage.track_query
+		_query.set_direction(RaceRule.Direction.DOWNHILL)
+		var skill := RaceStage.get_skill(id, RaceRule.Direction.DOWNHILL)
+		var rival := _make(WorldSim.get_driver_by_id(&"fujiwara"), skill)
+		var master := _make(WorldSim.boss, skill) as MasterDriver
+		var duel := RoadDuel.make(rival, master)
+		rival.line_up(14.0, 0)
+		master.line_up(0.0, 0)
+		var bends := PackedFloat64Array()                # the bends of his line as he sees them (MasterDuel._reckon_pace)
+		for i in range(master._count):
+			bends.append(absf(master._bend_of(master._own, i)))
+		bends = MasterDriver._smooth(bends, 5.0)
+		var off := 0.0
+		var presses := 0
+		var wrong := 0
+		var after_m := INF
+		var used := 0.0
+		var on_brake := false
+		var twitch := 0.0
+		var angles := PackedFloat64Array()
+		var passes := 0
+		var ahead := false
+		while maxf(rival.at_m, master.at_m) < master.finish_m and angles.size() < 60000:
+			duel.step(RoadDuel.TICK)
+			if RoadDuel._read(duel._owns[1], duel._m, 1.0) == 1.0:
+				off = maxf(off, absf(master.lat_m - master.lane_at(master.at_m, 1.0, 0.0)))
+			else:
+				after_m = INF                             # passing, on one half: other bends than those of his line
+			var foot := master.car.z[RealCar.BRAKE]
+			if foot > 0.05 and not on_brake and master.at_m > 60.0:
+				presses += 1
+				after_m = 1e6
+				used = 0.0
+			if on_brake and foot <= 0.02 and after_m < INF:               # let go: now the bend has to take all there is
+				after_m = master.at_m
+			on_brake = foot > (0.02 if on_brake else 0.05)
+			if after_m < INF:
+				var speed := master.car.get_speed()
+				used = maxf(used, speed * speed * bends[mini(int(master.at_m / 2.0), bends.size() - 1)] / (MasterDuel.HOLDS_G * RealCar.G * skill.holds))
+				if after_m < 1e6 and (master.car.z[RealCar.GAS] > 0.25 or master.at_m > after_m + 60.0):      # until he is on the gas again
+					after_m = INF
+					if used < 0.85 or used > 1.12:
+						wrong += 1
+						print("  braked before %.0f m, there %.2f of the grip" % [master.at_m, used])
+			angles.append(master.car.get_angle())
+			if angles.size() > 700:
+				twitch = maxf(twitch, absf(angles[-1] - 2.0 * angles[-13] + angles[-25]) * 100.0)
+			if master.at_m - rival.at_m > RoadDuel.LEADS_BY_M and not ahead:
+				ahead = true
+				passes += 1
+			elif rival.at_m - master.at_m > RoadDuel.LEADS_BY_M and ahead:
+				ahead = false
+				passes += 1
+		_assert(off < 0.02, "Bunta, %s: at most %.1f cm off the best line" % [id, off * 100.0])
+		_assert(wrong == 0, "Bunta, %s: braked %d times, %d of them too much or too little" % [id, presses, wrong])
+		_assert(twitch < 4.5, "Bunta, %s: the angle flows (%.1f rad/s2)" % [id, twitch])
+		_assert(ahead and passes == 1, "Bunta, %s: one pass, and that is that (%d)" % [id, passes])
 	_query.set_direction(RaceRule.Direction.DOWNHILL)
 
 

@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="DriverProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/schemas/driver_profile.gd" id="1_schema"]
+
+[resource]
+script = ExtResource("1_schema")
+driver_id = &"bunta"
+name_key = "DRIVER_BUNTA"
+nickname_key = "DRIVER_BUNTA_NICK"
+team_key = "TEAM_TOFU_SHOP"
+home_pass_id = &"akina"
+default_vehicle_id = &"gc8_bunta"
+accent_color = Color(0.13, 0.27, 0.74, 1)
+page_color = Color(0.05, 0.10, 0.34, 1)
+focus = 1.0
+composure_under_pressure = 1.0
+overtaking_appetite = 1.0
+risk_tolerance = 1.0
+base_mistake_probability = 0.0
+learns_roads = 1.0
+car_feel = 1.0
+slide_deg = 24.0
+blind_attack_affinity = 0.0
+defensive_block_affinity = 1.0
+is_master = true
+style_key = "STYLE_MASTER"

@@ -22,12 +22,12 @@ const FASTEST_MPS: float = 58.0
 const STEP: float = 0.05                  # s between two entries of the pace
 
 # the time between the two
-const FOLLOWS_S: float = 0.50             # as close behind as one drives
-const LOOSE_S: float = 0.75               # closer than this he can try something
+const LOOSER_S: float = 0.25              # so much further back than he likes to follow he can still try something
 const SQUEEZES_MPS: float = 15.0         # faster than this the same distance is less time: up to so much of it is taken off
 const SQUEEZES_TO: float = 0.58
 const STRETCHES_TO: float = 1.3          # and in the slowest hairpins it is more
-const APART_M: float = 3.2               # sideways between two that are beside each other
+const NEEDS_M: float = 7.0               # from the middle of one car to the other in a slow bend, however good the one behind is
+const APART_M: float = 3.32              # sideways between two that are beside each other
 const EASE_FROM_S: float = 0.75           # a leader without lights in the mirror takes it easier: from here on, and fully from there
 const EASE_TO_S: float = 1.35
 const EASES: float = 0.24
@@ -52,6 +52,8 @@ var both: Array[RaceDriver] = []
 var spent_usec: int = 0                # for the phone: how long the last tick took to work out, and the longest one
 var worst_usec: int = 0
 var closest_m: float = INF             # between the two bodies, so far (tools)
+var needs_m: float = NEEDS_M
+var _gives: Array[float] = [0.5, 0.5]     # whose driving makes the gap: half of it each
 var log_moves: bool = false
 var tried: Dictionary = {}             # what they did, for tools: move -> [tried, worked]
 
@@ -89,6 +91,16 @@ func _init(a: RaceDriver, b: RaceDriver) -> void:
 	b.other = a
 	_rng = a._rng
 	_find_corners()
+
+
+## The one engine for everybody, and the other one for the master (MasterDriver, MasterDuel)
+static func make(a: RaceDriver, b: RaceDriver) -> RoadDuel:
+	return MasterDuel.new(a, b) if a is MasterDriver or b is MasterDriver else RoadDuel.new(a, b)
+
+
+static func make_driver(who: DriverProfile, spec: VehicleSpec, skill: RoadSkill, query: TrackQueryService, rng: RandomNumberGenerator) -> RaceDriver:
+	var numbers := load("res://resources/cars/%s.tres" % spec.get_numbers_id()) as CarNumbers
+	return MasterDriver.new(who, numbers, skill, query, rng) if who.is_master else RaceDriver.new(who, numbers, skill, query, rng)
 
 
 ## Whoever comes first in this tick of the game drives both.
@@ -155,9 +167,15 @@ func _reckon_pace(from_m: float) -> void:
 	speeds[count - 4] = 1.0
 	for i in range(count - 5, first, -1):
 		speeds[i] = minf(speeds[i], sqrt(speeds[i + 1] * speeds[i + 1] + 4.0 * (STOPS if i > finish else SLOWS * a.skill.holds)))
+	_lay_out(speeds, from_m, road.length_m)
+
+
+## Speeds every 2 m -> where the pace is at every moment
+func _lay_out(speeds: PackedFloat64Array, from_m: float, length_m: float) -> void:
+	var count := speeds.size()
 	_pace.clear()
 	var s := from_m
-	while s < road.length_m - 7.0 and _pace.size() < 20000:
+	while s < length_m - 7.0 and _pace.size() < 20000:
 		_pace.append(s)
 		var at := s / 2.0
 		s += maxf(lerpf(speeds[int(at)], speeds[mini(int(at) + 1, count - 1)], at - int(at)), 1.0) * STEP
@@ -209,21 +227,25 @@ func _begin() -> void:
 	var lanes: Array[int] = [both[0].side, both[1].side]
 	if lanes[0] == 0:                         # one behind the other
 		var front := 0 if _apart[0] > 0.0 else 1
-		_times = [[_m, 0.0], [_m + 130.0, FOLLOWS_S + 0.15 if front == 0 else -FOLLOWS_S - 0.15]]
+		_times = [[_m, 0.0], [_m + 130.0, _signed(front, both[1 - front].follows_s + 0.15)]]
 		_ends_m = _m + 130.0
 		_quiet_till_m = _m + 300.0
 		return
 	# side by side: the better launch, a little luck
 	var better := (both[0]._numbers.pulls[0] - both[1]._numbers.pulls[0]) / 40.0 + (both[0]._numbers.pulls[1] - both[1]._numbers.pulls[1]) / 5.0
-	var front := 0 if _rng.randf() < _chance(0.7 * better + 0.8 * (both[0].who.focus - both[1].who.focus)) else 1
+	var front := _who_launches(better)
 	var way := 1.0 if front == 0 else -1.0
-	_times = [[_m, 0.0], [_m + 90.0, 0.06 * way], [_m + 260.0, (FOLLOWS_S + 0.08) * way]]
+	_times = [[_m, 0.0], [_m + 90.0, 0.06 * way], [_m + 260.0, (both[1 - front].follows_s + 0.08) * way]]
 	for i in range(2):
 		_owns[i] = [[_m + 200.0, 0.0], [_m + 280.0, 1.0]]
 		_rights[i] = [[_m + 200.0, 1.0 if lanes[i] == 1 else 0.0], [_m + 280.0, 0.0]]
 		_words.append([_m + 280.0, i, &"", "", 0.0])
 	_ends_m = _m + 285.0
 	_quiet_till_m = _m + 330.0
+
+
+func _who_launches(better: float) -> int:
+	return 0 if _rng.randf() < _chance(0.7 * better + 0.8 * (both[0].who.focus - both[1].who.focus)) else 1
 
 
 func _clear() -> void:
@@ -269,14 +291,17 @@ func step(dt: float) -> void:
 		if _m > _ends_m:
 			_clear()
 	# critically damped: no kinks, whatever the aim does
-	_closes += (SOFT * SOFT * 4.0 * (_aim_s * clampf(SQUEEZES_MPS / maxf(_fast, 1.0), SQUEEZES_TO, STRETCHES_TO) - _gap_s) - 4.0 * SOFT * _closes) * dt
+	var to := _aim_s * clampf(SQUEEZES_MPS / maxf(_fast, 1.0), SQUEEZES_TO, STRETCHES_TO)
+	var needs := needs_m / maxf(_fast, 8.0) * smoothstep(0.18, 0.38, absf(_aim_s))      # on the same line, not beside each other
+	to = signf(_aim_s) * maxf(absf(to), needs)
+	_closes += (SOFT * SOFT * 4.0 * (to - _gap_s) - 4.0 * SOFT * _closes) * dt
 	_gap_s += _closes * dt
 	var gone := smoothstep(_pace[0] + 15.0, _pace[0] + 130.0, _m)
 	var stops := smoothstep(finish + 4.0, _pace[-1], _m) * 9.0      # both stop, one behind the other
 	var places: Array[float] = [0.0, 0.0]
 	var lanes: Array[float] = [0.0, 0.0]
 	for i in range(2):
-		var late := _gap_s / 2.0 * (1.0 if i == 1 else -1.0)
+		var late := _gap_s * _gives[i] * (1.0 if i == 1 else -1.0)
 		places[i] = pace_at(_now - late) + _apart[i] * (1.0 - gone) - (stops if late > 0.0 else 0.0)
 		lanes[i] = both[i].lane_at(places[i], _read(_owns[i], _m, 1.0), _read(_rights[i], _m, 0.0))
 	# each on a half: never closer than two cars need, softly
@@ -323,12 +348,13 @@ func _drift(dt: float) -> void:
 	var spurt := both[0].finish_m - _m < RaceRuleController.LAST_SPURT_M
 	if not spurt:                             # no lights in the mirror: eight tenths will do
 		rate -= EASES * smoothstep(EASE_FROM_S, EASE_TO_S, x)
-	x = maxf(x + clampf(rate, -0.12, 0.12) * dt, minf(x, FOLLOWS_S))
-	x = maxf(x, move_toward(x, FOLLOWS_S, 0.05 * dt))
+	var follows := both[behind].follows_s
+	x = maxf(x + clampf(rate, -0.12, 0.12) * dt, minf(x, follows))
+	x = maxf(x, move_toward(x, follows, 0.05 * dt))
 	_aim_s = x if front == 0 else -x
 	for i in range(2):
 		_feel(both[i], dt)
-	if x < LOOSE_S and _m > _quiet_till_m:
+	if x < follows + LOOSER_S and _m > _quiet_till_m:
 		_itch += dt / ITCHES_S * lerpf(0.5, 1.4, both[behind].who.overtaking_appetite) * clampf(1.0 - rate * 9.0, 0.45, 2.2) * (1.6 if spurt else 1.0)
 
 
@@ -360,7 +386,7 @@ func _think(dt: float) -> void:
 		for i in range(2):
 			if _slips(i, corner):
 				return
-	if _itch < 1.0 or left < 160.0 or absf(_aim_s) > LOOSE_S + 0.05:
+	if _itch < 1.0 or left < 160.0 or absf(_aim_s) > chaser.follows_s + LOOSER_S + 0.05:
 		return
 	_try(front, behind, next)
 
@@ -386,14 +412,14 @@ func _slips(i: int, corner: Vector3) -> bool:
 	var x := absf(_aim_s)
 	var outside := -corner.z
 	var word: Array = [corner.x + 4.0, i, &"cracked" if broke else &"understeer", "MOVE_CRACKED" if broke else "MOVE_UNDERSTEER", NAN]
-	if i == front and x < LOOSE_S:            # the door is open
+	if i == front and x < both[1 - front].follows_s + LOOSER_S:            # the door is open
 		_note(&"slip", true)
 		_inside(front, 1 - front, corner, true)
 		_words.append(word)
 		_words.sort_custom(func(p: Array, q: Array) -> bool: return float(p[0]) < float(q[0]))
 		return true
 	_note(&"slip", false)
-	var costs := 0.35 if i != front else -minf(0.35, x - FOLLOWS_S)
+	var costs := 0.35 if i != front else -minf(0.35, x - both[1 - front].follows_s)
 	_times = [[_m, _signed(front, x)], [corner.y + 30.0, _signed(front, x + costs)]]
 	_lane(i, outside, corner.x - 10.0, corner.x + 25.0, corner.y + 20.0, corner.y + 70.0)
 	_words = [word]
@@ -428,7 +454,7 @@ func _odds(front: int, behind: int, to_m: float) -> float:
 	var a := both[behind]
 	var b := both[front]
 	var gains := (b.get_time_between(_m, to_m) - a.get_time_between(_m, to_m)) * WORTH
-	var odds := -0.35 + 4.0 * gains + 1.0 * (a.who.overtaking_appetite - 0.75) + 1.3 * b.level - 0.8 * a.level - 1.1 * (b.who.defensive_block_affinity - 0.6)
+	var odds := -0.35 + 4.0 * gains + 1.0 * (a.who.overtaking_appetite - 0.75) + 0.8 * b.level - 0.8 * a.level - 1.1 * (b.who.defensive_block_affinity - 0.6)
 	if a.is_gambling:
 		odds += 0.5
 	if a.is_dark:
@@ -488,7 +514,7 @@ func _feint(front: int, behind: int, corner: Vector3) -> void:
 	var x := absf(_aim_s)
 	var a := corner.x
 	_note(&"feint", false)
-	_times = [[_m, _signed(front, x)], [a - 20.0, _signed(front, FOLLOWS_S - 0.02)], [corner.y, _signed(front, FOLLOWS_S)]]
+	_times = [[_m, _signed(front, x)], [a - 20.0, _signed(front, both[behind].follows_s - 0.02)], [corner.y, _signed(front, both[behind].follows_s)]]
 	_lane(behind, corner.z, a - 74.0, a - 44.0, a - 36.0, a - 2.0)
 	_lane(front, corner.z, a - 58.0, a - 22.0, corner.y, corner.y + 45.0)
 	_words = [[a - 60.0, behind, &"inside_pass", "MOVE_INSIDE_PASS", corner.z], [a - 34.0, front, &"blocking", "MOVE_BLOCKING", corner.z],
@@ -506,7 +532,7 @@ func _outside(front: int, behind: int, one: Vector3, two: Vector3, works: bool) 
 	if works:
 		_times.append_array([[between, _signed(front, 0.02)], [two.x, _signed(front, -0.02)], [two.y + 35.0, _signed(front, -0.40)], [two.y + 120.0, _signed(front, -0.62)]])
 	else:
-		_times.append_array([[between, _signed(front, 0.06)], [two.x + 4.0, _signed(front, 0.12)], [two.y + 60.0, _signed(front, FOLLOWS_S + 0.06)]])
+		_times.append_array([[between, _signed(front, 0.06)], [two.x + 4.0, _signed(front, 0.12)], [two.y + 60.0, _signed(front, both[behind].follows_s + 0.06)]])
 	var home := two.y + (28.0 if works else 40.0)
 	_lane(behind, -one.z, one.x - 80.0, one.x - 40.0, home, home + 60.0)
 	_lane(front, one.z, one.x - 70.0, one.x - 14.0, home + 14.0, home + 70.0)
@@ -526,7 +552,7 @@ func _inside(front: int, behind: int, corner: Vector3, works: bool) -> void:
 	if works:
 		_times.append_array([[corner.y + 40.0, _signed(front, -0.34)], [corner.y + 115.0, _signed(front, -0.60)]])
 	else:                                     # too fast in, wide on the way out: the other one cuts back under him
-		_times.append_array([[corner.y + 6.0, _signed(front, 0.05)], [corner.y + 90.0, _signed(front, FOLLOWS_S + 0.08)]])
+		_times.append_array([[corner.y + 6.0, _signed(front, 0.05)], [corner.y + 90.0, _signed(front, both[behind].follows_s + 0.08)]])
 	var home := corner.y + (36.0 if works else 62.0)
 	var driver := both[behind]
 	var hooks := works and driver._drains.slice(int(corner.x / 2.0), int(corner.y / 2.0)).has(1)
@@ -552,7 +578,7 @@ func _straight(front: int, behind: int, corner: Vector3, works: bool) -> void:
 	if works:
 		_times.append_array([[_m + long, _signed(front, -0.42)], [_m + long + 60.0, _signed(front, -0.55)]])
 	else:
-		_times.append_array([[_m + long * 0.65, _signed(front, 0.04)], [_m + long, _signed(front, FOLLOWS_S)]])
+		_times.append_array([[_m + long * 0.65, _signed(front, 0.04)], [_m + long, _signed(front, both[behind].follows_s)]])
 	_lane(behind, half, _m + 6.0, _m + long * 0.24, _m + long * 0.92, _m + long + 45.0)
 	_lane(front, -half, _m + 10.0, _m + long * 0.26, _m + long * 0.95, _m + long + 60.0)
 	_words = [[_m + long * 0.15, behind, &"outside_pass" if half < 0.0 else &"inside_pass", "MOVE_SLIPSTREAM", half], [_m + long * 0.2, front, &"", "", -half],

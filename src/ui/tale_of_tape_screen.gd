@@ -175,6 +175,8 @@ func _build_stat_row(title: String) -> Control:
 
 
 func _compute_stats(d: DriverProfile, v: VehicleSpec) -> Array[float]:
+	if d.is_master:
+		return [99.0, 99.0, 99.0, 99.0, 99.0]
 	var pwr := clampf(v.power_ps / v.mass_kg * 300.0 + 15.0, 35.0, 99.0)
 	var agi := clampf((1550.0 - v.mass_kg) / 550.0 * 48.0 + 48.0, 35.0, 99.0)
 	var grp := clampf((v.circle_g - 0.80) / 0.07 * 50.0 + 45.0, 35.0, 99.0)

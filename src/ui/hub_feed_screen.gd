@@ -7,6 +7,9 @@ extends Control
 signal challenge_selected(driver_a: DriverProfile, driver_b: DriverProfile, rule: RaceRule, reason_key: String)
 signal test_drive_pressed
 
+const BOSS_TAPS: int = 7
+var _title_taps: int = 0
+var _title_tapped_ms: int = 0
 var _safe: PortraitSafeArea
 var _turf_row: HBoxContainer
 var _music_btn: Button
@@ -94,6 +97,8 @@ func _build_ui() -> void:
 	var title := TougeUIStyle.make_title("", 176, TougeUIStyle.PAPER, 14)
 	TougeUIStyle.fit(title, LocaleManager.tr_key("HUB_TITLE"), 176, 900.0)
 	hvb.add_child(title)
+	title.mouse_filter = Control.MOUSE_FILTER_STOP
+	title.gui_input.connect(_on_title_input)
 	var under := HBoxContainer.new()
 	hvb.add_child(under)
 	var subtitle := TougeUIStyle.make_title(LocaleManager.tr_key("HUB_SUBTITLE"), 34, TougeUIStyle.YELLOW, 6)
@@ -212,18 +217,9 @@ func _build_ui() -> void:
 	_opt_rule = _add_picker(cvb, LocaleManager.tr_key("SETUP_RULE"))
 	_opt_fps = _add_picker(cvb, LocaleManager.tr_key("SETUP_FPS_CAP"))
 
-	for d in WorldSim.drivers:
-		var v := WorldSim.get_vehicle_by_id(d.default_vehicle_id)
-		var txt := "%s · %s (%s)" % [
-			LocaleManager.tr_key(d.name_key),
-			v.chassis_code if v != null else "",
-			LocaleManager.tr_key(d.style_key),
-		]
-		_opt_driver_a.add_item(txt)
-		_opt_driver_b.add_item(txt)
-	if WorldSim.drivers.size() >= 2:
-		_opt_driver_a.select(0)
-		_opt_driver_b.select(1)
+	_fill_drivers()
+	_opt_driver_a.select(0)
+	_opt_driver_b.select(1)
 
 	for t in WorldSim.tracks:
 		_opt_track.add_item(LocaleManager.tr_key(t.name_key))
@@ -273,6 +269,38 @@ func _add_picker(parent: VBoxContainer, label_text: String) -> OptionButton:
 	return opt
 
 
+## Again whenever the hub opens: somebody may have turned up
+func _fill_drivers() -> void:
+	var roster := WorldSim.get_roster()
+	if _opt_driver_a.item_count == roster.size():
+		return
+	for opt: OptionButton in [_opt_driver_a, _opt_driver_b]:
+		var before := maxi(opt.selected, 0)
+		opt.clear()
+		for d in roster:
+			var v := WorldSim.get_vehicle_by_id(d.default_vehicle_id)
+			opt.add_item("%s · %s (%s)" % [LocaleManager.tr_key(d.name_key), v.chassis_code if v != null else "", LocaleManager.tr_key(d.style_key)])
+		opt.select(before)
+
+
+## The title, tapped often enough: he comes for whoever is on top just now
+func _on_title_input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton and event.is_pressed()):
+		return
+	var now := Time.get_ticks_msec()
+	_title_taps = _title_taps + 1 if now - _title_tapped_ms < 900 else 1
+	_title_tapped_ms = now
+	if _title_taps < BOSS_TAPS:
+		return
+	_title_taps = 0
+	var best := WorldSim.drivers[0]
+	for d in WorldSim.drivers:
+		if int(WorldSim.win_streaks.get(d.driver_id, 0)) > int(WorldSim.win_streaks.get(best.driver_id, 0)):
+			best = d
+	var ch := WorldSim.make_boss_challenge(best)
+	challenge_selected.emit(ch["driver_a"], ch["driver_b"], ch["rule"], str(ch["reason_key"]))
+
+
 ## Which races a road offers depends on the road: nobody goes down Akagi here, or up Irohazaka.
 func _fill_rules(track_index: int) -> void:
 	_opt_rule.clear()
@@ -296,6 +324,7 @@ func refresh_feed() -> void:
 	_show_turf()
 	if _feed_list == null:
 		return
+	_fill_drivers()
 	for ch in _feed_list.get_children():
 		ch.queue_free()
 	_feed_items.clear()
@@ -309,7 +338,8 @@ func refresh_feed() -> void:
 func _show_custom_cars() -> void:
 	for slot in range(2):
 		var opt := _opt_driver_a if slot == 0 else _opt_driver_b
-		var driver := WorldSim.drivers[clampi(opt.selected, 0, WorldSim.drivers.size() - 1)]
+		var roster := WorldSim.get_roster()
+		var driver := roster[clampi(opt.selected, 0, roster.size() - 1)]
 		_custom_stages[slot].recolor(driver.get_page_color(), TougeUIStyle.PAPER)
 		_custom_busts[slot].show_driver(driver)
 		_custom_cars[slot].show_car(WorldSim.get_vehicle_by_id(driver.default_vehicle_id))
@@ -443,10 +473,15 @@ func _on_primary_cta() -> void:
 	if _showing_custom:
 		var ia := _opt_driver_a.selected
 		var ib := _opt_driver_b.selected
-		if ia == ib and WorldSim.drivers.size() >= 2:
-			ib = (ia + 1) % WorldSim.drivers.size()
-		var da := WorldSim.drivers[clampi(ia, 0, WorldSim.drivers.size() - 1)]
-		var db := WorldSim.drivers[clampi(ib, 0, WorldSim.drivers.size() - 1)]
+		var roster := WorldSim.get_roster()
+		if ia == ib:
+			ib = (ia + 1) % roster.size()
+		var da := roster[clampi(ia, 0, roster.size() - 1)]
+		var db := roster[clampi(ib, 0, roster.size() - 1)]
+		if da.is_master:                          # he always lets the other one go first
+			var he := da
+			da = db
+			db = he
 		var road_rules := WorldSim.get_rules_for(WorldSim.tracks[maxi(_opt_track.selected, 0)])
 		var r := road_rules[clampi(_opt_rule.selected, 0, road_rules.size() - 1)]
 		ThermalGovernor.set_preferred_fps_cap(_fps_values[clampi(_opt_fps.selected, 0, _fps_values.size() - 1)])

@@ -150,7 +150,7 @@ func _run_static_checks() -> void:
 	_assert(int(ProjectSettings.get_setting("display/window/handheld/orientation")) == DisplayServer.SCREEN_SENSOR_PORTRAIT, "Handheld orientation locked to SCREEN_SENSOR_PORTRAIT")
 	_assert(LocaleManager.get_locale() == "zh_TW", "Locale defaults to zh_TW")
 	_assert(WorldSim.drivers.size() == 14, "Loaded 14 DriverProfile resources")
-	_assert(WorldSim.vehicles.size() == 14, "Loaded 14 VehicleSpec resources")
+	_assert(WorldSim.vehicles.size() == 15, "Loaded 15 VehicleSpec resources")
 	_assert(WorldSim.rules.size() == 4, "Loaded 4 RaceRule resources")
 	_assert(WorldSim.track_data != null and WorldSim.track_data.sectors.size() >= 7, "Akina Pass has its sectors")
 	_assert(WorldSim.tracks.size() == 9, "Loaded 9 mountain roads")
@@ -240,6 +240,18 @@ func _check_world_state() -> void:
 	_assert(ws.get_turf_owner_id() == &"kogashiwa", "Beating the owner on a streak takes the pass")
 	ws.set_autoplay_enabled(false)
 
+	# The hidden boss: nowhere to be seen until somebody has won three in a row
+	_assert(not ws.get_roster().has(ws.boss) and ws.get_driver_by_id(&"bunta") == ws.boss, "Bunta exists, but in no list")
+	var called: Dictionary = ws.create_challenge()
+	_assert(called["driver_b"] == ws.boss and called["driver_a"].driver_id == &"kogashiwa" and called["rule"].track == ws.tracks[0], "He comes for whoever won three in a row, on Akina")
+	_assert(ws.get_roster().size() == 15 and ws.drivers.size() == 14, "From then on he can be chosen")
+	var owners: Dictionary = ws.home_turf_owner.duplicate()
+	ws.record_race_result(&"bunta", &"kogashiwa")
+	_assert(int(ws.win_streaks[&"kogashiwa"]) == 0 and not ws.win_streaks.has(&"bunta") and ws.home_turf_owner == owners, "He ends the streak and takes no pass")
+	_assert(ws.create_challenge()["driver_b"] != ws.boss, "And is gone again")
+	ws.win_streaks[&"kogashiwa"] = 3
+	ws.save_state()
+
 	var roads_seen := {}
 	for i in range(30):
 		for ch: Dictionary in ws.generate_challenge_feed(6):
@@ -265,6 +277,7 @@ func _check_world_state() -> void:
 		and int(reloaded.win_streaks[&"kogashiwa"]) == 3
 		and reloaded.get_head_to_head_wins(&"kogashiwa", &"fujiwara") == 1
 		and not reloaded.autoplay_enabled
+		and reloaded.boss_met
 		and is_equal_approx(reloaded.get_rivalry(&"kogashiwa", &"fujiwara"), ws.get_rivalry(&"kogashiwa", &"fujiwara")),
 		"Turf, streak, record, tension and autoplay survive a restart"
 	)
@@ -399,7 +412,7 @@ func _check_jukebox() -> void:
 ## Everybody has something to say, says it once, and answers a pass.
 func _check_race_talk() -> void:
 	var mute: Array[String] = []
-	for driver in WorldSim.drivers:
+	for driver: DriverProfile in WorldSim.drivers + [WorldSim.boss]:
 		for kind: StringName in RaceTalk.LINES:
 			for n in range(int(RaceTalk.LINES[kind])):
 				var key := RaceTalk.get_key(driver, kind, n + 1)

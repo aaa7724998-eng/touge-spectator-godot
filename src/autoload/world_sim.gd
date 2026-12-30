@@ -17,6 +17,11 @@ const DRIVER_PATHS: Array[String] = [
 	"res://resources/drivers/wataru_levin.tres",
 ]
 
+## The hidden boss: in no list and no feed until he turns up himself. He comes for whoever wins BOSS_COMES_AT times in a row,
+## or when the title is tapped (HubFeedScreen); from then on he can be chosen like anybody. He rules no road and starts no feud.
+const BOSS_PATH: String = "res://resources/drivers/bunta_master.tres"
+const BOSS_COMES_AT: int = 3
+
 const VEHICLE_PATHS: Array[String] = [
 	"res://resources/vehicles/ae86_fr.tres",
 	"res://resources/vehicles/r32_awd.tres",
@@ -32,6 +37,7 @@ const VEHICLE_PATHS: Array[String] = [
 	"res://resources/vehicles/dc2_ff.tres",
 	"res://resources/vehicles/sil80_fr.tres",
 	"res://resources/vehicles/levin_fr.tres",
+	"res://resources/vehicles/gc8_bunta.tres",
 ]
 
 const TRACK_PATHS: Array[String] = [
@@ -56,6 +62,8 @@ const RULE_PATHS: Array[String] = [
 ]
 
 var drivers: Array[DriverProfile] = []
+var boss: DriverProfile = null
+var boss_met: bool = false
 var vehicles: Array[VehicleSpec] = []
 var rules: Array[RaceRule] = []
 var tracks: Array[TougeTrackData] = []
@@ -103,6 +111,8 @@ func _load_catalog() -> void:
 		var d := load(p) as DriverProfile
 		if d != null:
 			drivers.append(d)
+
+	boss = load(BOSS_PATH) as DriverProfile
 
 	vehicles.clear()
 	for p in VEHICLE_PATHS:
@@ -186,7 +196,27 @@ func get_driver_by_id(id: StringName) -> DriverProfile:
 	for d in drivers:
 		if d.driver_id == id:
 			return d
+	if boss != null and boss.driver_id == id:
+		return boss
 	return drivers[0] if not drivers.is_empty() else null
+
+
+## Everybody who can be chosen
+func get_roster() -> Array[DriverProfile]:
+	var out := drivers.duplicate()
+	if boss_met and boss != null:
+		out.append(boss)
+	return out
+
+
+## He comes for somebody: on Akina, in the middle of the night. The other one goes first
+func make_boss_challenge(rival: DriverProfile) -> Dictionary:
+	boss_met = true
+	save_state()
+	var road := get_track_by_id(boss.home_pass_id)
+	var road_rules := get_rules_for(road)
+	return {"driver_a": rival, "driver_b": boss, "vehicle_a": get_vehicle_by_id(rival.default_vehicle_id), "vehicle_b": get_vehicle_by_id(boss.default_vehicle_id),
+		"rule": road_rules[0], "track": road, "reason_key": "RIVALRY_REASON_BOSS", "tension": 1.0}
 
 
 func get_vehicle_by_id(id: StringName) -> VehicleSpec:
@@ -232,6 +262,9 @@ func spawn_dynamic_challenge() -> Dictionary:
 
 ## Creates a challenge silently, for flows that open it directly.
 func create_challenge() -> Dictionary:
+	for d in drivers:
+		if int(win_streaks.get(d.driver_id, 0)) >= BOSS_COMES_AT:
+			return make_boss_challenge(d)
 	var feed := generate_challenge_feed(1)
 	return feed[0] if not feed.is_empty() else {}
 
@@ -293,6 +326,12 @@ func generate_challenge_feed(count: int = 3) -> Array[Dictionary]:
 
 
 func record_race_result(winner_id: StringName, loser_id: StringName) -> void:
+	if boss.driver_id in [winner_id, loser_id]:     # he was never there: only the count remains, and the streak is over
+		var key := "%s>%s" % [winner_id, loser_id]
+		head_to_head[key] = int(head_to_head.get(key, 0)) + 1
+		win_streaks[loser_id if winner_id == boss.driver_id else winner_id] = 0
+		save_state()
+		return
 	win_streaks[winner_id] = int(win_streaks.get(winner_id, 0)) + 1
 	win_streaks[loser_id] = 0
 	var h2h_key := "%s>%s" % [winner_id, loser_id]
@@ -349,6 +388,7 @@ func save_state() -> void:
 		"turf": turf,
 		"head_to_head": head_to_head,
 		"autoplay": autoplay_enabled,
+		"boss_met": boss_met,
 		"fps_cap": ThermalGovernor.preferred_fps_cap,
 	}))
 	f.close()
@@ -383,6 +423,7 @@ func load_state() -> bool:
 	var h2h := _dict_of(data, "head_to_head")
 	for key: String in h2h:
 		head_to_head[key] = maxi(0, int(h2h[key]))
+	boss_met = bool(data.get("boss_met", false))
 	autoplay_enabled = bool(data.get("autoplay", true))
 	ThermalGovernor.set_preferred_fps_cap(int(data.get("fps_cap", ThermalGovernor.preferred_fps_cap)))
 	return true

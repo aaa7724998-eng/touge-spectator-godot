@@ -8,7 +8,7 @@ for f in sys.argv[1:]:
         w = l.split()
         if l.startswith('SOLO'): solo.append(l.strip()[5:])
         elif l.startswith('MATCH'):
-            duels.append(dict(road=w[1], a=w[2], b=w[3], won=w[5], gap=float(w[6]), passes=int(w[7]), close=float(w[8]), beside=float(w[9]), room=float(w[10]), turns=float(w[11]), over=float(w[12]), t=float(w[13]), us=int(w[14]), moves=w[15] if len(w) > 15 else '', note=' '.join(w[1:5])))
+            duels.append(dict(road=w[1], a=w[2], b=w[3], won=w[5], gap=float(w[6]), passes=int(w[7]), close=float(w[8]), beside=float(w[9]), room=float(w[10]), turns=float(w[11]), over=float(w[12]), t=float(w[13]), us=int(w[14]), follow=(float(w[15]), float(w[16])), moves=w[17] if len(w) > 17 else '', note=' '.join(w[1:5])))
         elif 'ERROR' in l: errors.append(f + ': ' + l.strip())
 failed = 0
 
@@ -34,6 +34,12 @@ if duels:
               ' '.join('%s %d/%d' % (k[1], won[k], ran[k]) for k in sorted((k for k in ran if k[0] == road), key=lambda k: (-won[k] / ran[k], -ran[k]))))
     people = [k for k in ran if isinstance(k, str)]
     print('won:', '  '.join('%s %d/%d' % (k, won[k], ran[k]) for k in sorted(people, key=lambda k: -won[k] / ran[k])))
+    follow = collections.defaultdict(list)
+    for x in duels:
+        for who, m in zip((x['a'], x['b']), x['follow']):
+            if m: follow[who].append(m)
+    follow = {k: sum(v) / len(v) for k, v in follow.items()}
+    print('follows at, m:', '  '.join('%s %.1f' % (k, follow[k]) for k in sorted(follow, key=follow.get)))
     moves = collections.defaultdict(lambda: [0, 0])
     for x in duels:
         for m in filter(None, x['moves'].split(',')):

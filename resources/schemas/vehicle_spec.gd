@@ -8,6 +8,8 @@ enum Drivetrain { FR, FF, AWD, MR }
 @export_group("Identity")
 @export var vehicle_id: StringName = &""
 @export var display_name_key: String = "CAR_AE86"
+## The same car as another one here (resources/cars, resources/skill); empty: it has numbers of its own.
+@export var drives_as: StringName = &""
 @export var chassis_code: String = "AE86"
 @export var body_color: Color = Color(0.95, 0.96, 0.98)
 @export var accent_livery_color: Color = Color(0.09, 0.1, 0.13)
@@ -26,6 +28,10 @@ enum Drivetrain { FR, FF, AWD, MR }
 @export_group("Measured, for the screens only")
 @export var circle_g: float = 0.85         # round a circle of 60 m (tools/fight_school/cars_check.py)
 @export var tires_last: float = 0.90       # of the grip that is left at the top of Akina (tools/run_match_gate.sh solo akina_uh)
+
+
+func get_numbers_id() -> StringName:
+	return drives_as if drives_as != &"" else vehicle_id
 
 
 func get_drivetrain_key() -> String:

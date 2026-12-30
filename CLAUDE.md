@@ -64,9 +64,14 @@ How it was built and what the owner taught: `tools/fight_school/README.md`. Read
 - `src/ai/road_duel.gd`: both cars share one pace (`_reckon_pace`: bends a third faster than the tires would hold, `PACE_G`); each is only some tenths of a second before or behind it (`_aim_s`),
   so nobody can run into anybody. That time drifts with what each car and driver are really worth on these metres (`RaceDriver.get_slowness`, from the learned data)
   - A leader with no lights in the mirror eases (`EASES`); not in the last 700 m. That is no buff: it is what experts do
+  - How close somebody follows is skill (`RaceDriver.follows_s`: focus, nerves, feeling for the car): the best 0.41 s, the shakiest 0.74 s
   - Behind somebody it itches (`_itch`), then a move at a corner that suits it: `_outside` (and inside at the next bend), `_inside`, `_straight` (slipstream), `_feint` (blocked), `_slips` (under pressure).
     `_try` decides with worth, appetite, nerves, defence, gamble, dark and the seeded luck. A new move: a plan of halves and times like these, and the gate
   - Beside each other everyone keeps a half and `APART_M`; behind, the distance stretches in slow bends (`SQUEEZES_MPS`)
+- **Fujiwara Bunta is the hidden boss and the one exception** (the owner, 2026-12-30: everything full, the most beautiful drift, exactly on the best line, the brake neither too much nor too little, even his pass perfect).
+  `MasterDriver` and `MasterDuel` drive him (`DriverProfile.is_master`); nobody else gets any of it. His lap is worked out along his own line; the other one makes the whole gap (`_gives`).
+  He goes second, stays 0.34 s behind, passes once at one of the three best places, is never passed, always wins. `handling_test` measures it, `match_lab -- --boss` races him against all
+  - Hidden: `WorldSim.boss`, not in `drivers`. Comes for whoever won three in a row, or when the hub title is tapped seven times; then in `get_roster()`. Takes no pass, starts no feud. His GC8 shares Toma's numbers (`drives_as`)
 - `src/ai/race_driver.gd`: one of the two. Where he is on the road, how far the tail is out (`_let_the_tail_out`: the nose stays on the line; `DriverProfile.slide_deg` in a hairpin, half in fast bends),
   springs, pedals, gears, smoke, wear, all for the eye
   - Home (`_dares()`): on somebody else's road everybody keeps a little in hand (`STRANGER`, `DriverProfile.learns_roads`), and what they cannot feel (`car_feel`)
@@ -78,7 +83,7 @@ How it was built and what the owner taught: `tools/fight_school/README.md`. Read
   Every shot looks between the two; a cut only when the shot changes. The buttons of the race go away after 4 s without a touch
 
 ## Where balance lives
-- Nobody has a buff. If somebody wins the wrong road, look for physics or a rule that is wrong, then at the car's data (weight, tires, brakes, torque, with a source), then at how well the driver knows the road
+- Nobody has a buff (but the boss, see above). If somebody wins the wrong road, look for physics or a rule that is wrong, then at the car's data (weight, tires, brakes, torque, with a source), then at how well the driver knows the road
 - `resources/drivers/*.tres`: personality, home, `learns_roads`, `car_feel`, `slide_deg`, `four_wheel_drift` (who learned real ones). `resources/vehicles/*.tres`: only what the screens show; the car itself is in `tools/cars.py`
 - `resources/tracks/<id>.tres`: a road is data: `segments` (sector, length, radius, grade), direction(s), owner. `RaceRule.on_track()` puts a rule on a road; the rule then carries it through every signal and rematch
 - `tools/draw_road.py`: the outlines of the passes. Akina (7552 m), Akagi (5804 m) and Irohazaka (5130 m) are traced from the arcade maps at their official length; Myogi and Usui are drawn after their

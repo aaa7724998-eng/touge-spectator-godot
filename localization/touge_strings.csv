@@ -448,3 +448,23 @@ TEST_DRIVE_WAY_LIMIT_DRIVEN,四輪 實開,4-WHEEL DRIVEN
 TEST_DRIVE_FOOT_STEERS,右腳在轉向,THE FOOT STEERS
 TEST_DRIVE_HANDS_STEER,雙手在轉向,THE HANDS STEER
 TEST_DRIVE_WAYS,跑法,WAYS
+DRIVER_BUNTA,藤原文太,Bunta Fujiwara
+DRIVER_BUNTA_NICK,秋名的傳說,The Legend of Akina
+TEAM_TOFU_SHOP,藤原豆腐店,Fujiwara Tofu Shop
+CAR_GC8_BUNTA,Impreza WRX STi Type R (4WD),Impreza WRX STi Type R (4WD)
+STYLE_MASTER,行雲流水,FLAWLESS
+SIG_BUNTA,完美四輪漂移 · 一腳煞車 · 只超一次,Perfect 4-Wheel Drift · One Press of the Brake · One Pass
+RIVALRY_REASON_BOSS,深夜，傳說現身,"DEEP IN THE NIGHT, A LEGEND"
+MOVE_MASTER_PASS,完美超越！毫無破綻！,A PERFECT PASS!
+QUOTE_BUNTA_ATK,你先走。我跟在後面看看。,You go first. I will watch from behind.
+QUOTE_BUNTA_DEF,抽完這根菸就出發。,Let me finish this cigarette first.
+QUOTE_BUNTA_WIN,還差得遠呢。回去做豆腐了。,A long way to go yet. Back to the tofu.
+QUOTE_BUNTA_LOSE,哦……有意思。,Oh... Now that is interesting.
+TALK_BUNTA_PASS_1,看夠了，借過。,Seen enough. Coming through.
+TALK_BUNTA_PASS_2,這個彎，是這樣過的。,This is how you take that one.
+TALK_BUNTA_PASSED_1,請便。,Be my guest.
+TALK_BUNTA_PASSED_2,不急，路還長。,No hurry. It is a long road.
+TALK_BUNTA_PUSHED_1,跟得上就跟吧。,"Stay with me, if you can."
+TALK_BUNTA_PUSHED_2,煞車踩早了。,You braked too early.
+TALK_BUNTA_SLIP_1,嗯？輪胎該換了。,Hm? Time for new tires.
+TALK_BUNTA_LAST_1,天快亮了，收工。,Nearly dawn. Time to finish.
