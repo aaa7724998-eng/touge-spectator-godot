@@ -240,9 +240,9 @@ func _pick_auto_shot() -> void:
 	var scores := {
 		CameraMode.CHASE: 0.85,
 		CameraMode.HELICOPTER: 0.35 + (0.45 if is_close and (bends or beside) else 0.0),
-		CameraMode.AHEAD: (0.95 if beside else (0.55 if is_close else 0.0)),
+		CameraMode.AHEAD: (0.95 if beside else (0.5 if gap < 9.0 else 0.0)),
 		CameraMode.TRACKSIDE: 0.62 if is_close and _is_camera_near(behind) else 0.0,
-		CameraMode.BUMPER_WHEEL: 0.38 if bends else 0.1,
+		CameraMode.BUMPER_WHEEL: 0.3 if bends and is_close and get_focus_vehicle().is_drifting else 0.0,
 	}
 
 	scores[current_shot] = float(scores[current_shot]) * 0.42

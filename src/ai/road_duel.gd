@@ -31,9 +31,9 @@ const APART_M: float = 3.2               # sideways between two that are beside 
 const EASE_FROM_S: float = 0.75           # a leader without lights in the mirror takes it easier: from here on, and fully from there
 const EASE_TO_S: float = 1.35
 const EASES: float = 0.24
-const WORTH: float = 1.5                  # differences between two cars are shown somewhat larger than they are
+const WORTH: float = 1.25                 # differences between two cars are shown somewhat larger than they are
 const SOFT: float = 2.6                   # 1/s: how smoothly the time follows what it should be
-const ITCHES_S: float = 8.0              # behind somebody, until they want to try
+const ITCHES_S: float = 7.0              # behind somebody, until they want to try
 
 # corners
 const CORNER: float = 0.012               # 1/m
@@ -198,7 +198,7 @@ func _begin() -> void:
 	_gap_s = 0.0
 	_aim_s = 0.0
 	_closes = 0.0
-	_itch = 0.0
+	_itch = _rng.randf_range(-0.9, 0.3)
 	_gambled = false
 	_dark = [0, 0]
 	_dark_till_s = [-1.0, -1.0]
@@ -355,7 +355,7 @@ func _think(dt: float) -> void:
 		if absf(_aim_s) < 1.3 and _rng.randf() < 0.7 * chaser.who.risk_tolerance:
 			chaser.is_gambling = true
 			_itch += 0.7
-	if corner.x != _decided_m and corner.x - _m < 90.0 and corner.x - _m > 45.0:
+	if corner.x != _decided_m and corner.x - _m < 90.0 and corner.x - _m > 78.0:
 		_decided_m = corner.x
 		for i in range(2):
 			if _slips(i, corner):
@@ -409,7 +409,7 @@ func _signed(front: int, x: float) -> float:
 ## Over to one half between two metres, and home between two others
 func _lane(i: int, half: float, from_m: float, there_m: float, back_m: float, home_m: float) -> void:
 	from_m = maxf(from_m, _m)
-	there_m = maxf(there_m, from_m + 20.0)
+	there_m = maxf(there_m, from_m + 36.0)
 	back_m = maxf(back_m, there_m)
 	var right := 1.0 if half > 0.0 else 0.0
 	_owns[i] = [[from_m, 1.0], [there_m, 0.0], [back_m, 0.0], [home_m, 1.0]]
@@ -478,7 +478,7 @@ func _go_dark(i: int) -> void:
 
 func _finish_plan(ends_m: float, worked: bool, chaser: int) -> void:
 	_ends_m = ends_m
-	_itch = 0.35 if worked else 0.0           # who was passed wants it back
+	_itch = _rng.randf_range(-0.9, 0.3) + (0.35 if worked else 0.0)      # who was passed wants it back; now sooner, now later
 	_quiet_till_m = ends_m + 40.0
 	both[chaser].level *= 0.5 if worked else 1.0
 
