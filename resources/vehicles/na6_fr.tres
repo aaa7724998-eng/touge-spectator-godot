@@ -10,6 +10,7 @@ chassis_code = "NA6CE"
 body_color = Color(0.10, 0.36, 0.30, 1)
 accent_livery_color = Color(0.86, 0.80, 0.66, 1)
 silhouette_type = &"na6"
+leans_deg = 3.0
 drivetrain = 0
 mass_kg = 1000.0
 power_ps = 150.0

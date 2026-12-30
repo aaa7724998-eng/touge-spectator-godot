@@ -28,7 +28,9 @@ const SQUEEZES_MPS: float = 15.0         # faster than this the same distance is
 const SQUEEZES_TO: float = 0.58
 const STRETCHES_TO: float = 1.3          # and in the slowest hairpins it is more
 const NEEDS_M: float = 7.0               # from the middle of one car to the other in a slow bend, however good the one behind is
-const AIR_M: float = 0.6                   # between the doors of two that are beside each other
+const BUMPER_M: float = 1.0               # between the nose of the one behind and the tail in front of him in a bend, as they are drawn
+const NEED_EVERY_M: float = 4.0           # that is worked out for every so many metres of road, a moment before they come there
+const AIR_M: float = 0.72                  # between the doors of two that are beside each other
 const EASE_FROM_S: float = 0.75           # a leader without lights in the mirror takes it easier: from here on, and fully from there
 const EASE_TO_S: float = 1.35
 const EASES: float = 0.24
@@ -44,7 +46,7 @@ const CROSSES_MPS: float = 0.7            # so much faster out of the bend the o
 const SWITCHES_MPS: float = 0.9           # the leader has shut the inside but comes in too fast: so much faster out of the bend is enough to cut in behind his tail
 const SWITCH_FROM_M: float = 38.0        # a shorter bend has no room for it
 const SWITCH_S: float = 1.5              # nor one so fast that crossing over takes less than this
-const CROSSING_M: float = 5.0              # from middle to middle while the nose goes past the other one's tail
+const CROSSING_M: float = 0.6              # between the bumpers while the nose goes past the other one's tail
 const CUTS_MPS: float = 6.5               # the inside is also the shorter way round: there he may gain faster than anywhere else
 const AHEAD_AT_EXIT_M: float = 4.0        # and at the end of the bend he is past
 const DIVES_COST_MPS: float = 1.0         # who dives in on the inside comes out slower
@@ -61,6 +63,14 @@ const GETS_OUT_S: float = 1.7             # from behind him to beside his line
 const STRAIGHT_M: float = 170.0           # that much road before the next bend, once both are out of the last one, makes it a straight
 
 const HOOKS: float = 0.6                  # at so many of the hairpins with drains
+
+# with a strategist (Strategist, Calls)
+const ASKS_EVERY_M: float = 330.0         # not at every bend: a question has to be worth it
+const ASKS_WITHIN_S: float = 0.6          # the one behind is so close, or within LAUNCH_M
+const ASKS_TO_M: float = 96.0             # before the bend: by then the answer has to be there
+const THINKS_S: float = 0.7               # on the road; the picture nearly stands still (SimClock.think), so that is seven seconds
+const FOOLED: float = 0.25                # to be seen through gets on anybody's nerves: more mistakes, and only the old habits are left
+const HOPELESS_MPS: float = -2.4          # read right, but so much slower here: not even then
 
 # corners
 const CORNER: float = 0.012               # 1/m
@@ -83,10 +93,17 @@ var spent_usec: int = 0                # for the phone: how long the last tick t
 var worst_usec: int = 0
 var closest_m: float = INF             # between the two bodies, so far (tools)
 var needs_m: float = NEEDS_M
+var _needs: PackedFloat32Array = PackedFloat32Array()    # from middle to middle, every NEED_EVERY_M, 0: not worked out yet
+var _needs_front: int = -1               # who was in front then
+var _need_m: float = NEEDS_M
 var _gives: Array[float] = [0.5, 0.5]     # whose driving makes the gap: half of it each
 var log_moves: bool = false
 var tried: Dictionary = {}             # what they did, for tools: move -> [tried, worked]
 
+var strategist: Strategist = null      # somebody in front of the screen has a say in what one of the two does at a bend
+
+var _asked_m: float = -INF
+var _asked_bend: int = -1
 var _frame: int = -1
 var _rng: RandomNumberGenerator
 var _pace: PackedFloat64Array = PackedFloat64Array()
@@ -141,7 +158,10 @@ static func make(a: RaceDriver, b: RaceDriver) -> RoadDuel:
 
 static func make_driver(who: DriverProfile, spec: VehicleSpec, skill: RoadSkill, query: TrackQueryService, rng: RandomNumberGenerator) -> RaceDriver:
 	var numbers := load("res://resources/cars/%s.tres" % spec.get_numbers_id()) as CarNumbers
-	return MasterDriver.new(who, numbers, skill, query, rng) if who.is_master else RaceDriver.new(who, numbers, skill, query, rng)
+	var driver := MasterDriver.new(who, numbers, skill, query, rng) if who.is_master else RaceDriver.new(who, numbers, skill, query, rng)
+	driver.measure(CarBodyShapes.of(spec.silhouette_type))
+	driver.leans = deg_to_rad(spec.leans_deg)
+	return driver
 
 
 ## Whoever comes first in this tick of the game drives both.
@@ -270,6 +290,9 @@ func _begin() -> void:
 	_weighed_m = -1.0
 	_tow_m = -1.0
 	_tow_mps = 0.0
+	_asked_m = -INF
+	if strategist != null:
+		strategist.is_asking = false
 	closest_m = INF
 	_apart = [both[0].grid_m - middle, both[1].grid_m - middle]
 	_clear()
@@ -332,7 +355,9 @@ func step(dt: float) -> void:
 	if both[0].is_on_grid or both[1].is_on_grid:
 		_begin()
 	_now += dt
+	var was := _m
 	_m = pace_at(_now)
+	_stay_apart(_m - was)
 	_fast = lerpf(_fast, _slowest[mini(int(_now / STEP), _slowest.size() - 1)], 1.0 - exp(-dt * 1.2))
 	var finish := both[0].finish_m
 	if _times.is_empty():
@@ -347,11 +372,13 @@ func step(dt: float) -> void:
 	# critically damped: no kinks, whatever the aim does
 	var squeeze := clampf(SQUEEZES_MPS / maxf(_fast, 1.0), SQUEEZES_TO, STRETCHES_TO)
 	var to := _aim_s * squeeze
-	var needs := needs_m / maxf(_fast, 8.0)   # on the same line, not beside each other
+	_need_m = lerpf(_need_m, _get_need(), 1.0 - exp(-dt * 4.0))
+	var wide := both[0].half_m + both[1].half_m
+	var needs := _need_m / maxf(_fast, 8.0)   # on the same line, not beside each other
 	if _times.is_empty() and _tow_mps > 0.0:
 		needs = (_get_length_m() + TOW_KEEPS_M) / get_speed()
 	elif not _times.is_empty():
-		needs *= maxf(smoothstep(0.18, 0.38, absf(_aim_s)), 1.0 - smoothstep(1.85, 2.25, _beside_m))      # only who is out from behind him may draw level
+		needs *= maxf(smoothstep(0.18, 0.38, absf(_aim_s)), 1.0 - smoothstep(wide + 0.1, wide + 0.45, _beside_m))      # only who is out from behind him may draw level
 	to = signf(_aim_s) * maxf(absf(to), needs)
 	if _in_metres and not _times.is_empty():
 		var soon := get_speed() / SOFT if _to_the_metre else 0.0      # what it follows now is there that much later, when the speed is another one
@@ -361,7 +388,7 @@ func step(dt: float) -> void:
 	if wants * _gap_s < 0.0:                  # drawing up to somebody: at a speed that can be believed
 		var most := (CUTS_MPS if _to_the_metre else CLOSES_MPS) / (get_speed() * SOFT)
 		wants = clampf(wants, -most, most)
-	elif _beside_m > 1.85 and get_gap_m() < 7.0 and not _times.is_empty():      # nor does anybody shoot away from beside him
+	elif _beside_m > wide + 0.1 and get_gap_m() < 7.0 and not _times.is_empty():      # nor does anybody shoot away from beside him
 		var most := OPENS_MPS / (get_speed() * SOFT)
 		wants = clampf(wants, -most, most)
 	_closes += (SOFT * SOFT * 4.0 * wants - 4.0 * SOFT * _closes) * dt
@@ -417,6 +444,23 @@ func step(dt: float) -> void:
 	_shies_m += _shies * dt
 
 
+## Still beside each other when both should go back to their own lines (he had further to come than usual): then they stay where they are until one is past
+func _stay_apart(moved: float) -> void:
+	if _owns[0].size() < 2 or _owns[1].size() < 2 or get_gap_m() > _get_length_m() + 0.3:
+		return
+	var home := minf(float(_owns[0][-2][0]), float(_owns[1][-2][0]))
+	if _m < home or _m - moved > home + 0.01 or float(_owns[0][-1][1]) != 1.0 or float(_owns[1][-1][1]) != 1.0:
+		return
+	for i in range(2):
+		for list: Array in [_owns[i], _rights[i]]:
+			for k: int in [-2, -1]:
+				list[k][0] = float(list[k][0]) + moved
+	for word in _words:
+		word[0] = float(word[0]) + moved
+	_ends_m += moved
+	_quiet_till_m += moved
+
+
 ## Between the two lines when they are beside each other: a car's width, more the further they are sideways, more again if one is further round than the other
 func _get_apart(places: Array[float], way: float) -> float:
 	var angles: Array[float] = [0.0, 0.0]
@@ -426,10 +470,10 @@ func _get_apart(places: Array[float], way: float) -> float:
 	for off: float in [-9.0, -4.5, 0.0, 4.5, 9.0]:
 		bend += both[0].curve_at((places[0] + places[1]) / 2.0 + off) / 5.0
 	var turned := angles[0] - angles[1] + bend * clampf(places[0] - places[1], -6.0, 6.0)      # the road turns between them as well
-	var wide := both[0].car.half_width + both[1].car.half_width
+	var wide := both[0].half_m + both[1].half_m
 	var bodies := wide / cos((angles[0] + angles[1]) / 2.0) + _get_length_m() / 2.0 * (sqrt(turned * turned + 0.004) - 0.03)
-	var slides := smoothstep(0.0, 0.3, maxf(absf(angles[0]), absf(angles[1])))
-	bodies += _shies_m + 0.8 * slides * smoothstep(0.5, 4.0, absf(places[0] - places[1]))      # nose beside door, both turning in: that needs some more
+	var slides := smoothstep(-0.05, 0.42, maxf(absf(angles[0]), absf(angles[1])))
+	bodies += _shies_m + 0.9 * slides * smoothstep(0.5, 4.0, absf(places[0] - places[1]))      # nose beside door, both turning in: that needs some more
 	return AIR_M + bodies + (both[0].pivots_m * sin(angles[0]) - both[1].pivots_m * sin(angles[1])) * way
 
 
@@ -507,13 +551,100 @@ func _think(dt: float) -> void:
 			return
 	if left < 130.0:
 		return
+	if strategist != null and strategist.is_asking:
+		if _m > strategist.till_m:
+			answer(-1)
+		return
 	_press(behind)
+	var about := _find_question(next) if strategist != null and _tow_mps <= 0.0 else -1
+	if about >= 0:
+		_ask(front, behind, about)
+		return
 	if (corner.x - _m > STRAIGHT_M and _is_straight()) or _tow_mps > 0.0:
 		_think_of_the_straight(front, behind, corner)
-	elif corner.x != _weighed_m and corner.x - _m < 125.0 and corner.x - _m > 96.0 and _m > _quiet_till_m:
+	elif strategist == null and corner.x != _weighed_m and corner.x - _m < 125.0 and corner.x - _m > 96.0 and _m > _quiet_till_m:
 		_weighed_m = corner.x
 		if get_gap_m() < LAUNCH_M:
 			_think_of_the_bend(front, behind, next)
+
+
+## The bend to ask about now, or -1. Not always the next one: where bend follows bend they are already in one when the question comes
+func _find_question(next: int) -> int:
+	if next < 0 or _m < _quiet_till_m or _m < _asked_m + ASKS_EVERY_M or get_gap_m() > maxf(LAUNCH_M, get_speed() * ASKS_WITHIN_S):
+		return -1
+	var from := _m + ASKS_TO_M + THINKS_S * get_speed()
+	for i in range(next, _corners.size()):
+		var one := _corners[i]
+		if one.x > from + 45.0:
+			return -1
+		if one.x > from:
+			return i if one.y + 110.0 < both[0].finish_m and (i == 0 or one.x - _corners[i - 1].y > 10.0) else -1
+	return -1
+
+
+func _ask(front: int, behind: int, next: int) -> void:
+	var bend := _corners[next]
+	_asked_m = _m
+	_asked_bend = next
+	var attacks := strategist.car == behind
+	var way := 1.0 if attacks else -1.0
+	var rival := both[1 - strategist.car]
+	var theirs := Calls.choose(rival.who, not attacks, rival.level, strategist.heard[strategist.car][attacks], _rng)
+	strategist.ask(attacks, theirs, bend, _worth(both[behind], both[front], bend.x - 80.0, bend.y + 60.0) * way, _m, bend.x - ASKS_TO_M)
+
+
+## The call of the strategist (Calls), or -1: the driver decides alone
+func answer(call: int) -> void:
+	if strategist == null or not strategist.is_asking:
+		return
+	var car := strategist.car
+	var attacks := strategist.attacks
+	var theirs := strategist.theirs
+	var alone := call < 0
+	if alone:
+		call = Calls.choose(both[car].who, attacks, both[car].level, strategist.heard[1 - car][not attacks], _rng)
+	strategist.settle(call, alone)
+	_play_out(call if attacks else theirs, theirs if attacks else call, _asked_bend)
+
+
+## Two calls meet: the scene that comes of it. Read right, it works unless he is hopelessly slower here; read wrong, never; else the sum decides as always
+func _play_out(attack: int, defence: int, next: int) -> void:
+	var front := _leader()
+	var behind := 1 - front
+	var one := _corners[next]
+	var verdict := Calls.judge(attack, defence)
+	var works := verdict >= 0 and _edge(front, behind, one.x - 80.0, one.y + 60.0) > (HOPELESS_MPS if verdict > 0 else PASSES_MPS)
+	if verdict != 0:
+		var fooled := both[front if verdict > 0 else behind]
+		fooled.level = minf(fooled.level + FOOLED, 1.0)
+	var free := one.y - one.x > SWITCH_FROM_M and _cuts_over(one) >= _speed_at(one.x) * SWITCH_S and (next + 1 >= _corners.size() or _corners[next + 1].x - one.y > 14.0)
+	match attack:
+		Calls.Attack.INSIDE:
+			if verdict < 0:
+				_feint(front, behind, one)
+			elif not works and defence == Calls.Defence.LATE and free and _is_past_in_time(one):
+				_cross(front, behind, one)
+			else:
+				_inside(front, behind, one, works)
+		Calls.Attack.CUT:
+			if not works:
+				_finds_no_gap(front, behind, one)
+			elif free:
+				_switch(front, behind, one)
+			else:                             # too short a bend to change sides in it: the other one runs wide, and he goes through
+				_inside(front, behind, one, true)
+				_words.insert(1, [one.x - 18.0, front, &"understeer", "MOVE_UNDERSTEER", NAN])
+		Calls.Attack.OUTSIDE:
+			var two := _corners[next + 1] if next + 1 < _corners.size() else Vector3(INF, INF, 0.0)
+			if two.z != -one.z or two.x - one.y > 170.0 or two.y + 125.0 > both[0].finish_m:
+				two = Vector3(one.y + 26.0, one.y + 60.0, -one.z)      # no bend the other way: he has to be past on the way out
+			_outside(front, behind, one, two, works)
+	if works and absf(_aim_s) > 0.7 and not _in_metres:        # further back than usual: he closes up on the way to the bend already
+		var soon := maxf(one.x - 62.0, _m + 34.0)
+		if soon < float(_times[1][0]) - 10.0:
+			_times.insert(1, [soon, _signed(front, 0.55)])
+	if verdict < 0:                           # and it costs him some metres
+		_times[-1][1] = _signed(front, both[behind].follows_s + 0.25)
 
 
 ## The next corner that begins after s
@@ -582,12 +713,17 @@ func _note(id: StringName, worked: bool) -> void:
 func _edge(front: int, behind: int, from_m: float, to_m: float) -> float:
 	var a := both[behind]
 	var b := both[front]
-	var far := to_m - from_m
-	var edge := (far / maxf(a.get_time_between(from_m, to_m), 0.1) - far / maxf(b.get_time_between(from_m, to_m), 0.1)) * WORTH
-	edge = clampf(edge * 0.6, -1.6, 1.6)      # the better car is not past at every bend
+	var edge := _worth(a, b, from_m, to_m)
 	edge += _rng.randfn(0.0, lerpf(1.9, 0.9, a.who.focus)) - _rng.randfn(0.0, lerpf(1.9, 0.9, b.who.focus))
 	edge += 1.0 * (b.level - a.level) + 1.0 * (a.who.overtaking_appetite - 0.75) - 1.6 * (b.who.defensive_block_affinity - 0.6)
 	return edge + (1.2 if a.is_gambling else 0.0) + (0.8 if a.is_dark else 0.0)
+
+
+## The part of it that can be known beforehand
+static func _worth(a: RaceDriver, b: RaceDriver, from_m: float, to_m: float) -> float:
+	var far := to_m - from_m
+	var edge := (far / maxf(a.get_time_between(from_m, to_m), 0.1) - far / maxf(b.get_time_between(from_m, to_m), 0.1)) * WORTH
+	return clampf(edge * 0.6, -1.6, 1.6)      # the better car is not past at every bend
 
 
 ## He does not want past yet: he sits there and waits until the other one breaks
@@ -648,7 +784,7 @@ func _think_of_the_bend(front: int, behind: int, next: int) -> void:
 		if enters > PASSES_MPS:
 			var knows := both[front].who.own_moves.has(&"cross")
 			var leaves := _edge(behind, front, middle, one.y + 90.0) + DIVES_COST_MPS       # the other way round: the one who was passed
-			if free and leaves > (CROSSES_MPS - 1.5 if knows else CROSSES_MPS + 1.0):
+			if free and _is_past_in_time(one) and leaves > (CROSSES_MPS - 1.5 if knows else CROSSES_MPS + 1.0):
 				_cross(front, behind, one)
 			else:
 				_inside(front, behind, one, true)
@@ -717,7 +853,7 @@ func get_gap_m() -> float:
 
 ## From the middle of one car to the middle of the other when the bumpers meet
 func _get_length_m() -> float:
-	return (both[0].car.nose_m + both[0].car.tail_m + both[1].car.nose_m + both[1].car.tail_m) / 2.0
+	return (both[0].front_m + both[0].back_m + both[1].front_m + both[1].back_m) / 2.0
 
 
 ## Lights off for a pass nobody sees coming
@@ -749,6 +885,16 @@ func _feint(front: int, behind: int, corner: Vector3) -> void:
 	_finish_plan(corner.y + 50.0, false, behind)
 
 
+## He waits on the outside for the other one to run wide, and the other one does not
+func _finds_no_gap(front: int, behind: int, corner: Vector3) -> void:
+	var a := corner.x
+	_note(&"no_gap", false)
+	_times = [[_m, _aim_s], [a, _signed(front, both[behind].follows_s)], [corner.y + 40.0, _signed(front, both[behind].follows_s + 0.04)]]
+	_lane(behind, -corner.z, a - 78.0, a - 44.0, a - 30.0, a + 6.0)
+	_words = [[a - 60.0, behind, &"", "", -corner.z], [a + 4.0, behind, &"commit", "MOVE_NO_GAP", 0.0]]
+	_finish_plan(corner.y + 50.0, false, behind)
+
+
 ## Beside him on the outside of one bend: that is the inside of the next one
 func _outside(front: int, behind: int, one: Vector3, two: Vector3, works: bool, id: StringName = &"outside") -> void:
 	var x := absf(_aim_s)
@@ -759,7 +905,7 @@ func _outside(front: int, behind: int, one: Vector3, two: Vector3, works: bool, 
 	if works:
 		_times.append_array([[between, _signed(front, 0.02)], [two.x, _signed(front, -0.02)], [two.y + 35.0, _signed(front, -0.40)], [two.y + 120.0, _signed(front, -0.62)]])
 	else:
-		_times.append_array([[between, _signed(front, 0.06)], [two.x + 4.0, _signed(front, 0.12)], [two.y + 60.0, _signed(front, both[behind].follows_s + 0.06)]])
+		_times.append_array([[between, _signed(front, 0.10)], [maxf(two.x, between + 6.0), _signed(front, 0.24)], [two.y + 60.0, _signed(front, both[behind].follows_s + 0.06)]])
 	var home := two.y + (28.0 if works else 40.0)
 	_lane(behind, -one.z, one.x - 80.0, one.x - 40.0, home, home + 60.0)
 	_lane(front, one.z, one.x - 70.0, one.x - 14.0, home + 14.0, home + 70.0)
@@ -841,6 +987,11 @@ func _cross(front: int, behind: int, corner: Vector3) -> void:
 	_finish_plan(_ends_m, false, behind)
 
 
+## For a dive that is answered he has to be past, all of him, before they turn in
+func _is_past_in_time(corner: Vector3) -> bool:
+	return ((corner.x - 4.0 - _m) / get_speed() - 0.5) * CUTS_MPS * 0.9 > get_gap_m() + 7.0
+
+
 ## Over how many metres they change sides
 func _cuts_over(corner: Vector3) -> float:
 	var far := corner.y - corner.x
@@ -854,7 +1005,7 @@ func _cuts_in(wide: int, under: int, corner: Vector3, stands: float) -> void:
 	var over := _cuts_over(corner)
 	var from := corner.x - 4.0
 	var out := corner.y
-	_times.append_array([[from, (CROSSING_M + 0.3) * way], [from + over * 0.8, CROSSING_M * way], [out, -AHEAD_AT_EXIT_M * way], [out + 45.0, -9.0 * way], [out + 130.0, -13.0 * way]])
+	_times.append_array([[from, (_get_length_m() + CROSSING_M + 0.3) * way], [from + over * 0.8, (_get_length_m() + CROSSING_M) * way], [out, -AHEAD_AT_EXIT_M * way], [out + 45.0, -9.0 * way], [out + 130.0, -13.0 * way]])
 	var inner := 1.0 if corner.z > 0.0 else 0.0
 	var begins := maxf(minf(corner.x - 78.0, stands - 36.0), _m)
 	stands = maxf(stands, begins + 34.0)
@@ -904,19 +1055,52 @@ func _straight(front: int, behind: int, corner: Vector3, mps: float, works: bool
 	_finish_plan(maxf(goes + 10.0, float(_times[-1][0])), works, behind)
 
 
-## Metres between the two bodies, seen from above; below 0 they would touch
+## How far apart they have to be on the same line around here: the tail in front is out, the inside is the shorter way, so in a hairpin it is more
+func _get_need() -> float:
+	var front := _leader()
+	if front != _needs_front or _needs.is_empty():
+		_needs_front = front
+		_needs.resize(int(both[0].road.length_m / NEED_EVERY_M) + 1)
+		_needs.fill(0.0)
+	var from := maxi(int((_m - 5.0) / NEED_EVERY_M), 0)
+	var to := mini(int((_m + get_speed() + 5.0) / NEED_EVERY_M) + 1, _needs.size() - 1)
+	var most := needs_m
+	for i in range(from, to):
+		if _needs[i] == 0.0:
+			_needs[i] = _reckon_need(i * NEED_EVERY_M, both[front], both[1 - front])
+		most = maxf(most, _needs[i])
+	return most
+
+
+func _reckon_need(s: float, leader: RaceDriver, chaser: RaceDriver) -> float:
+	var gap := _get_length_m() + BUMPER_M
+	if absf(leader.curve_at(s)) < CORNER and absf(leader.curve_at(s + 8.0)) < CORNER and absf(leader.curve_at(s - 8.0)) < CORNER:
+		return gap
+	for _try in range(6):
+		var room := _measure(leader, leader.pose_at(s + gap / 2.0), chaser, chaser.pose_at(s - gap / 2.0))
+		if room > BUMPER_M - 0.05:
+			break
+		gap += BUMPER_M - room
+	return minf(gap, 11.0)
+
+
+## Metres between the two bodies as they are drawn, seen from above; below 0 they would touch
 func get_room() -> float:
 	if absf(both[0].at_m - both[1].at_m) > 9.0:
 		return INF
+	var a := both[0].car.z
+	var b := both[1].car.z
+	return _measure(both[0], Vector3(a[RealCar.X], a[RealCar.Y], a[RealCar.HEADING]), both[1], Vector3(b[RealCar.X], b[RealCar.Y], b[RealCar.HEADING]))
+
+
+static func _measure(one: RaceDriver, a: Vector3, two: RaceDriver, b: Vector3) -> float:
+	var nose_a := Vector2.from_angle(a.z)
+	var nose_b := Vector2.from_angle(b.z)
+	var long_a := (one.front_m + one.back_m) / 2.0
+	var long_b := (two.front_m + two.back_m) / 2.0
+	var between := Vector2(b.x - a.x, b.y - a.y) + nose_b * (two.front_m - long_b) - nose_a * (one.front_m - long_a)
 	var best := -INF
-	var a := both[0].car
-	var b := both[1].car
-	var between := Vector2(b.z[RealCar.X] - a.z[RealCar.X], b.z[RealCar.Y] - a.z[RealCar.Y])
-	for heading: float in [a.z[RealCar.HEADING], a.z[RealCar.HEADING] + PI / 2.0, b.z[RealCar.HEADING], b.z[RealCar.HEADING] + PI / 2.0]:
-		var axis := Vector2.from_angle(heading)
-		var room := absf(between.dot(axis))
-		for car: RealCar in [a, b]:
-			var nose := Vector2.from_angle(car.z[RealCar.HEADING])
-			room -= absf(nose.dot(axis)) * (car.nose_m + car.tail_m) / 2.0 + absf(nose.orthogonal().dot(axis)) * car.half_width
-		best = maxf(best, room)
+	for axis: Vector2 in [nose_a, nose_a.orthogonal(), nose_b, nose_b.orthogonal()]:
+		best = maxf(best, absf(between.dot(axis)) - absf(nose_a.dot(axis)) * long_a - absf(nose_a.orthogonal().dot(axis)) * one.half_m
+			- absf(nose_b.dot(axis)) * long_b - absf(nose_b.orthogonal().dot(axis)) * two.half_m)
 	return best

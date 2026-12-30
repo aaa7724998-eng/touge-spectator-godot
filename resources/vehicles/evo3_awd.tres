@@ -10,6 +10,7 @@ chassis_code = "CE9A"
 body_color = Color(0.07, 0.07, 0.09, 1)
 accent_livery_color = Color(0.75, 0.1, 0.12, 1)
 silhouette_type = &"evo3"
+leans_deg = 2.6
 drivetrain = 2
 mass_kg = 1320.0
 power_ps = 300.0

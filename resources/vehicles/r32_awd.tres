@@ -10,6 +10,7 @@ chassis_code = "BNR32"
 body_color = Color(0.115, 0.122, 0.150, 1)
 accent_livery_color = Color(0.55, 0.57, 0.62, 1)
 silhouette_type = &"r32"
+leans_deg = 2.4
 drivetrain = 2
 mass_kg = 1490.0
 power_ps = 367.0

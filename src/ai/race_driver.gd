@@ -24,9 +24,9 @@ const PIVOT_M: float = 0.6                # the nose stays on the line, the tail
 const HANDS: float = 0.35                 # so much of the angle the front wheels turn against it: near straight ahead, gas steers
 const SMOKES_FROM: float = 1.15           # of `rub`: a tail that is out is always seen to smoke
 const WALL_M: float = 0.15                # so close the body gets to the barrier
-const LEANS: float = 0.075                # rad per g
-const NODS: float = 0.050
-const SPRING: float = 11.0                # rad/s of the body on its springs
+const NODS: float = 0.65                  # of what it leans
+const SPRING: float = 11.0                # rad/s of the body on its springs, for a car that leans SOFT_DEG; less is stiffer
+const SOFT_DEG: float = 3.0
 const DAMPS: float = 0.45
 const WEARS: float = 3.5e-4               # of a tire for every metre, by how hard it works
 
@@ -45,6 +45,10 @@ var skill: RoadSkill
 var other: RaceDriver = null
 var pivots_m: float = PIVOT_M
 var damps: float = DAMPS
+var front_m: float = 2.1                  # the body as it is drawn, from the middle of the car: nose,
+var back_m: float = 2.2                   # tail with the pipes,
+var half_m: float = 0.87                  # and side
+var leans: float = deg_to_rad(2.6)        # rad per g (VehicleSpec.leans_deg)
 var links: PackedFloat64Array = PackedFloat64Array()     # where one slide flows into the next
 var follows_s: float = FOLLOWS_FAR_S       # as close behind somebody as he dares to drive
 var level: float = 0.0               # nerves: 0 calm, 1 too much
@@ -350,6 +354,22 @@ func show_at(s: float, lane: float, calm: float, delta: float) -> void:
 	launched = true
 
 
+## The body as it is drawn: how far it goes from the middle
+func measure(shape: Dictionary) -> void:
+	front_m = float(shape["length"]) / 2.0 + 0.03
+	back_m = float(shape["length"]) / 2.0 + 0.11
+	half_m = float(shape["width"]) / 2.0 + 0.03
+
+
+## Where the middle of the car would be, and which way it would point, on their own line: x, y, heading
+func pose_at(s: float) -> Vector3:
+	var angle := angle_at(s)
+	var lane := lane_at(s, 1.0, 0.0)
+	var at := road.point_at(s, lane - pivots_m * sin(angle))
+	var path := atan2((lane_at(s + 1.0, 1.0, 0.0) - lane_at(s - 1.0, 1.0, 0.0)) / 2.0, maxf(1.0 - curve_at(s) * lane, 0.3))
+	return Vector3(at.x, at.y, road.heading_at(s) + path + angle)
+
+
 ## Pedals, wheels, rubber and the weight of the body
 func _move_body(gains: float, angle: float, delta: float) -> void:
 	var z := car.z
@@ -365,8 +385,8 @@ func _move_body(gains: float, angle: float, delta: float) -> void:
 	z[RealCar.STEER] = lerpf(z[RealCar.STEER], clampf(bend * car.wheelbase_m * 1.25 - angle * HANDS, -0.55, 0.55), soft)
 	z[RealCar.G_AHEAD] = lerpf(z[RealCar.G_AHEAD], gains / RealCar.G, soft)
 	z[RealCar.G_SIDE] = lerpf(z[RealCar.G_SIDE], _speed * _speed * bend / RealCar.G, soft)
-	_swing(RealCar.NOSE, -z[RealCar.G_AHEAD] * NODS, delta)
-	_swing(RealCar.LEAN, clampf(z[RealCar.G_SIDE], -1.3, 1.3) * LEANS, delta)
+	_swing(RealCar.NOSE, -z[RealCar.G_AHEAD] * leans * NODS, delta)
+	_swing(RealCar.LEAN, clampf(z[RealCar.G_SIDE], -1.3, 1.3) * leans, delta)
 	for i in range(4):
 		var is_rear := i >= 2
 		car.rub[i] = clampf(0.35 + absf(z[RealCar.G_SIDE]) * 0.3 + slides * (1.45 if is_rear else 0.75), 0.0, 2.4)
@@ -378,7 +398,8 @@ func _move_body(gains: float, angle: float, delta: float) -> void:
 
 func _swing(what: int, to: float, delta: float) -> void:
 	var speed := what + 1
-	car.z[speed] += (SPRING * SPRING * (to - car.z[what]) - 2.0 * damps * SPRING * car.z[speed]) * delta
+	var spring := SPRING * sqrt(deg_to_rad(SOFT_DEG) / leans)
+	car.z[speed] += (spring * spring * (to - car.z[what]) - 2.0 * damps * spring * car.z[speed]) * delta
 	car.z[what] += car.z[speed] * delta
 
 

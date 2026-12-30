@@ -10,6 +10,7 @@ chassis_code = "AE86"
 body_color = Color(0.95, 0.96, 0.97, 1)
 accent_livery_color = Color(0.08, 0.09, 0.12, 1)
 silhouette_type = &"ae86"
+leans_deg = 2.9
 drivetrain = 0
 mass_kg = 1010.0
 power_ps = 152.0

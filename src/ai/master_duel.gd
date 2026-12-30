@@ -113,6 +113,11 @@ func _begin() -> void:
 	_place = -1
 
 
+## His one pass is worked out to the end: nothing to wait for
+func _stay_apart(_moved: float) -> void:
+	pass
+
+
 ## After you
 func _who_launches(_better: float) -> int:
 	return 1 - _boss

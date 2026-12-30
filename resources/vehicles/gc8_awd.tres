@@ -10,6 +10,7 @@ chassis_code = "GC8"
 body_color = Color(0.88, 0.91, 0.94, 1)
 accent_livery_color = Color(0.16, 0.30, 0.62, 1)
 silhouette_type = &"gc8"
+leans_deg = 2.7
 drivetrain = 2
 mass_kg = 1310.0
 power_ps = 314.0

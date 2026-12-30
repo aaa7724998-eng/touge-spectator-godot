@@ -2,6 +2,7 @@ extends Node
 
 ## Races without stage, rules or pictures, as fast as the computer can: the drivers of the game (RaceDriver, RoadDuel) and nothing else.
 ## godot --headless --path . res://tools/match_lab.tscn -- --track=irohazaka_dh [--a=fujiwara --b=nakazato] [--seeds=2] [--from=1] [--part=0/4] [--log] [--sample=14: that many pairs] [--boss: Bunta against everybody] [--solo: who is how fast alone] [--start=2: side by side]
+## [--advises=random|book|same|knows|alone: a strategist for the first car. Calls any, what beats the habits of the other one, always the first, what beats their call, nothing]
 ## One line a race: MATCH road front behind seed winner gap passes, seconds within 14 m, seconds side by side, room left between the two (m),
 ## hardest change of turning (rad/s2), how far a body got over the edge (cm), seconds, us per tick, metres behind while following (front, behind; 0: never did), moves tried/worked
 
@@ -81,10 +82,36 @@ func _solo(road: String, skill: RoadSkill) -> void:
 	print("SOLO %s %s" % [road, "  ".join(times.map(func(t: Array) -> String: return "%s %.1f" % [t[1], t[0]]))])
 
 
+func _advise(duel: RoadDuel, how: String, rival: DriverProfile, seed_value: int) -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = seed_value * 7 + 3
+	var he := Strategist.new(0)
+	duel.strategist = he
+	he.asked.connect(func() -> void:
+		var call := -1
+		match how:
+			"random": call = dice.randi_range(0, 2)
+			"same": call = 0
+			"knows": call = Calls.get_answer_to(he.theirs, not he.attacks)
+			"book":
+				var habit := Calls.get_habit(rival, not he.attacks)
+				call = Calls.get_answer_to(Array(habit).find(Array(habit).max()), not he.attacks)
+		if call >= 0:
+			duel.answer(call)
+	)
+	he.answered.connect(func() -> void:
+		if _args.has("log"):
+			print("  CALL %.0f m: %s %s against %s: %d" % [duel._m, Calls.get_key(he.last["mine"], he.attacks), "attacks" if he.attacks else "defends", Calls.get_key(he.last["theirs"], not he.attacks), he.last["verdict"]])
+		duel.tried[&"asked"] = [he.calls, he.right]
+	)
+
+
 func _duel(road: String, a: DriverProfile, b: DriverProfile, skill: RoadSkill, seed_value: int) -> void:
 	var both: Array[RaceDriver] = [_make(a, skill, seed_value * 31 + 1), _make(b, skill, seed_value * 31 + 2)]
 	var duel := RoadDuel.make(both[0], both[1])
 	duel.log_moves = _args.has("log")
+	if _args.has("advises"):
+		_advise(duel, String(_args["advises"]), b, seed_value)
 	var abreast := String(_args.get("start", "0")) == "2"
 	both[0].line_up(0.0 if abreast else float(_args["ahead"]), -1 if abreast else 0)
 	both[1].line_up(0.0, 1 if abreast else 0)

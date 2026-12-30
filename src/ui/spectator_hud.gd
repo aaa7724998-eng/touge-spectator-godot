@@ -54,6 +54,8 @@ var _drain: DrainPanel
 var _page: MangaMoment
 var _page_leader: int = -1                 # whose strip comes after the drawn page
 var _talk: RaceTalk
+var _calls: CallPanel
+var _strategist: Strategist
 var _lbl_song: Label
 var _song_s: float = 0.0
 var _top_panel: MangaPanel
@@ -99,6 +101,11 @@ func bind_race(
 	_drain.reset()
 	_page.reset()
 	_page_leader = -1
+	_calls.reset()
+	_strategist = va.duel.strategist if va.duel != null else null
+	if _strategist != null:
+		_strategist.asked.connect(func() -> void: _calls.ask(_strategist, vehicle_a.duel.both[1 - _strategist.car]))
+		_strategist.answered.connect(_on_calls_made)
 	_talk.begin_race(va.driver_profile, vb.driver_profile)
 	_end_spurt()
 	(_card_a["face"] as DriverPortrait).show_driver(va.driver_profile)
@@ -115,6 +122,8 @@ func _input(event: InputEvent) -> void:
 func set_hud_active(active: bool) -> void:
 	_touched_s = 0.0
 	visible = active
+	if not active:
+		SimClock.think(false)
 	if _rivalry_modal != null:
 		_rivalry_modal.visible = false
 		_rivalry_modal.accepting = active
@@ -239,6 +248,15 @@ func _build_hud() -> void:
 	_drain.offset_top = 6.0
 	_drain.offset_bottom = 426.0
 
+	var above := Control.new()             # over the cards, inside the safe area like them
+	above.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_safe_area.add_child(above)
+	_calls = CallPanel.new()
+	above.add_child(_calls)
+	_calls.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_calls.offset_top = -CallPanel.TALL_PX
+	_calls.called.connect(func(call: int) -> void: vehicle_a.duel.answer(call))
+
 	_page = MangaMoment.new()
 	add_child(_page)
 	move_child(_page, 0)
@@ -360,6 +378,20 @@ func _build_hud() -> void:
 	TougeUIStyle.style_slab_button(btn_hub, false, 108, 28)
 	btn_hub.pressed.connect(func(): back_to_hub_pressed.emit())
 	util_row.add_child(btn_hub)
+
+
+func _on_calls_made() -> void:
+	var us := vehicle_a if _strategist.car == 0 else vehicle_b
+	var him := vehicle_b if _strategist.car == 0 else vehicle_a
+	WorldSim.note_call(him.driver_profile.driver_id, not _strategist.attacks, int(_strategist.last["theirs"]))
+	_calls.show_calls(_strategist, us.driver_profile, him.driver_profile)
+
+
+func _show_calls(real_dt: float) -> void:
+	var asks := _strategist != null and _strategist.is_asking and rule_controller.state == RaceRuleController.State.RACING
+	SimClock.think(asks)
+	if _strategist != null:
+		_calls.advance(real_dt, _strategist, vehicle_a.duel._m)
 
 
 func _build_driver_telemetry_card(slot: int, accent: Color) -> Dictionary:
@@ -566,6 +598,7 @@ func _process(delta: float) -> void:
 		var role := role_a if slot == 0 else role_b
 		TougeUIStyle.get_tag_label(_role_tags[slot]).text = LocaleManager.tr_key(role)
 		(_role_tags[slot].get_theme_stylebox("panel") as StyleBoxFlat).bg_color = driver.get_page_color()
+	_show_calls(real_dt)
 	_show_page(real_dt)
 	_show_spurt(real_dt)
 	_show_talk(real_dt, snap)

@@ -215,7 +215,16 @@ func show_results(da: DriverProfile, db: DriverProfile, stats: Dictionary) -> vo
 
 	for ch in _highlights_box.get_children():
 		ch.queue_free()
+	var said: Dictionary = stats.get("advice", {})
+	if not said.is_empty():
+		var ours: DriverProfile = said["driver"]
+		var had := WorldSim.get_advice(ours.driver_id)
+		for text: String in [LocaleManager.tr_key("POST_ADVICE_FMT") % [int(said["calls"]), int(said["right"]), int(said["wrong"])],
+				LocaleManager.tr_key("POST_ADVICE_ALL_FMT") % [LocaleManager.tr_key(ours.name_key), int(had[0]), int(had[1]), int(had[3]) * 100 / maxi(int(had[2]), 1)]]:
+			_highlights_box.add_child(TougeUIStyle.make_label("★ " + text, 32, TougeUIStyle.YELLOW, true))
 	var hls: Array = stats.get("highlights", [])
+	if not said.is_empty():
+		hls = hls.slice(0, 3)
 	if hls.is_empty():
 		_highlights_box.add_child(TougeUIStyle.make_label(LocaleManager.tr_key("POST_NO_HIGHLIGHTS"), 30, TougeUIStyle.TEXT_SECONDARY, false))
 	else:

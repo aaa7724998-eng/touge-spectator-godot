@@ -7,10 +7,14 @@ extends Node
 ##   --drive: the test drive of the new car, from the hub's button on. --mode=2 one camera (BroadcastDirector.CameraMode).
 ##     --way=1: the way to drive (RaceStage.TEST_DRIVES). --notes=irohazaka_dh_ae86_drift: other notes than the buttons'.
 ##   --cut_in: shows the panel for a pass at once, passed or not (to look at the panel).
+##   --advise=fujiwara --says=right|wrong: with a strategist, who answers after two and a half seconds, and always reads the other one right, or wrong.
 ## Run with --fixed-fps 30.
 
 var _args: Dictionary = {}
 var _frame: int = 0
+var _filming: bool = false
+var _duel: RoadDuel = null
+var _asked_at: int = 0
 
 
 func _ready() -> void:
@@ -26,6 +30,8 @@ func _ready() -> void:
 	var rules := WorldSim.get_rules_for(WorldSim.get_track_by_id(StringName(_args.get("track", "akina"))))
 	var rule := rules[int(_args.get("rule", "0")) % rules.size()]
 	WorldSim.auto_challenges_enabled = false
+	WorldSim.persistence_enabled = false
+	WorldSim.advised_id = StringName(_args.get("advise", ""))
 	if _args.has("screens"):
 		await _film(2.5)
 		stage.game_flow.open_vs_cutin(a, b, rule, "RIVALRY_REASON_REVENGE")
@@ -55,6 +61,9 @@ func _ready() -> void:
 		if _args.has("log"):
 			EventBus.maneuver_triggered.connect(func(slot: int, id: StringName, _key: String) -> void:
 				print("LOG told %d %s at %d, gap %.1f" % [slot, id, stage.vehicle_a.track_progress_m, stage.vehicle_a.track_progress_m - stage.vehicle_b.track_progress_m]))
+		if _args.has("advise"):
+			_duel = stage.vehicle_a.duel
+			_duel.strategist.asked.connect(_on_asked)
 		get_viewport().disable_3d = true
 		stage.hud.visible = false
 		var from := float(_args.get("from", "0"))
@@ -65,6 +74,7 @@ func _ready() -> void:
 			elif Engine.get_process_frames() % 300 == 0:
 				print("SHOWREEL at %.0f m, state %d, %d s" % [stage.vehicle_a.track_progress_m, stage.rule_controller.state, Time.get_ticks_msec() / 1000])
 		get_viewport().disable_3d = false
+		_filming = true
 		stage.hud.visible = true
 		for _i in range(4):
 			await get_tree().process_frame
@@ -75,9 +85,24 @@ func _ready() -> void:
 	get_tree().quit()
 
 
+func _on_asked() -> void:
+	_asked_at = _frame
+	print("ASKED at %.0f m, %s" % [_duel._m, "attack" if _duel.strategist.attacks else "defend"])
+	if not _filming:
+		_reply()
+
+
+func _reply() -> void:
+	var he := _duel.strategist
+	var call := Calls.get_answer_to(he.theirs, not he.attacks)
+	_duel.answer(call if _args.get("says", "right") == "right" else ((call + 2) % 3 if he.attacks else (call + 1) % 3))
+
+
 func _film(seconds: float) -> void:
 	for _i in range(int(seconds * 30.0)):
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg("%s/%05d.jpg" % [_args["out"], _frame], 0.92)
 		_frame += 1
+		if _duel != null and _duel.strategist.is_asking and _frame - _asked_at > 75:
+			_reply()
 		await get_tree().process_frame

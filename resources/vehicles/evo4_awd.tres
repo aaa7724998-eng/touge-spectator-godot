@@ -10,6 +10,7 @@ chassis_code = "CN9A"
 body_color = Color(0.92, 0.93, 0.95, 1)
 accent_livery_color = Color(0.8, 0.12, 0.12, 1)
 silhouette_type = &"evo4"
+leans_deg = 2.4
 drivetrain = 2
 mass_kg = 1370.0
 power_ps = 325.0

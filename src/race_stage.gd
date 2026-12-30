@@ -251,6 +251,8 @@ func start_race(
 	vehicle_b.setup(1, driver_b, spec_b, track_query)
 
 	vehicle_a.race_really(vehicle_b, get_skill(WorldSim.track_data.track_id, rule.direction), seed_value)
+	if WorldSim.advised_id in [driver_a.driver_id, driver_b.driver_id] and not (driver_a.is_master or driver_b.is_master):      # nobody reads the master
+		vehicle_a.duel.strategist = Strategist.new(0 if WorldSim.advised_id == driver_a.driver_id else 1)
 
 	var all_smoke: Array[GPUParticles3D] = []
 	all_smoke.append_array(vehicle_a.get_smoke_particles())
@@ -333,12 +335,18 @@ func _process(_delta: float) -> void:
 			game_flow.enter_live_spectate()
 
 
-func _on_race_finished(_winner_slot: int, _winner_name_key: String, _reason_key: String) -> void:
+func _on_race_finished(winner_slot: int, _winner_name_key: String, _reason_key: String) -> void:
 	if game_flow != null and (game_flow.state == GameFlowController.FlowState.LIVE_SPECTATE or game_flow.state == GameFlowController.FlowState.GRID_INTRO):
 		hud.set_hud_active(false)
 		effects.set_running(false)
 		Jukebox.play(Jukebox.RESULT)
-		game_flow.show_post_race(_current_driver_a, _current_driver_b, stats_tracker.get_summary())
+		var summary := stats_tracker.get_summary()
+		var strategist := vehicle_a.duel.strategist if vehicle_a.duel != null else null
+		if strategist != null:
+			var ours := _current_driver_a if strategist.car == 0 else _current_driver_b
+			WorldSim.note_advised_race(ours.driver_id, winner_slot == strategist.car, strategist.calls, strategist.right)
+			summary["advice"] = {"driver": ours, "calls": strategist.calls, "right": strategist.right, "wrong": strategist.wrong}
+		game_flow.show_post_race(_current_driver_a, _current_driver_b, summary)
 
 
 func _on_rematch() -> void:

@@ -1,6 +1,6 @@
 # 山道追走 (Touge Spectator)
 
-Personal-use Godot 4.8 Android app: watch AI rivals race a night mountain pass. The viewer never drives.
+Personal-use Godot 4.8 Android app: watch AI rivals race a night mountain pass. The viewer never drives, but can be the strategist of one of the two.
 Not for store release, so the *Initial D* flavour (names, quotes, cars) is intentional: keep it.
 
 The thrill is two cars leaning on each other, not the number of passes or crashes. Experts drive at about 80% and
@@ -25,7 +25,8 @@ cars are made for the eye. Who wins stays open and is never scripted. The real p
 - `godot --headless --path . --fixed-fps 120 res://tests/real_car_test.tscn -- --part=car|ways|picture`: the car against Python state for state, the test drives, the wheels in the picture
 - `GODOT=godot tools/run_match_gate.sh solo|duels|all [roads] [matches per road] [seed]`: `solo` prints how fast everybody is alone; `duels` races and judges: nobody touches anybody, nobody wags,
   nobody in the barrier, how close, passes, who wins where. After touching `RaceDriver`, `RoadDuel`, drivers or roads. One road or a few matches while tuning
-- `tools/match_lab.tscn -- --track=akina_dh --a=fujiwara --b=nakazato --log [--from=SEED] [--start=2]`: one race as text (gap, moves, room left), no pictures, seconds
+- `tools/match_lab.tscn -- --track=akina_dh --a=fujiwara --b=nakazato --log [--from=SEED] [--start=2]`: one race as text (gap, moves, room left), no pictures, seconds.
+  `--advises=random|book|same|knows|alone`: with a strategist. Run it on all roads after touching `Calls` or a scene (`--sample=14`): calls at random have to win about half, knowing the habits about two thirds
 - `tools/race_lab.tscn -- --track=irohazaka_dh --a=fujiwara --b=nakazato --rule=0|1|2`: a whole race with the scene and rules as the game has them, and ms per tick
 - `tools/camera_lab.tscn -- --mode=1` with `--fixed-fps 90`: does the picture shake? Screenshots cannot show it. Run after touching
   the camera or anything it follows (`tangent_at`, never `sample_at`: that one moves in 2 m steps); under 1 px is smooth
@@ -74,6 +75,13 @@ How it was built and what the owner taught: `tools/fight_school/README.md`. Read
   - Moves of their own (`DriverProfile.own_moves`): `late_brake` (Nakazato, Kiyoji, Shingo), `cross` (Ryosuke, Kyoichi: more often), `shadow` (Kyoichi, Toma: sits there until the other one cracks),
     `linked` (Mako: `RaceDriver.links`, one slide flows into the next)
   - Beside each other everyone keeps a half, but they lean on each other: `AIR_M` between the doors, worked out from how far each one is round (`_get_apart`; the learned lines of the two halves alone would be 2.5 m apart); behind, the distance stretches in slow bends (`SQUEEZES_MPS`)
+- **The strategist** (the owner, 2026-12-30: "rock, paper, scissors, and I am the strategist of one driver"): `Calls` (three attacks, three defences, each beats one and fears one), `Strategist` (who is asked, what was said),
+  `RoadDuel._find_question` / `_ask` / `answer` / `_play_out`, `CallPanel`. Chosen on the tape screen, kept in the save (`WorldSim.advised_id`, `advice`, `book`: the notes about the others)
+  - No buff and no speed: read right, the move works unless the car is hopelessly slower there (`HOPELESS_MPS`), read wrong it never does, else `_edge` decides as always. Who is seen through gets nervous (`FOOLED`)
+  - The other one calls after their own habits (`Calls.get_habit`, from the numbers in their `.tres`), a clear head also watches what you keep calling, nerves leave only the habits. Their call is made before the viewer answers
+  - Without a strategist (gates, plain watching) nothing of this exists, and `_think_of_the_bend` chooses as before. Straights, mistakes and drains stay with the driver. Nobody reads Bunta: no strategist there
+- Two cars never go back to their own lines while they are beside each other (`_stay_apart`); behind each other `_get_need` works out how far apart they have to be in a bend. All of it with the bodies as drawn (`RaceDriver.measure`)
+- How far a body leans: `VehicleSpec.leans_deg` per g (an FD 1.7, an AE86 2.9; estimates). Only races; the test drives have the real springs
 - **Fujiwara Bunta is the hidden boss and the one exception** (the owner, 2026-12-30: everything full, the most beautiful drift, exactly on the best line, the brake neither too much nor too little, even his pass perfect).
   `MasterDriver` and `MasterDuel` drive him (`DriverProfile.is_master`); nobody else gets any of it. His lap is worked out along his own line; the other one makes the whole gap (`_gives`).
   He goes second, stays 0.34 s behind, passes once at one of the three best places, is never passed, always wins. `handling_test` measures it, `match_lab -- --boss` races him against all

@@ -249,6 +249,15 @@ func _check_world_state() -> void:
 	ws.record_race_result(&"bunta", &"kogashiwa")
 	_assert(int(ws.win_streaks[&"kogashiwa"]) == 0 and not ws.win_streaks.has(&"bunta") and ws.home_turf_owner == owners, "He ends the streak and takes no pass")
 	_assert(ws.create_challenge()["driver_b"] != ws.boss, "And is gone again")
+
+	ws.set_advised(&"mako")
+	for i in range(10):
+		var asks: Dictionary = ws.generate_challenge_feed(1)[0]
+		if not &"mako" in [asks["driver_a"].driver_id, asks["driver_b"].driver_id]:
+			_assert(false, "Whoever is advised is in the next race")
+	ws.note_call(&"shingo", false, Calls.Defence.LATE)
+	ws.note_call(&"shingo", false, Calls.Defence.LATE)
+	ws.note_advised_race(&"mako", true, 6, 3)
 	ws.win_streaks[&"kogashiwa"] = 3
 	ws.save_state()
 
@@ -278,6 +287,10 @@ func _check_world_state() -> void:
 		and reloaded.get_head_to_head_wins(&"kogashiwa", &"fujiwara") == 1
 		and not reloaded.autoplay_enabled
 		and reloaded.boss_met
+		and reloaded.advised_id == &"mako"
+		and reloaded.get_advice(&"mako") == [1, 1, 6, 3]
+		and reloaded.get_book(&"shingo", false) == [0, 0, 2]
+		and reloaded.get_book(&"shingo", true) == [0, 0, 0]
 		and is_equal_approx(reloaded.get_rivalry(&"kogashiwa", &"fujiwara"), ws.get_rivalry(&"kogashiwa", &"fujiwara")),
 		"Turf, streak, record, tension and autoplay survive a restart"
 	)
@@ -288,6 +301,56 @@ func _check_world_state() -> void:
 	DirAccess.remove_absolute(ws.save_path)
 	ws.free()
 	reloaded.free()
+
+
+## Rock, paper, scissors: every call beats one and fears one, the habits are those of the driver, and the race asks, waits, and goes on by itself
+func _check_strategist(da: DriverProfile, db: DriverProfile) -> void:
+	var fair := true
+	for i in range(3):
+		var row := range(3).map(func(j: int) -> int: return Calls.judge(i, j))
+		var column := range(3).map(func(j: int) -> int: return Calls.judge(j, i))
+		fair = fair and row.count(1) == 1 and row.count(-1) == 1 and column.count(1) == 1 and column.count(-1) == 1
+		fair = fair and Calls.judge(Calls.get_answer_to(i, false), i) == 1 and Calls.judge(i, Calls.get_answer_to(i, true)) == -1
+		for key: String in [Calls.get_key(i, true), Calls.get_key(i, false)]:
+			fair = fair and LocaleManager.tr_key(key) != key and LocaleManager.tr_key(key + "_HOW") != key + "_HOW"
+	_assert(fair, "Every call beats one and fears one")
+	for d in WorldSim.drivers:
+		for attacks: bool in [true, false]:
+			var habit := Array(Calls.get_habit(d, attacks))
+			if habit.max() < 0.35 or habit.max() > 0.9 or habit.min() < 0.01:
+				_assert(false, "%s has habits, but not only one (%s)" % [d.driver_id, habit])
+
+	WorldSim.advised_id = db.driver_id
+	_stage.start_race(da, db, WorldSim.rules[0], 5)
+	_stage.rule_controller.begin_race_immediately()
+	var duel := _stage.vehicle_a.duel
+	var he := duel.strategist
+	_assert(he != null and he.car == 1, "The strategist sits with the one who was chosen")
+	var asked := 0
+	var ticks := 0
+	while duel._m < duel.both[0].finish_m and ticks < 60000:
+		ticks += 1
+		var waited := he.is_asking
+		duel.step(RoadDuel.TICK)
+		if he.is_asking and not waited:
+			asked += 1
+			_stage.hud._process(0.016)
+			if asked == 1:
+				_assert(_stage.hud._calls.visible and SimClock._thinks, "A question stops the clock and shows the calls")
+				_stage.hud._calls.called.emit(1)
+				_assert(not he.is_asking and he.calls == 1 and int(he.last["mine"]) == 1, "A tap is the answer")
+				_stage.hud._process(0.016)
+				_assert(not SimClock._thinks, "And the race goes on")
+	_assert(asked >= 3 and not he.is_asking and he.calls == 1, "Without an answer the driver decides alone (asked %d times)" % asked)
+	_stage.hud.back_to_hub_pressed.emit()
+	_stage.start_race(da, WorldSim.boss, WorldSim.rules[0], 5)
+	WorldSim.advised_id = da.driver_id
+	_stage.start_race(da, WorldSim.boss, WorldSim.rules[0], 5)
+	_assert(_stage.vehicle_a.duel.strategist == null, "Nobody reads the master")
+	_stage.hud.back_to_hub_pressed.emit()
+	WorldSim.advised_id = &""
+	WorldSim.book.clear()
+	SimClock.reset_immediate()
 
 
 func _check_font_coverage() -> void:
@@ -489,6 +552,7 @@ func _run_rule_and_system_checks() -> void:
 
 	_check_finish_line_decides(da, db)
 	_check_last_spurt(da, db)
+	_check_strategist(da, db)
 
 	var stand_rule := load("res://resources/rules/standing_start.tres") as RaceRule
 	_stage.start_race(da, db, stand_rule, 101)

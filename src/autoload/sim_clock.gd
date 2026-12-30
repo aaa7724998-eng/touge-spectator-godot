@@ -13,6 +13,8 @@ var _enabled: bool = true
 
 const HOLD_SCALE: float = 0.05             # as good as still; everybody divides by at least this much
 var _hold_s: float = 0.0
+const THINK_SCALE: float = 0.1             # while the strategist thinks (Strategist)
+var _thinks: bool = false
 
 var min_cooldown_sec: float = 8.0
 
@@ -27,6 +29,10 @@ func _process(delta: float) -> void:
 	if _hold_s > 0.0:
 		_hold_s -= real_dt
 		Engine.time_scale = HOLD_SCALE
+		return
+
+	if _thinks:
+		Engine.time_scale = lerpf(Engine.time_scale, THINK_SCALE, clampf(real_dt * 14.0, 0.0, 1.0))
 		return
 
 	if _slowmo_remaining > 0.0:
@@ -77,6 +83,11 @@ func hold(real_sec: float) -> void:
 		_hold_s = clampf(real_sec, 0.0, 1.5)
 
 
+## The race nearly stands still for as long as somebody has to make up their mind
+func think(on: bool) -> void:
+	_thinks = on and _enabled
+
+
 func trigger_slowmo(scale: float = 0.34, duration_real_sec: float = 1.15) -> bool:
 	if not _enabled:
 		return false
@@ -96,6 +107,7 @@ func is_slowmo_active() -> bool:
 
 func reset_immediate() -> void:
 	_hold_s = 0.0
+	_thinks = false
 	_slowmo_remaining = 0.0
 	_target_scale = user_speed_scale
 	Engine.time_scale = user_speed_scale

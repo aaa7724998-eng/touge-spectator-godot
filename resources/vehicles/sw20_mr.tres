@@ -10,6 +10,7 @@ chassis_code = "SW20"
 body_color = Color(0.16, 0.42, 0.88, 1)
 accent_livery_color = Color(0.9, 0.94, 1, 1)
 silhouette_type = &"sw20"
+leans_deg = 2.1
 drivetrain = 3
 mass_kg = 1310.0
 power_ps = 249.0

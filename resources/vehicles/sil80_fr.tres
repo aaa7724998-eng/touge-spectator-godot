@@ -10,6 +10,7 @@ chassis_code = "RPS13"
 body_color = Color(0.08, 0.26, 0.72, 1)
 accent_livery_color = Color(0.90, 0.92, 0.95, 1)
 silhouette_type = &"sil80"
+leans_deg = 2.5
 drivetrain = 0
 mass_kg = 1250.0
 power_ps = 250.0

@@ -16,6 +16,10 @@ enum Drivetrain { FR, FF, AWD, MR }
 @export var silhouette_type: StringName = &"ae86"
 @export var drivetrain: Drivetrain = Drivetrain.FR
 
+@export_group("Looks")
+## How far the body leans for every g of side force, degrees: low and stiff 1.8, a soft roadster 3. Estimated for tuned cars, for the eye only
+@export var leans_deg: float = 2.6
+
 @export_group("Engine")
 @export var mass_kg: float = 1010.0        # with the driver
 @export var power_ps: float = 150.0

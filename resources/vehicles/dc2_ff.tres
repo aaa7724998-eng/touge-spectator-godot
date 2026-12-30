@@ -10,6 +10,7 @@ chassis_code = "DC2"
 body_color = Color(0.93, 0.93, 0.90, 1)
 accent_livery_color = Color(0.80, 0.10, 0.12, 1)
 silhouette_type = &"dc2"
+leans_deg = 1.9
 drivetrain = 1
 mass_kg = 1130.0
 power_ps = 215.0

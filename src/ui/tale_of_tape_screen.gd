@@ -17,6 +17,7 @@ var _btn_start: Button
 var _stat_rows: Array[Dictionary] = []
 
 var _auto_timer: float = AUTO_START_SEC
+var _drivers: Array[DriverProfile] = []
 var _auto_enabled: bool = true
 var _active: bool = false
 
@@ -147,7 +148,28 @@ func _build_driver_card(row: HBoxContainer, slot: int) -> Dictionary:
 	moves.add_theme_constant_override("outline_size", 10)
 	moves.add_theme_color_override("font_outline_color", TougeUIStyle.INK)
 	box.add_child(moves)
-	return {"panel": panel, "car": car, "bust": bust, "name": who, "ride": ride, "style": style, "moves": moves}
+	var advise := Button.new()
+	advise.pressed.connect(func() -> void: _on_advise(slot))
+	box.add_child(advise)
+	return {"advise": advise, "panel": panel, "car": car, "bust": bust, "name": who, "ride": ride, "style": style, "moves": moves}
+
+
+## Whose strategist: tapped again, nobody's. Then there is time to read the rest
+func _on_advise(slot: int) -> void:
+	var id := _drivers[slot].driver_id
+	WorldSim.set_advised(&"" if WorldSim.advised_id == id else id)
+	_auto_timer = AUTO_START_SEC
+	_show_advised()
+
+
+func _show_advised() -> void:
+	for slot in range(2):
+		var button: Button = _cards[slot]["advise"]
+		var id := _drivers[slot].driver_id
+		var ours := WorldSim.advised_id == id
+		button.visible = not (_drivers[0].is_master or _drivers[1].is_master)
+		button.text = LocaleManager.tr_key("ADVISE_ON" if ours else "ADVISE_OFF")
+		TougeUIStyle.style_slab_button(button, ours, 100, 32, TougeUIStyle.YELLOW)
 
 
 func _build_stat_row(title: String) -> Control:
@@ -219,6 +241,8 @@ func show_tape(da: DriverProfile, db: DriverProfile, rule: RaceRule, auto_countd
 	var tac_key := "TAPE_TACTIC_UH" if rule.direction == RaceRule.Direction.UPHILL and WorldSim.track_data.supports_downhill else WorldSim.track_data.tactic_key
 	_lbl_tactic.text = LocaleManager.tr_key(tac_key)
 
+	_drivers = [da, db]
+	_show_advised()
 	_auto_enabled = auto_countdown
 	_auto_timer = AUTO_START_SEC
 	_btn_start.text = LocaleManager.tr_key("BTN_START_RACE")

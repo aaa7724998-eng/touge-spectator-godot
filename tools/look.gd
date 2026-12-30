@@ -109,6 +109,7 @@ func _show_screens() -> void:
 	stage.game_flow.open_vs_cutin(a, b, rule, "RIVALRY_REASON_REVENGE")
 	await _shoot("ui_3_versus", 60)
 	stage.game_flow.open_tale_of_tape(true)
+	stage.game_flow.tape_screen._on_advise(0)
 	await _shoot("ui_4_tape", 40)
 	stage.start_race(a, b, rule, 1)
 	stage.rule_controller.start_match(rule, stage.track_query, stage.vehicle_a, stage.vehicle_b)
@@ -121,6 +122,15 @@ func _show_screens() -> void:
 	stage.hud._cut_in._age_s = 0.5
 	await _shoot("ui_6b_cutin", 2)
 	stage.hud._cut_in.reset()
+	var duel := stage.vehicle_a.duel
+	var next := duel._get_corner(duel._m)
+	duel._ask(duel._leader(), 1 - duel._leader(), next)
+	duel.strategist.till_m = duel._m + 60.0
+	await _shoot("ui_6f_question", 24)
+	duel.answer(Calls.get_answer_to(duel.strategist.theirs, not duel.strategist.attacks))
+	await _shoot("ui_6g_calls", 12)
+	stage.hud._calls.reset()
+	SimClock.reset_immediate()
 	stage.hud._talk.begin_race(a, b)
 	stage.hud._talk.hear_pass(0)
 	Jukebox.song_started.emit("Grand Prix", "Mega NRG Man")
@@ -130,7 +140,10 @@ func _show_screens() -> void:
 	await _shoot("ui_6e_last_words", 58)
 	print("LOOK race frames took ", Time.get_ticks_msec() - from, " ms")
 	stage.hud.set_hud_active(false)
-	stage.game_flow.show_post_race(a, b, stage.stats_tracker.get_summary())
+	var summary := stage.stats_tracker.get_summary()
+	summary["advice"] = {"driver": a, "calls": 7, "right": 4, "wrong": 1}
+	WorldSim.note_advised_race(a.driver_id, true, 7, 4)
+	stage.game_flow.show_post_race(a, b, summary)
 	await _shoot("ui_7_result", 60)
 
 

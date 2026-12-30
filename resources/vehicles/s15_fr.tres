@@ -10,6 +10,7 @@ chassis_code = "S15"
 body_color = Color(0.46, 0.10, 0.62, 1)
 accent_livery_color = Color(0.10, 0.10, 0.13, 1)
 silhouette_type = &"s15"
+leans_deg = 2.2
 drivetrain = 0
 mass_kg = 1300.0
 power_ps = 280.0

@@ -469,3 +469,35 @@ MOVE_FAKE,假動作！騙開內線走外側！,A FEINT — ROUND THE OUTSIDE!
 MOVE_CROSS,交叉！擦過車尾切進內線！,THE SWITCH!
 MOVE_SHADOW,貼尾施壓！逼他失誤！,RIGHT ON THE TAIL — WAITING FOR A MISTAKE!
 MOVE_LINKED,連續甩尾！一氣呵成！,LINKED DRIFTS — ALL IN ONE GO!
+CALL_INSIDE,內線,INSIDE
+CALL_CUT,交叉,SWITCH
+CALL_OUTSIDE,外線,OUTSIDE
+CALL_SHUTS,守內,SHUT INSIDE
+CALL_LINE,走線,OWN LINE
+CALL_LATE,晚煞,BRAKE LATE
+CALL_INSIDE_HOW,搶煞車點鑽進去,dive for the apex
+CALL_CUT_HOW,等他衝過頭再切內,wait till he runs wide
+CALL_OUTSIDE_HOW,外側並走繞過去,carry speed around
+CALL_SHUTS_HOW,先佔住內側,park on the inside
+CALL_LINE_HOW,不理他走最順的線,ignore him and flow
+CALL_LATE_HOW,比他更晚踩煞車,brake after he does
+CALL_BEATS_FMT,★ 剋%s,★ beats %s
+CALL_FEARS_FMT,× 怕%s,× fears %s
+CALL_ASK_ATTACK_FMT,進攻%s！怎麼過%s？,"ATTACK, %s! How to pass %s?"
+CALL_ASK_DEFEND_FMT,防守%s！怎麼擋%s？,"DEFEND, %s! How to hold %s?"
+CALL_BEND_LEFT,左彎,left bend
+CALL_BEND_RIGHT,右彎,right bend
+CALL_BOOK_EMPTY,筆記：還沒摸清他的習慣,Notes: nothing on this one yet
+CALL_BOOK_FMT,筆記：%s,Notes: %s
+CALL_HINT_EVEN,這個彎雙方差不多快,Even pace through this bend
+CALL_HINT_FASTER,這個彎我們比較快,We are faster in this bend
+CALL_HINT_SLOWER,這個彎對手比較快,They are faster in this bend
+CALL_HINT_NERVOUS,對手慌了！會照老習慣來,Rattled! Expect the old habits
+CALL_READ_RIGHT,讀對了！,READ RIGHT!
+CALL_READ_WRONG,被看穿了！,THEY SAW IT COMING!
+CALL_READ_NONE,沒剋到，看誰快！,NO READ: PACE DECIDES!
+MOVE_NO_GAP,沒有縫隙！只能跟著,NO GAP — HAS TO FOLLOW
+ADVISE_OFF,當他的軍師,ADVISE
+ADVISE_ON,★ 我是軍師,★ MY DRIVER
+POST_ADVICE_FMT,軍師出招 %d 次：讀對 %d、被看穿 %d,"%d calls: %d read right, %d seen through"
+POST_ADVICE_ALL_FMT,與%s搭檔 %d 戰 %d 勝・讀對率 %d%%,"With %s: %d races, %d won, %d%% read right"

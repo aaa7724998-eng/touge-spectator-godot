@@ -75,6 +75,10 @@ var win_streaks: Dictionary = {}
 var home_turf_owner: Dictionary = {}
 var head_to_head: Dictionary = {}  # "winner>loser" -> count
 var autoplay_enabled: bool = true
+# The viewer as somebody's strategist (Strategist): whose, how it went, and what is written down about the others
+var advised_id: StringName = &""
+var advice: Dictionary = {}        # driver -> [races, won, calls, read right]
+var book: Dictionary = {}          # "driver>a" or "driver>d" -> [how often each of the three calls]
 var _last_pair_key: String = ""
 var _last_track: TougeTrackData = null
 
@@ -318,6 +322,10 @@ func generate_challenge_feed(count: int = 3) -> Array[Dictionary]:
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return float(a["score"]) > float(b["score"])
 	)
+	for i in range(candidates.size()):            # whoever is advised wants to race
+		if advised_id in [candidates[i]["driver_a"].driver_id, candidates[i]["driver_b"].driver_id]:
+			candidates.push_front(candidates.pop_at(i))
+			break
 	for k in range(mini(count, candidates.size())):
 		var item: Dictionary = candidates[k]
 		item.erase("score")
@@ -361,6 +369,32 @@ func format_head_to_head(id_a: StringName, id_b: StringName) -> String:
 	return LocaleManager.tr_key("H2H_FMT") % [get_head_to_head_wins(id_a, id_b), get_head_to_head_wins(id_b, id_a)]
 
 
+## Nobody (&""): just watch
+func set_advised(id: StringName) -> void:
+	advised_id = id
+	save_state()
+
+
+func get_advice(id: StringName) -> Array:
+	return advice.get(String(id), [0, 0, 0, 0])
+
+
+func note_advised_race(id: StringName, won: bool, calls: int, right: int) -> void:
+	var had := get_advice(id)
+	advice[String(id)] = [int(had[0]) + 1, int(had[1]) + int(won), int(had[2]) + calls, int(had[3]) + right]
+	save_state()
+
+
+func get_book(id: StringName, attacks: bool) -> Array:
+	return book.get("%s>%s" % [id, "a" if attacks else "d"], [0, 0, 0])
+
+
+func note_call(id: StringName, attacks: bool, call: int) -> void:
+	var counts := get_book(id, attacks).duplicate()
+	counts[call] += 1
+	book["%s>%s" % [id, "a" if attacks else "d"]] = counts
+
+
 func set_autoplay_enabled(enabled: bool) -> void:
 	autoplay_enabled = enabled
 	save_state()
@@ -388,6 +422,9 @@ func save_state() -> void:
 		"turf": turf,
 		"head_to_head": head_to_head,
 		"autoplay": autoplay_enabled,
+		"advised": String(advised_id),
+		"advice": advice,
+		"book": book,
 		"boss_met": boss_met,
 		"fps_cap": ThermalGovernor.preferred_fps_cap,
 	}))
@@ -424,9 +461,25 @@ func load_state() -> bool:
 	for key: String in h2h:
 		head_to_head[key] = maxi(0, int(h2h[key]))
 	boss_met = bool(data.get("boss_met", false))
+	advised_id = &""
+	advice.clear()
+	book.clear()
+	for d in drivers:
+		var id := String(d.driver_id)
+		if str(data.get("advised", "")) == id:
+			advised_id = d.driver_id
+		_restore_counts(_dict_of(data, "advice"), advice, id, 4)
+		for side: String in [">a", ">d"]:
+			_restore_counts(_dict_of(data, "book"), book, id + side, 3)
 	autoplay_enabled = bool(data.get("autoplay", true))
 	ThermalGovernor.set_preferred_fps_cap(int(data.get("fps_cap", ThermalGovernor.preferred_fps_cap)))
 	return true
+
+
+func _restore_counts(from: Dictionary, to: Dictionary, key: String, size: int) -> void:
+	var saved: Variant = from.get(key)
+	if saved is Array and (saved as Array).size() == size:
+		to[key] = (saved as Array).map(func(n: Variant) -> int: return maxi(0, int(n)) if n is float or n is int else 0)
 
 
 func _dict_of(data: Dictionary, key: String) -> Dictionary:
