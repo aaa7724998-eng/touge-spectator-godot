@@ -1,72 +1,28 @@
 # The new physics
 
-Built outside the game, link by link: tire, car, best lap, driver, wear, pressure, fights, then into the game. One race has the new physics (Fujiwara against Nakazato down
-Irohazaka), all others still have the OLD one. The new cars can also be watched alone (hub button).
+The only physics there is: every race, every car, every road. It was built outside the game link by link: tire, car, best lap, driver, wear, pressure, fights, then into the game; the old one is deleted.
 The person who owns this project judges by eye from films. Their word is the approval. Show them the bad versions too, never
 fix something quietly, never call something learned that they have not seen. Answer in plain Traditional Chinese.
 
+## 現在怎麼運作
+所有人在所有路上都**看路開車**（`EyeDriver`），腦袋是 `RaceDriver`（只在遊戲裡，沒有 Python 版）。學一條路約一分鐘：
+`school.py`（線和每 2 公尺用得到多少抓地力）→ `slides.py`（四個會甩的人的四輪漂移，在磨過的胎上練）→ `pack_skill.py`＋`tools/pack_skill.tscn` → `resources/skill/`。
+檢查：`tools/run_match_gate.sh solo|duels|all`。背筆記的跑法（最速圈、早甩早收……）留在試車裡。
 
-
-## 做到底的順序（2026-12-28 使用者要求列出；每一步使用者看過才走下一步）
-先用兩台車、一條路把整條鏈做通，再加車、加路。
-1. GT-R「提早踩死」整條路，上手機
-2. 車手：每個彎自己選跑法，有習慣、有失誤（藤原、中里）
-3. 磨損：輪胎越跑越滑、煞車過熱
-4. 壓力：被追、追不上時會怎樣
-5. 攻防：跟車、內外線超車、擋車、碰撞（最難）
-6. 新物理的第一場比賽進遊戲：藤原對中里，伊呂波坂下山；量手機跑不跑得動
-7. 其他 12 台車：先前驅（慎吾），再渦輪後驅（高橋兄弟）、四驅（Evo），然後其餘
-8. 其他路和方向：上坡、雪地；秋名的排水溝只給藤原
-9. 勝負和戲劇性：每條路該贏的人贏，結果仍不一定
-10. 舊物理全部刪掉，出正式版
+## 做到底的順序（2026-12-29 使用者看過四輪漂移：「現在我滿意了，可以把專案大多數事情有效率的做完了」）
+1～6 做完（GT-R 跑法、車手、磨損、壓力、攻防、第一場比賽）。7 其他 12 台車、8 其他路、10 刪掉舊物理：做完，使用者還沒在手機上看過。
+9 勝負和戲劇性：看 `run_match_gate.sh duels` 的數字，持續調。正式版還沒出（要使用者同意才放到 main）。
 
 使用者另外問過（2026-12-29，還沒排進順序）：讓他自己操作跑最速圈，錄下來跟車手比、當參考。車子只吃方向盤、油門、煞車、手煞車、檔位，誰操作都一樣；觸控很難精準，搖桿比較好。
 
-## 攻防（第 5 步，使用者看過，說可以往下）
-`tools/fight.py`（Python）、`RoadFight`（遊戲）。按鈕還是「兩台」那一排。沒有誰因為攻防變快，也沒有寫好的橋段。
-- **兩台要並排，各走半邊**：每台車多練兩條整條路的線，一條只用右半邊、一條只用左半邊（`lanes.py`）。半邊比整條路慢約 13 秒，這就是並排的代價
-- **換邊也要練過**：每 10 公尺試一次，冷靜、緊繃、快一點、慢一點到都要成功才算會（`cross.py 誰 table`）。中里約 13～22 % 的地方能換，藤原約 18～24 %。單獨亂換 8 趟，一次都不能丟
-- 後車：貼近後每個彎先算「他轉進去時我在哪」。車頭到他後輪就能搶內線；外線要跟他齊頭。算不成就等下一個彎，不浪費速度。並排後一直留在旁邊，這個彎的外側是下個彎的內側
-- 前車：一個彎只擋一次（中里 85 %、藤原 55 % 的彎會擋，憑個性定的）；後車車頭到後輪就讓出半邊
-- 反應慢 1/4 秒，所以門會關得太晚，那就會撞到；撞完怎樣由兩台車的物理決定（`knocks.py`）
-- 旁邊有車就不甩尾，路不夠兩台用
-- 第一個髮夾前不准超車：GT-R 起步太快，不然 100 公尺就過去了
-- 遊戲裡各 12 場：藤原在前，6 比 6，8 場有人換到前面；中里在前，中里贏 10 場，其中 8 場藤原在直線上就跟不上、根本沒打起來（第 9 步再看）
-- 還不滿意：前段打完、差到 2 秒以上，後面常常各開各的；並排時外側的車有時一直磨護欄
-
-## 壓力（第 4 步，使用者看過，說可以往下）
-`tools/pressure.py`（Python）、`RoadNerves`（遊戲）。試車多了「兩台」一排：中里追藤原、藤原追中里。兩台還不會碰到，也不會主動超車，失手才會被超過（那是第 5 步）。
-- 一個人冷靜時留一點餘力（藤原 4 %、中里 6 % 的抓地力）。後車貼到 1.6 秒內、或前車跑掉 1.5 秒以上，壓力就上升：先用掉餘力，再來是看錯、踩晚變多，滿了那個彎一定晚踩。不會比練過的更快
-- **甩尾留不了餘力**：慢 3 % 就甩不成。餘力只在抓地的地方，甩尾前 100 m 開始用滿。早幾公尺踩也不行（試過，失手變多）
-- 各 14 趟、固定壓力 0／一半／滿：中里 262.8／261.8／264.1 秒，失手 .1／1.4／2.1 次（緊一點最快）；藤原 265.1／265.5／266.1 秒，失手 .2／.6／1.2 次（重練後：越緊越慢，餘力留得少，用掉也快不了多少）
-- 遊戲裡（甩尾重練後）：中里追藤原 24 場，藤原守到終點 16 場；藤原追中里 8 場，中里全贏（1.5～5.9 秒）。藤原每趟丟車約 1 次，一半是真的踩晚 1 m 以上或接在後面的；四輪漂移仍最容易丟（3700 m 最弱，30 次 9 次）
-- 後車保持約半秒到一秒：太近就少踩油門、彎裡少用一點抓地力（`HOLDS_BACK`）
-- 邊開邊選彎時抄錯過兩次：方向盤還照抓地的筆記；腳慢半拍的人讀到車後面沒磨損的筆記。單場比對看不出來（丟車後本來就會分開）。
-  查法：`pair_lab -- --write=DIR` 寫下遊戲做的決定，`--choices=DIR` 讓遊戲照著電腦版的決定跑；同樣的決定要在同樣的地方丟車（現在 18 場全對）
-- **使用者抓到的**：影片裡的「失手」是假的。「ゐ」彎（4310 m）的早甩早收只從一種進彎狀態練過，車頭離內側護欄幾公分；前面換過開法，偏 35 公分就撞，零失誤也撞。
-  25 個彎 × 3 種甩法有 33 個這樣。重練：`steady.py`（從很多種進彎狀態、帶誤差、一路看到下一個彎）。檢查：`sure.py` 和 `real_car_test -- --part=sure`，關掉失誤就不准丟車、不准撞
-- 壓力的數字（幾秒開始怕、多久撐不住）是憑原作個性定的，沒有研究可抄；只有「比賽時心跳比自己跑高」有量過，見 `SOURCES.md`
-
-## 磨損（第 3 步，使用者看過，說可以往下）
-`tools/wear.py`：磨掉的胎皮（力 × 滑動）和煞車碟的溫度。只有 `藤原開`、`中里開` 會磨，單獨跑法的按鈕都是新胎，跟以前一樣。數字的出處在 `SOURCES.md`；磨耗的量沒有根據，是比現實大的。
-- 到終點：GT-R 前胎約剩 90 %、前碟 670 度；AE86 前胎約剩 93 %、後胎約 91 %、前碟 580 度，兩台煞車都剩約 76 %
-- **抓地只要慢一點**（`follow.fit`）：抓地力剩 g，同一條線就開 √g 快，煞車點往前移、踏板踩重。AE86 多 4 秒，GT-R 多 6 秒，不碰護欄
-- **甩尾不能只是慢一點**：拿新胎的動作去開，每趟失手 5 次、慢 22 秒。要在會磨的車上重練（`fight_school/worn.py`，每個彎 30～130 秒），另外車手要會兩件事：尾巴比預期多出去就鬆油門、反打不設小上限
-  （原本最多修正 7 度，尾巴出去 10 度就接不回來）。整條路：早甩早收 270.5、一路甩 269.6、四輪漂移 266.2 秒，抓地 260.4 秒；早甩早收有 4 個、另外兩種各 3 個彎練不成，留抓地
-- 四輪漂移在磨過的胎上最容易失手，藤原自己就少用（新胎時最常用）。沒有規定，是 `risk` 量出來的
-- 各跑 42 和 58 趟，全部開得完：藤原 262.3～270.9、平均 265.2 秒；中里 258.1～264.8、平均 260.8 秒。**沒有拉近**（新胎時差 4.5 秒）：GT-R 磨得比較多，但甩尾在磨過的胎上也比較虧
-- 接不接得起來（`unfit`）在會磨的車上看結果：開不完、撞超過 1 m/s、多花半秒以上
-
-## 車手（第 2 步，使用者看過，說可以往下）
-`tools/person.py`（Python）→ `tools/export_person.py ae86|r32` → `resources/notes/*_ways.tres`；遊戲裡是 `RoadPerson`＋`NoteDriver`。試車第 5 個（藤原開）和第 8 個按鈕（中里開）。
-- **選跑法**：25 段各選一種練過的跑法。權重＝喜好 × 慢多少 × 那裡多容易出事（用日常小誤差各試 16 次量出來的 `risk`）。接不起來的組合（`unfit`，互換後偏超過 .5 m）不選。
-  兩種跑法本來就能互換：AE86 288 種組合只有 15 種不合，因為中間都回到同一條抓地路線
-- **日常誤差**：晚踩幾公尺、把自己的車速和位置看錯一點。**失誤**：偶爾晚踩 2.5～7 m。沒有指定失誤的樣子，推頭、甩過頭、擦牆都是車自己跑出來的
-- **自己救車**（`follow.own_way`）：偏太多就丟開筆記，看前方的點開，回到線上再照筆記。為什麼需要：甩尾筆記的小修正方向跟抓地相反，車一不滑就越修越錯。
-  四輪漂移晚踩 2～8 m：只照筆記 100 次失控 26 次，會自己開 0 次。只教他打反方向盤反而更糟（試過）
-- 抓地的筆記自己修得比較好，所以比較晚才放棄（`PATIENCE`）
-- 撞到停住：2 秒轉正再起步，一共大約虧 5 秒
-- 結果見下面，新的失誤和習慣數字是憑原作印象定的，不是量出來的
+## 做車手、磨損、壓力、攻防時學到的（那些程式是背筆記的版本，已刪，最後在 commit `e37581c`；現在的都在 `RaceDriver`）
+- 失誤只是「晚踩幾公尺」「偏幾十公分」，推頭、甩過頭、擦牆都要由車自己跑出來。撞停：2 秒轉正再起步，約虧 5 秒
+- 甩尾留不了餘力：慢 3 % 就甩不成。新胎練的甩尾，在磨過的胎上會丟車，要在磨過的胎上練
+- **沒有失誤卻丟車，是沒練好，不是失手**（使用者抓到的）：只從一種進彎狀態練，前面偏 35 公分就撞。練的時候要加誤差，還要整條路一次開完
+- 兩台要並排，各走半邊；半邊慢約 13 秒，這就是並排的代價。並排後，這個彎的外側是下個彎的內側
+- 一個彎只擋一次；車頭到前車後輪就讓出半邊；反應慢 1/4 秒，門關太晚就會撞到；旁邊有車就不甩尾
+- 磨耗的量沒有根據，比現實大（使用者要的）。壓力的時間是憑原作個性定的
+- **領先者要會收力**（2026-12-29）：「甩尾的彎不能收力」一度套到所有人的所有彎，收力和主場都沒作用，比賽兩台各開各的。修好後，八成力慢約 8 %，貼身時間多一倍
 
 ## 第二台車：中里的 GT-R（使用者還沒認證）
 車在 `tools/gtr.py`，每個數字的出處在 `SOURCES.md`，跟實車測試比：`gtr_check.py`。
@@ -103,8 +59,6 @@ Here:
 - `tire_check.py`, `car_check.py`, `wall_check.py`: next to real measurements. Run after touching anything above; seconds each
 - `same_car.py`: do `best_lap.py` and `test_car.py` have the same car?
 - `lap_new.py middle`: the notes, from nothing (about 6 minutes) -> `data/lap3/new_middle.pkl`. In git; make it anew when tire, car or road change
-- `really.py NAME memory=new_middle look=.1`: drives them -> `data/lap3/real_NAME.npy`. `compare.py new_middle NAME`: bend by bend
-- `really_film.py`, `film.sh`: a film of a drive
 
 Into the game (about ten minutes for a road, on four cores):
 1. `notes.py irohazaka_dh .85 1.1 .4`: the fastest lap of the whole road, front tires at 85 % of their best slide at most, rear at 110 % -> `data/notes/`
@@ -127,7 +81,7 @@ of the grip: then the car hangs out less than the notes say and is never where t
 throw the wheel to full lock and back at 120 km/h (they still do with `04bff9a` of `claude/loving-pascal-gvsd3b`, which was meant to cure that).
 The price: this is a grip lap. The tail hangs out 6 degrees at most in the notes, 7 as driven. Nobody has seen a drift of the new car in the game yet.
 
-Metre m of the older programs (`lap_new.py`, `really.py`, `compare.py`) is metre 700 + m of Irohazaka downhill: six hairpins, right and left in turn, so **the outside of one hairpin is
+Metre m of the older programs (`lap_new.py`, `compare.py`) is metre 700 + m of Irohazaka downhill: six hairpins, right and left in turn, so **the outside of one hairpin is
 the inside of the next**.
 
 ## What the old experiments showed
@@ -314,14 +268,7 @@ angle away for a few hundredths of a second (tried: 7 degrees were left). From g
   A bend that leaves the car a little wrong is paid for in the next three (4230 m: .4 to .6 s each)
 - 4230 m in `way_fast` is the one of `way_hold` (7 degrees): the early one was not steady there
 
-## 第一場比賽（第 6 步，使用者還沒看過）
-
-藤原對中里，伊呂波坂下山，三種賽制都是新物理。25 場（每場都從倒數跑到結算）：藤原贏 14、中里贏 11。
-兩台一起算，電腦上中位數約 0.3 到 0.45 毫秒，最慢一下 3 到 8 毫秒（四場同時跑的時候）；手機還沒量，比賽畫面右上角會顯示。
-慢動作會改變每一步的長度，所以同一個種子在有慢動作和沒有慢動作時不是同一場。
-還沒解決（留給第 9 步）：有些場一台直接跑掉，沒有攻防。
-
-## 看路開車（2026-12-29，試驗；使用者嫌背一條路太久）
+## 看路開車（2026-12-29；使用者嫌背一條路太久。現在全部的人都這樣開，下面是最初的試驗）
 
 `tools/fight_school/by_eye.py ROAD CAR LAPS`：不背手腳。先用十幾秒找最快的線（考慮車的馬力和抓地力），車手只看線和前面的彎開，再練幾圈，每個彎自己加減速度。
 目前只有抓地跑法，一台車，新胎，只在 Python。電腦同時跑四個工作時量的：
@@ -338,7 +285,7 @@ angle away for a few hundredths of a second (tried: 7 degrees were left). From g
 - 路面抓地力 `ROAD_GRIP=.8`（只改數值，算法不變；預設 1.0）：AE86 285.5 秒、GT-R 約 282 秒（都有碰護欄）。差距跟 1.0 時一樣約 3 到 4 秒：**光把抓地力調低，幫不到藤原**
 - 還沒試：用這個方法甩尾、磨耗、兩台車
 
-### 四輪甩尾的理論最速，和實開（2026-12-29，使用者還沒看過）
+### 四輪甩尾的理論最速，和實開（2026-12-29，**使用者認證：「表現很好……現在我滿意了」**）
 使用者問：這真的是最速嗎，數學算得出來嗎？算得出來（`limit.py`，最佳控制，同一台車同一種輪胎，不用手煞車）。伊呂波坂下坡，到終點線：
 
 | | 秒 |

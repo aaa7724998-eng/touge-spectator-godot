@@ -33,8 +33,9 @@ class Slider:
                 self.bends.append(dict(a=a, b=b, x=q[0] * 2., y=q[-1] * 2., side=np.sign(P.k[a:b][np.argmax(abs(P.k[a:b]))])))
         self.base = P.grip.copy()
         self.fade = np.linspace(*WORN, len(P.y)); P.left = self.fade.copy()
-        f = school.HERE + '%s_%s_slides.npz' % (name, car)
-        self.before = np.load(f)['slides'] if os.path.exists(f) else np.zeros((0, 3 + f4.LEAST.size))        # what was learned last time is tried first
+        self.before = np.zeros((0, 3 + f4.LEAST.size))        # what was learned last time is tried first
+        for f in {x + '%s_%s_slides.npz' % (name, car) for x in [school.HERE, OUT, *os.environ.get('LAST', '').split()]}:
+            if os.path.exists(f): self.before = np.r_[self.before, np.load(f)['slides']]
 
     def run(self, state, end, B, late=0., quick=1.):
         P = self.P; z = state[0].copy(); z[3] *= quick; z[6:10] *= quick
@@ -139,7 +140,7 @@ def learn(job):
     name, car = job; t0 = time.time()
     try:
         X = Slider(name, car); T0 = X.whole([])[1]
-        done, says = X.learn()
+        done, says = X.learn(int(os.environ.get('SEED', 1)))
         if done is None:
             return 'FAILED %s %s: %s' % (name, car, says)
         for _ in range(12):               # in one go, with feet that are early or late: a slide that loses the car there is given up

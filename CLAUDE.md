@@ -26,7 +26,7 @@ before anything about two cars is tuned. Never balance win rates by making a car
 - `GODOT=godot tools/run_match_gate.sh solo|duels|all [roads] [matches per road] [seed]`: everybody alone on every road (barrier, spins), then races: who wins where, how close, passes.
   `solo` after touching car, notes or `EyeDriver`; `duels` after `RaceDriver`, drivers or vehicles. One road or a few matches while tuning
 - `tools/match_lab.tscn -- --track=akina_dh --a=fujiwara --b=nakazato --log [--solo] [--fresh] [--every=12]`: one race as text (gap, speeds, effort, nerves, what they decide), no pictures, seconds
-- `tools/race_lab.tscn -- --track=irohazaka --a=fujiwara --b=nakazato --rule=0|1|2`: a whole race with the scene and rules as the game has them, and ms per tick
+- `tools/race_lab.tscn -- --track=irohazaka_dh --a=fujiwara --b=nakazato --rule=0|1|2`: a whole race with the scene and rules as the game has them, and ms per tick
 - `tools/camera_lab.tscn -- --mode=1` with `--fixed-fps 90`: does the picture shake? Screenshots cannot show it. Run after touching
   the camera or anything it follows (`tangent_at`, never `sample_at`: that one moves in 2 m steps); under 1 px is smooth
 - `tools/look.tscn -- --what=cars|ui|road --out=DIR` (needs a display, e.g. xvfb): pictures of every car, every screen, any metre of

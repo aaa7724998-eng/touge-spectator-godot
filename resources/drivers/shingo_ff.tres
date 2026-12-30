@@ -17,6 +17,6 @@ overtaking_appetite = 0.9
 risk_tolerance = 0.85
 base_mistake_probability = 0.042
 learns_roads = 0.4
-car_feel = 0.72
+car_feel = 0.84
 blind_attack_affinity = 0.4
 defensive_block_affinity = 0.88
