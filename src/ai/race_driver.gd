@@ -30,8 +30,8 @@ const SETTLES_S: float = 3.0         # after the start nobody thinks about the o
 
 # how much of what they can do they use
 const EASY: float = 0.80
-const EASE_S: float = 1.8            # lights this far back do not matter
-const PRESSED_S: float = 0.7
+const EASE_S: float = 1.4            # lights this far back do not matter
+const PRESSED_S: float = 0.6
 
 # two cars
 const NOTICES_S: float = 0.25        # until they notice what the other one does

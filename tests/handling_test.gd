@@ -67,8 +67,28 @@ func _check_road() -> void:
 		_assert(steepest <= want[1] and climb >= want[2], "%s: falls and climbs (%.0f%% .. %+.0f%%)" % [id, steepest * 100.0, climb * 100.0])
 		_check_skill(track)
 		_check_apart(id)
+		_check_laid_flat(track)
 	_stage.use_track(WorldSim.tracks[0])
 	_query = _stage.track_query
+
+
+## The road the cars drive on bends where the one they practised does (tools/roads): once it lay 2 m beside it, uphill only.
+func _check_laid_flat(track: TougeTrackData) -> void:
+	for way: RaceRule.Direction in [RaceRule.Direction.DOWNHILL, RaceRule.Direction.UPHILL]:
+		if not track.supports(way):
+			continue
+		var road_id := "%s_%s" % [track.track_id, "dh" if way == RaceRule.Direction.DOWNHILL else "uh"]
+		_query.set_direction(way)
+		var road := NoteRoad.new(_query)
+		var bends: Array = (JSON.parse_string(FileAccess.get_file_as_string("res://tools/roads/%s.json" % road_id)) as Dictionary)["curv"]
+		var heading := 0.0
+		var worst := 0.0
+		for i in range(1, mini(bends.size(), road.headings.size())):
+			for j in range(-2, 3):                       # smoothed over five points, like tools/drive.py
+				heading += (float(bends[clampi(i + j, 0, bends.size() - 1)]) + float(bends[clampi(i - 1 + j, 0, bends.size() - 1)])) / 10.0 * NoteRoad.STEP_M
+			worst = maxf(worst, absf(heading - road.headings[i]))
+		_assert(worst < 0.002, "%s: the road they drive is the one they practised (%.4f rad)" % [road_id, worst])
+	_query.set_direction(RaceRule.Direction.DOWNHILL)
 
 
 ## The road never runs into itself: legs far apart along the way keep their distance.

@@ -5,7 +5,7 @@ extends Node
 ##   --screens: hub, versus, tape. Otherwise a race: --from=1500 waits (drawing nothing) until the leader is there.
 ##     --rule=1: which of the road's rules. --log: where both are, every two seconds
 ##   --drive: the test drive of the new car, from the hub's button on. --mode=2 one camera (BroadcastDirector.CameraMode).
-##     --way=1: the way to drive (RaceStage.TEST_DRIVES). --notes=irohazaka_dh_ae86_drift: other notes than the buttons'. --seed=12: which drive
+##     --way=1: the way to drive (RaceStage.TEST_DRIVES). --notes=irohazaka_dh_ae86_drift: other notes than the buttons'.
 ##   --cut_in: shows the panel for a pass at once, passed or not (to look at the panel).
 ## Run with --fixed-fps 30.
 
@@ -38,11 +38,6 @@ func _ready() -> void:
 		stage.game_flow.hub_screen.test_drive_pressed.emit()
 		if _args.has("notes"):
 			stage.start_test_drive("res://resources/notes/%s.tres" % _args["notes"])
-		if _args.has("seed"):                    # which drive of somebody who chooses
-			stage.vehicle_a._person_rng = RandomNumberGenerator.new()
-			stage.vehicle_a._person_rng.seed = int(_args["seed"])
-			stage.vehicle_b._person_rng = RandomNumberGenerator.new()
-			stage.vehicle_b._person_rng.seed = int(_args["seed"]) + 1000
 		if _args.has("way"):
 			stage.test_hud.way_pressed.emit(int(_args["way"]))
 		if _args.has("mode"):
@@ -52,10 +47,6 @@ func _ready() -> void:
 		RenderingServer.render_loop_enabled = false     # nobody looks yet: ten times as fast. Needs --fixed-fps
 		while stage.vehicle_a.track_progress_m < float(_args.get("from", "0")):
 			await get_tree().process_frame
-			if _args.has("log") and stage.vehicle_a.nerves != null and Engine.get_process_frames() % 60 == 0:      # where is something worth filming?
-				var car_a := stage.vehicle_a
-				var car_b := stage.vehicle_b
-				print("LOG %.0f s: front %.0f m tense %.2f%s | behind %.0f m tense %.2f%s | gap %.2f" % [car_a.note_driver.car.z[RealCar.TIME], car_a.track_progress_m, car_a.nerves.level, " SAVES" if car_a.note_driver.is_on_their_own else "", car_b.track_progress_m, car_b.nerves.level, " SAVES" if car_b.note_driver.is_on_their_own else "", minf(car_b.nerves.ahead_s, car_a.nerves.ahead_s) * (1.0 if car_b.nerves.ahead_s < INF else -1.0)])
 		RenderingServer.render_loop_enabled = true
 		await _film(float(_args.get("seconds", "12")))
 	else:

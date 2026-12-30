@@ -52,7 +52,9 @@ How it was built and what the owner taught: `tools/fight_school/README.md`. Read
 ## Who drives: by eye, everybody, on all 13 roads (nine passes, four of them both ways)
 - `tools/fight_school/school.py` teaches a car a road in about a minute: the line, and for every 2 m how much of the grip can be used there. Data in `data/school/ROAD_CAR.npz`.
   `school.py all`, `school.py ROAD CARS`, `school.py surer ROAD CAR METRE` (takes a little off where the game touches something)
-- `slides.py` puts four-wheel drifts on top, for Takumi (downhill), Kogashiwa, Ryosuke and Kyoichi, bend by bend, on worn tires; a bend where no right one is found stays grip
+- `slides.py` puts four-wheel drifts on top, for Takumi (downhill), Kogashiwa, Ryosuke and Kyoichi, bend by bend, with front and rear tires as worn as the game wears them (`worn.json`: an even wear lost the car);
+  a bend where no right one is found stays grip. `slides.py drop ROAD CAR METRE`: grip there, when the `solo` gate loses the car. `data/school/all_slides/` has every slide that was found; Ryosuke and Kogashiwa
+  only use those that cost them next to nothing. Lap in the game and in Python differ? Compare second by second before tuning anything: it was the road once (`NoteRoad`), the wear once
 - `half ROAD` in `school.py`: the same road on one half only, for passing and being passed
 - Then pack: `pack_skill.py` and `godot --headless --path . res://tools/pack_skill.tscn` write `resources/skill/ROAD.res`. Changed a road, a car or the tire? `export_roads.tscn`, `school.py`, `slides.py`, pack, `solo` gate
 - `src/ai/eye_driver.gd` is `four_eye.go()` line by line (change both): hands and feet that look at the road ahead. It lifts when the nose pushes wide (`WIDE_M`) or the tail comes out unasked (`SCARED`)
